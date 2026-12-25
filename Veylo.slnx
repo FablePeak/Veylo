@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Veylo/Veylo.csproj" />
+    <Project Path="src/Veylo.Desktop/Veylo.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Veylo.Tests/Veylo.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared UI and view models. No platform backend here, so the headless tests can reference it. -->
+  <PropertyGroup>
+    <RootNamespace>Veylo</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI.Controls.DataGrid" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI.Markup" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI.Mvvm" Version="$(AwAUIVersion)" />
+  </ItemGroup>
+</Project>
