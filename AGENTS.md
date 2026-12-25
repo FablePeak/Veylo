@@ -56,7 +56,7 @@ Follow [.agents/skills/csharp-15/SKILL.md](.agents/skills/csharp-15/SKILL.md) fo
 
 ## AwAUI in this project
 
-`CLAUDE.md` holds a copy of the AwAUI documentation, but it describes an older release. Where it and the installed package disagree, the package is right.
+`.agents/awaui` holds AwAUI's rules and its `quickstart` and `fluent` documentation packs; `CLAUDE.md` says when to read them. They describe an older release: where they and the installed package disagree, the package is right.
 
 - The first render of a component runs **before** `OnMount`. State that the markup reads is created on first use (`PageBindings`).
 - Do not add `@using AwAUI.UI` to `.awaui` files: `<Button>` then means the HTML button, without `Command` and `IsAccent`.
@@ -88,4 +88,4 @@ For AwAUI desktop UI changes, use the awaui-debug skill (.agents/skills/awaui-de
 - **Zero-rebuild 60–120fps updates**: Never mutate `State<T>.Value` inside `UIClock.Schedule`, `OnPointerMove`, or `OnScroll`, and never read `ScrollController.ReactiveOffset*` in `Build()`. Drive transforms, opacity, and scroll-linked effects with `[Motion]` + `BindVisual` / `Element.SetVisualOverride(in VisualProps)` (use `SetStyleOverride` only for layout-dimension springs). Call `SetPointerCapture` during pointer drags and dispose timers in `OnUnmount()`.
 - **Lists & virtualization**: Always put stable `@key` on `@foreach` items. Virtualize collections over ~100 items with `ItemsRepeater` with an explicit constrained viewport (`height`/`max-height` or `flex: 1; min-height: 0`), fixed `ItemHeight`, and cached `ItemTemplate`/`ItemKey` delegates. Keep list rows free of per-row `style="..."`, `id`, `position: relative`, `opacity < 1`, or `transform` to preserve O(1) StyleSharing and O(log N) culling/hit-testing.
 - **Styling, text, images & MVVM**: Prefer static CSS classes (`ClassValue.Cx`) over interpolated `style="..."`; avoid universal selectors like `.list :nth-child(odd)` (write `.list > .row:nth-child(odd)`), heavy `backdrop-filter`, and unnecessary `position: sticky` on scroll views; use `rgba(...)` instead of `opacity < 1` on non-leaf containers. Use `Text.BindFormatted` + `contain: layout size` for fast-changing numbers, set `<Image Width Height />` + stable `key` on `ImageSource.FromBytes`/`FromStream`, and use compiled `ObservableStateAdapter.For(...)` disposed in `OnUnmount()` instead of reflection string-path `Binding` or `ToState`/`ToComputed`.
-- **Full AI reference**: `https://awaui.com/llms/rules.txt` (or `/llms.txt` for task-scoped packs; append `?locale=zh-CN` for Chinese).
+- **More documentation**: before UI work, read `.agents/awaui/quickstart.txt` and `.agents/awaui/fluent.txt`, as `CLAUDE.md` says.

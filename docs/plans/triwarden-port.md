@@ -55,7 +55,7 @@ What follows from this:
 
 ## 2. Mandatory rules
 
-1. Read `AGENTS.md` and `.agents/skills/csharp-15/SKILL.md` before writing code, and `.agents/skills/awaui-debug/SKILL.md` before changing the UI.
+1. Read `AGENTS.md` and `.agents/skills/csharp-15/SKILL.md` before writing code, and `.agents/skills/awaui-debug/SKILL.md` before changing the UI. For AwAUI, read what section 3 lists for your phase.
 2. **Read the original Swift file before writing its C# version.** The constants here are for cross-checking and do not replace reading. Where this plan and the source disagree, the source is right: note the difference in the progress file.
 3. **Port the tests before or together with the code.** Expected values come from the original tests. Never change an expected value or skip a test to get a green run.
 4. Do not invent an algorithm, an endpoint, a JSON field name or an AwAUI API. When unsure, look in the source or in the installed package.
@@ -117,6 +117,19 @@ git -C "$env:USERPROFILE\Downloads\triwarden-upstream" checkout cbe3750ac4b1b4ee
 | Argon2, Ed25519 in .NET | Not found |
 | AwAUI's `Platform.SecureStorage` | Uses Windows Credential Manager, with a size limit |
 | AwAUI's `WindowOptions` | No option to hide a window from screen capture |
+
+### AwAUI documentation per phase
+
+The set is AwAUI's "New enterprise desktop / DataGrid app": `rules.txt`, `quickstart.txt` and `fluent.txt` in `.agents/awaui`. `CLAUDE.md` explains how to read them.
+
+| Phase | Read |
+| --- | --- |
+| 0 | `rules.txt` (loaded automatically); the pages `native-aot` and, for G3 to G6, `concepts/platform-services` |
+| 1 to 5 | `rules.txt` only |
+| 6, 7, 10 to 13 | All three files in full |
+| 8, 9 | All three files in full, plus the pages `concepts/multi-window` and `controls/primitives/focus-scope` |
+| 14 | `rules.txt` for the extension, host and pipe; all three files before the Settings page and the approval dialog |
+| 15 | All three files in full |
 
 ### Project layout
 
@@ -198,7 +211,7 @@ No feature is ported here. The purpose is to know that the route works before mu
 
 **Work**: create the projects from section 3 (empty and green), add them to `Veylo.slnx`, create the progress file, and copy three data files in as embedded resources: `eff_large_wordlist.txt` (7,776 lines), `public_suffixes.txt`, `VaultV2.json` (tests).
 
-`THIRD_PARTY_NOTICES.md` covers: Triwarden (GPL-3.0), AwAUI (MIT), EFF wordlist (CC BY 3.0 US), Public Suffix List (MPL 2.0, keep the revision note), Bitwarden sdk-internal vectors (GPL-3.0), oauth-remember-extension (MIT, for `sign-in-with.ts`), and every package added.
+`THIRD_PARTY_NOTICES.md` covers: Triwarden (GPL-3.0), AwAUI (MIT), EFF wordlist (CC BY 3.0 US), Public Suffix List (MPL 2.0, keep the revision note), Bitwarden sdk-internal vectors (GPL-3.0), oauth-remember-extension (MIT, for `sign-in-with.ts`), and every package added. The AwAUI documentation copied into `.agents/awaui` has no licence stated on awaui.com: settle that before making the repository public.
 
 **Gates.** Each gate is a small trial program, published with **Native AOT** and run as the real exe. Write the measurements in the progress file.
 
