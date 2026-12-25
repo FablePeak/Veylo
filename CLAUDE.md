@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # AwAUI AI Context Pack: Fluent Desktop Controls, DataGrid & MVVM
 
 > Pack ID: `fluent` | Locale: `en` | Pages: `25` | Revision: `43f821917b84`
