@@ -1,9 +1,15 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Veylo/Veylo.csproj" />
+    <Project Path="src/Veylo.Bridge/Veylo.Bridge.csproj" />
+    <Project Path="src/Veylo.BrowserHost/Veylo.BrowserHost.csproj" />
+    <Project Path="src/Veylo.Crypto/Veylo.Crypto.csproj" />
     <Project Path="src/Veylo.Desktop/Veylo.Desktop.csproj" />
+    <Project Path="src/Veylo.Vault/Veylo.Vault.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Veylo.Crypto.Tests/Veylo.Crypto.Tests.csproj" />
     <Project Path="tests/Veylo.Tests/Veylo.Tests.csproj" />
+    <Project Path="tests/Veylo.Vault.Tests/Veylo.Vault.Tests.csproj" />
   </Folder>
 </Solution>

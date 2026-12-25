@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Cryptography ported from upstream TriCrypto. No UI, no platform code, no I/O. -->
+  <PropertyGroup>
+    <RootNamespace>Veylo.Crypto</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <EmbeddedResource Include="Resources\eff_large_wordlist.txt" LogicalName="eff_large_wordlist.txt" />
+  </ItemGroup>
+</Project>

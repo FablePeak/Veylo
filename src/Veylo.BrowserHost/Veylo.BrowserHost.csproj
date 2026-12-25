@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Relays messages between the browser extension and the app. Must not reference Crypto or Vault. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Veylo.BrowserHost</RootNamespace>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Veylo.Bridge\Veylo.Bridge.csproj" />
+  </ItemGroup>
+</Project>

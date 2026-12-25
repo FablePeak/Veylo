@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Server API, data model and vault logic ported from upstream VaultwardenAPI and Shared. No UI. -->
+  <PropertyGroup>
+    <RootNamespace>Veylo.Vault</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Veylo.Crypto\Veylo.Crypto.csproj" />
+    <EmbeddedResource Include="Resources\public_suffixes.txt" LogicalName="public_suffixes.txt" />
+  </ItemGroup>
+</Project>

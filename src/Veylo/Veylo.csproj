@@ -5,6 +5,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Veylo.Vault\Veylo.Vault.csproj" />
     <PackageReference Include="AwAUI" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Controls.DataGrid" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Markup" Version="$(AwAUIVersion)" />

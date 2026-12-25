@@ -33,7 +33,12 @@ dotnet publish src/Veylo.Desktop -c Release -r win-x64
 |---|---|
 | `src/Veylo` | Page, view model, grid columns, data source |
 | `src/Veylo.Desktop` | Desktop executable |
+| `src/Veylo.Crypto` | Cryptography of the [port](docs/plans/triwarden-port.md), empty so far |
+| `src/Veylo.Vault` | Server API and vault logic of the port, empty so far |
+| `src/Veylo.Bridge` | Messages between the app and the browser host, empty so far |
+| `src/Veylo.BrowserHost` | Native-messaging host for the browser extension, does nothing so far |
 | `tests/Veylo.Tests` | View model tests and headless UI tests |
+| `tests/Veylo.Crypto.Tests`, `tests/Veylo.Vault.Tests` | Tests of the two libraries |
 
 ## License
 

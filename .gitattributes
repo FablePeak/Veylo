@@ -1,0 +1,5 @@
+# Data files copied byte for byte from upstream (which stores them with CRLF).
+# No line-ending conversion: it would change the embedded bytes from one machine to the next.
+src/Veylo.Crypto/Resources/eff_large_wordlist.txt -text
+src/Veylo.Vault/Resources/public_suffixes.txt -text
+tests/Veylo.Crypto.Tests/Resources/VaultV2.json -text

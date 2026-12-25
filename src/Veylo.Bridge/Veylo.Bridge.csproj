@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Message types and framing shared by the app and the browser host. References nothing. -->
+  <PropertyGroup>
+    <RootNamespace>Veylo.Bridge</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+</Project>
