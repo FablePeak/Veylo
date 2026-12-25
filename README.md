@@ -34,3 +34,7 @@ dotnet publish src/Veylo.Desktop -c Release -r win-x64
 | `src/Veylo` | Page, view model, grid columns, data source |
 | `src/Veylo.Desktop` | Desktop executable |
 | `tests/Veylo.Tests` | View model tests and headless UI tests |
+
+## License
+
+[GNU General Public License v3.0](LICENSE).
