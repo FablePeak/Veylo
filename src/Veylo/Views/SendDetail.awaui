@@ -1,5 +1,7 @@
 <div class="send-detail panel" id="send-detail">
-    <text class="record-title send-title" id="send-title">@Send.Name</text>
+    <ToolTip Content="@(ToolTipFor.Heading(Send.Name))" ShowDelay="400" Side="Side.Bottom">
+        <text class="record-title send-title clamped" id="send-title">@Send.Name</text>
+    </ToolTip>
     @if (Actions.Blocked() is not null)
     {
         <text class="hint">@T.ChangesNeedConnection</text>

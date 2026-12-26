@@ -107,6 +107,7 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 | Combo box list, menu | Raised, radius 8, padding 4, entries 30 high, **left-aligned**, hover `--v-hover`, chosen one with a check icon in a fixed 20 px column at the left. Long lists scroll inside. |
 | Tooltip | Raised, 12 px, after 400 ms. |
 | Info bar | Tinted 8 % with an icon and text, no thick side line. |
+| Pointer | A hand over everything a click acts on, its icon and text included. Text boxes keep the text cursor. What is disabled shows the arrow. |
 | Focus | One 2 px accent ring, offset 1, only for keyboard focus. |
 | Scroll bar | Thin, transparent track, thumb `rgba(128,128,128,.5)`, in both themes, the grid too. |
 
@@ -129,8 +130,9 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 
 `toolbar 48 | sidebar 224 | list, flexible | record 360 | status 28`
 
-**Small windows.** The window is at least 880 × 560. Below a width of 1100 the sidebar is 200 and the record 300; below about
-1056 the list still scrolls sideways.
+**Small windows.** The window is at least 880 × 560. Below a width of 1100 the sidebar is 200 and the record 300. The list
+never scrolls sideways: under 570 wide it leaves out Folder, under 450 also Website. Name, User name and Changed always
+stay. The limits are the width of the list, not of the window, and a column left out no longer sorts the list.
 
 - **Toolbar.** Left: search (from the sidebar's right edge, 360 wide), Filters (quiet, funnel icon, count). Right: pending
   logins (secondary with count), Sync, Search and commands (icon and `Ctrl+K`), Lock, Add account, Settings as icon
@@ -141,11 +143,11 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
   the types, Folders, Collections and Archive. Children are indented 16 per level; a row without children has no empty
   arrow column. "New folder" is a quiet button with an icon under the tree; rename and delete are icon buttons beside it
   while a folder is chosen; "Leave organization" is a quiet button.
-- **Grid.** One panel, no stripes, hairlines between rows, rows 34, header 32 in muted 12 px. No sideways scrolling at 1240.
+- **Grid.** One panel, no stripes, hairlines between rows, rows 34, header 32 in muted 12 px. No sideways scrolling at any size (see Small windows).
   Every cell ends in an ellipsis. The name cell has a 16 px site icon, or the icon of the item's type. Selected:
   `--v-selected`; the current cell has no box of its own except for keyboard focus. Name in text colour, the other columns
   muted. An empty list says why and offers the next step (clear filters, or new item).
-- **Record.** One panel. Header: type or site icon 32, name (two lines at most), type and folder under it in muted text.
+- **Record.** One panel. Header: type or site icon 32, name (two lines at most, then an ellipsis; a tooltip has all of a long one), type and folder under it in muted text.
   Actions in one row: `Edit` (secondary, with text), then icon buttons Favorite (filled star when on), Move to folder,
   Share by link, and More. More holds Clone, Archive or Unarchive, Move to organization or Collections, Move to Trash.
   In the trash: Restore (secondary) and Delete forever (danger).

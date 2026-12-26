@@ -18,22 +18,39 @@ public static class VaultColumns
         return
         [
             Name(text, names, cell),
-            Text(text.ColumnUserName, item => item.Username ?? "", DataGridLength.Star(2), 100, names),
-            Text(text.ColumnWebsite, item => item.Host ?? "", DataGridLength.Star(2), 100, names),
-            Text(text.ColumnFolder, item => item.FolderName ?? "", DataGridLength.Star(2), 80, names),
+            Text(text.ColumnUserName, item => item.Username ?? "", DataGridLength.Star(2.3), 80, names),
+            Text(text.ColumnWebsite, item => item.Host ?? "", DataGridLength.Star(2), 80, names),
+            Text(text.ColumnFolder, item => item.FolderName ?? "", DataGridLength.Star(2), 70, names),
             Changed(text),
         ];
     }
 
+    /// <summary>How many of the columns a list of this width has room for: all, all but the folder, or also but the website.</summary>
+    public static int CountFor(double width) => width >= 570 ? 5 : width >= 450 ? 4 : 3;
+
+    /// <summary>That many of the columns of <see cref="Create"/>. The same objects, so that each keeps its sort order.</summary>
+    public static IList<DataGridColumn> Fit(IList<DataGridColumn> all, int count)
+    {
+        // Name, user name, website, folder, changed.
+        IList<DataGridColumn> shown = count >= 5 ? all : count == 4 ? [all[0], all[1], all[2], all[4]] : [all[0], all[1], all[4]];
+        // The list must not stay in an order that no heading shows or changes.
+        foreach (var column in all)
+        {
+            if (!shown.Contains(column)) column.SortDirection = DataGridSortDirection.None;
+        }
+
+        return shown;
+    }
+
     static DataGridColumn Name(AppText text, StringComparer names, Func<VaultItem, Node>? cell)
     {
-        if (cell is null) return Text(text.ColumnName, item => item.Name, DataGridLength.Star(3), 140, names);
+        if (cell is null) return Text(text.ColumnName, item => item.Name, DataGridLength.Star(3), 120, names);
 
         return new DataGridTemplateColumn
         {
             Header = text.ColumnName,
             Width = DataGridLength.Star(3),
-            MinWidth = 140,
+            MinWidth = 120,
             CellTemplate = row => row is VaultItem item ? cell(item) : new NameCell(),
             Comparer = Comparer<object?>.Create((a, b) =>
                 names.Compare((a as VaultItem)?.Name ?? "", (b as VaultItem)?.Name ?? "")),
@@ -57,8 +74,9 @@ public static class VaultColumns
             text.ColumnChanged,
             item => item.Revised,
             formatter: date => date is { } value ? value.ToLocalTime().ToString("d", text.Culture) : "");
-        column.Width = DataGridLength.Pixel(100);
-        column.MinWidth = 90;
+        // The grid sizes its columns without its scroll bar, which lies over the end of the last one: room for both.
+        column.Width = DataGridLength.Pixel(104);
+        column.MinWidth = 104;
         return column;
     }
 }

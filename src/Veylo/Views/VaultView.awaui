@@ -230,7 +230,7 @@
         <div class="row status">
             @if (!Vault.Filter.IsTool)
             {
-                <text>@T.ItemCount(Vault.View.Count, Vault.ActiveCount)</text>
+                <text>@T.ItemCount(Vault.View.Count, Vault.TotalCount)</text>
             }
             @if (Vault.HiddenCount > 0)
             {
@@ -285,7 +285,11 @@
     ObservableStateAdapter<int>? _revision;
     AppText? _columnsText;
     bool _columnsIcons;
-    IList<DataGridColumn>? _columns;
+    IList<DataGridColumn>? _allColumns;
+    // The grid watches this one list, which changes in place when the list gets too narrow or wide enough again.
+    BulkObservableCollection<DataGridColumn>? _columns;
+    int _columnCount = 5;
+    UIRoot? _laidOut;
 
     public AppModel App { get; set; } = null!;
     public VaultViewModel Vault { get; set; } = null!;
@@ -333,7 +337,9 @@
             if (_columns is null || _columnsText != T || _columnsIcons != ShowIcons)
             {
                 _columnsIcons = ShowIcons;
-                _columns = VaultColumns.Create(_columnsText = T, NameOf);
+                _allColumns = VaultColumns.Create(_columnsText = T, NameOf);
+                _columns = [];
+                _columns.ReplaceAll(VaultColumns.Fit(_allColumns, _columnCount));
             }
 
             return _columns;
@@ -378,8 +384,23 @@
         }
     }
 
+    protected override void OnMount()
+    {
+        if ((_laidOut = Root) is { } root) root.LayoutCompleted += FitColumns;
+    }
+
+    // After every layout, so that the columns follow the width of the list, whatever changed it.
+    void FitColumns(UIRoot root)
+    {
+        if (_grid.Current is not { IsAttached: true, ScrollController.ViewportSize.Width: > 0 and var width }) return;
+        var count = VaultColumns.CountFor(width);
+        // The grid draws itself again for a new list, so this page is not drawn for any size of the window.
+        if (count != _columnCount) _columns?.ReplaceAll(VaultColumns.Fit(_allColumns!, _columnCount = count));
+    }
+
     protected override void OnUnmount()
     {
+        if (_laidOut is { } root) root.LayoutCompleted -= FitColumns;
         _revision?.Dispose();
         _changes?.Dispose();
     }

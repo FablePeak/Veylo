@@ -159,6 +159,9 @@
     /* ---- layout shared by the pages ---- */
     .root { display: flex; flex-direction: column; height: 100%; }
     .row { display: flex; align-items: center; gap: 8px; }
+    /* Whatever a click acts on shows the hand. Text boxes keep their own cursor, and what is off shows the arrow. */
+    button:not(:disabled), .aw-combobox-item, .aw-datagrid-row, [role="treeitem"] > div:first-child { cursor: pointer; }
+    button:disabled, input:disabled, textarea:disabled { cursor: default; }
     .spacer { flex: 1; }
     .grow { flex: 1; min-width: 0; }
     .group { display: flex; flex-direction: column; gap: 4px; }
@@ -182,6 +185,8 @@
     /* ---- type ---- */
     .title { font-size: 20px; line-height: 28px; font-weight: 600; }
     .record-title { font-size: 18px; line-height: 24px; font-weight: 600; }
+    /* A long name takes two lines and ends with an ellipsis; its tooltip has all of it. */
+    .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
     .section-title { font-size: 14px; line-height: 20px; font-weight: 600; }
     .subtitle { color: var(--aw-text-muted); }
     .label { font-size: 12px; line-height: 16px; color: var(--aw-text-muted); }
@@ -349,6 +354,8 @@
     .aw-menu-flyout-item.danger { color: var(--aw-danger); }
 
     .aw-tooltip[part="content"] {
+        max-width: 320px;
+        word-break: break-word;
         padding: 4px 8px;
         border: 1px solid var(--aw-border);
         border-radius: 4px;
@@ -371,10 +378,9 @@
 
     /* ---- the list of items ---- */
     .aw-datagrid { border: 1px solid var(--aw-border); border-radius: 8px; background-color: var(--aw-surface); overflow: hidden; }
-    /* The grid sizes its columns without the scroll bar, so a list that fits them would still scroll sideways by it.
-       They fit beside the narrow panes of a small window from 1056 px, and beside the full ones from 1140 px. */
-    @media (min-width: 1056px) and (max-width: 1099px) { .aw-datagrid { overflow-x: hidden !important; } }
-    @media (min-width: 1140px) { .aw-datagrid { overflow-x: hidden !important; } }
+    /* The columns always fit the list. The grid sizes them without its scroll bar, so it would still scroll
+       sideways by the width of that. */
+    .aw-datagrid { overflow-x: hidden !important; }
     .aw-datagrid-header { background-color: var(--aw-surface); }
     .aw-datagrid-column-header { padding-inline: 10px; color: var(--aw-text-muted); font-size: 12px; font-weight: 400; }
     .aw-datagrid-column-header[data-sorted], .aw-datagrid-column-header[data-sorted] .aw-datagrid-sort-indicator { color: var(--aw-text); }

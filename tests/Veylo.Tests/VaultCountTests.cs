@@ -1,0 +1,72 @@
+using Veylo.State;
+using Veylo.Vault;
+using Veylo.ViewModels;
+
+namespace Veylo.Tests;
+
+/// <summary>The total beside the count of the rows shown.</summary>
+public sealed class VaultCountTests : IDisposable
+{
+    readonly FakeVaultSource _source = new();
+    readonly AppModel _app;
+    readonly VaultViewModel _vault;
+
+    public VaultCountTests()
+    {
+        _source.Add("Mail", "1");
+        _source.Add("Shop", "2");
+        Add("3", "Old mail", deleted: true);
+        Add("4", "Old shop", deleted: true, archived: true);
+        Add("5", "Kept shop", archived: true);
+
+        _app = new AppModel(new AppServices { Time = new FixedTimeProvider(), DemoSources = [_source] });
+        _app.Start();
+        _vault = new VaultViewModel(_app);
+    }
+
+    public void Dispose()
+    {
+        _vault.Dispose();
+        _app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    void Add(string id, string name, bool deleted = false, bool archived = false) =>
+        _source.Add(new VaultItem
+        {
+            Id = id,
+            AccountId = _source.Account.Id,
+            Name = name,
+            IsDeleted = deleted,
+            Archived = archived ? new FixedTimeProvider().GetUtcNow() : null,
+        });
+
+    (int Shown, int Total) Count => (_vault.View.Count, _vault.TotalCount);
+
+    [Fact]
+    public void All_items_counts_what_is_neither_archived_nor_in_the_trash() => Assert.Equal((2, 2), Count);
+
+    [Fact]
+    public void The_trash_counts_every_deleted_item()
+    {
+        _vault.Filter = new VaultFilter.Trash();
+
+        Assert.Equal((2, 2), Count);
+    }
+
+    [Fact]
+    public void The_archive_counts_the_archived_items_that_are_not_deleted()
+    {
+        _vault.Filter = new VaultFilter.Archive();
+
+        Assert.Equal((1, 1), Count);
+    }
+
+    [Fact]
+    public void A_search_in_the_trash_narrows_what_is_shown_and_not_the_total()
+    {
+        _vault.Filter = new VaultFilter.Trash();
+        _vault.SearchText = "shop";
+
+        Assert.Equal((1, 2), Count);
+    }
+}

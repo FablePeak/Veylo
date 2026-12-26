@@ -170,8 +170,15 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     public VaultItem? Find(string accountId, string id) =>
         _items.FirstOrDefault(item => item.Id == id && item.AccountId == accountId);
 
-    /// <summary>Items that are neither archived nor in the trash.</summary>
-    public int ActiveCount => _items.Count(item => !item.IsDeleted && !item.IsArchived);
+    /// <summary>The total beside the count shown: all items of the trash, of the archive, or all the others.</summary>
+    public int TotalCount
+    {
+        get
+        {
+            VaultFilter all = Filter is VaultFilter.Trash or VaultFilter.Archive ? Filter : new VaultFilter.AllItems();
+            return _items.Count(all.Matches);
+        }
+    }
 
     public int HiddenCount => Shown.Sum(source => source.HiddenCount);
 

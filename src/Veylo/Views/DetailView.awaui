@@ -24,7 +24,9 @@
                     }
                 </div>
                 <div class="grow">
-                    <text class="record-title record-name">@item.Name</text>
+                    <ToolTip Content="@(ToolTipFor.Heading(item.Name))" ShowDelay="400" Side="Side.Bottom">
+                        <text class="record-title clamped" id="record-name">@item.Name</text>
+                    </ToolTip>
                     <text class="hint">@Meta(item)</text>
                 </div>
             </div>
@@ -396,7 +398,6 @@
     .record-head .grow { display: flex; flex-direction: column; }
     .record-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--aw-text-muted); }
     .record-icon .app-icon, .record-icon .site-icon { width: 24px; height: 24px; }
-    .record-name { max-height: 48px; overflow: hidden; word-break: break-word; }
     .actions { display: flex; align-items: center; gap: 4px; }
     .actions .edit { gap: 8px; }
     .code { font-family: var(--v-mono); font-size: 24px; line-height: 32px; font-weight: 500; }
