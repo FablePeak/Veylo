@@ -4,15 +4,15 @@
 
 # AwAUI documentation
 
-Veylo's task in AwAUI's guide (<https://awaui.com/docs/build-with-ai>, step 2) is **"New enterprise desktop / DataGrid app"**. Its context is three files, kept in `.agents/awaui` exactly as published:
+Veylo's task in AwAUI's guide (<https://awaui.com/docs/build-with-ai>, step 2) is **"New enterprise desktop / DataGrid app"**. Its context is three files in `.agents/awaui`, as published except that `fluent.txt` leaves out the three pages `quickstart.txt` already has (`state`, `mvvm` and `awaui-syntax`). Remove them again after fetching a newer copy.
 
 | File | Size | Load |
 | --- | --- | --- |
 | `rules.txt` | about 8K tokens | Every session, imported above |
 | `quickstart.txt` | about 85K tokens | Before any UI work |
-| `fluent.txt` | about 88K tokens | Before any UI work |
+| `fluent.txt` | about 80K tokens | Before any UI work |
 
-**UI work** means `.awaui` files, components, view models bound to a page, styles, or headless UI tests. Before it, read `quickstart.txt` and `fluent.txt` in full, in parts with `offset` and `limit`. `state`, `mvvm` and `awaui-syntax` are in both files: read them once.
+**UI work** means `.awaui` files, components, view models bound to a page, styles, or headless UI tests. Before it, read `quickstart.txt` and `fluent.txt` in full, in parts with `offset` and `limit`.
 
 **Other work** (cryptography, API, storage, sync, import and export formats, the browser host) needs neither file.
 

@@ -1,0 +1,80 @@
+<div class="centered">
+    @{ _ = Revision.State.Value; }
+    <div class="card">
+        <text class="title">@T.Settings</text>
+        <text class="label">@T.General</text>
+
+        <text class="label">@T.Language</text>
+        <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
+                  SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
+
+        <CheckBox Id="website-icons" IsChecked="@App.ShowWebsiteIcons"
+                  IsCheckedChanged="@(v => App.SetWebsiteIcons(v == true))">
+            @T.ShowWebsiteIcons
+        </CheckBox>
+        <text class="hint">@T.WebsiteIconsHelp</text>
+
+        @if (!App.IsDemo)
+        {
+            @foreach (var account in App.Accounts)
+            {
+                <div @key="account.Id" class="account">
+                <div class="row">
+                    <text>@account.Email</text>
+                    <div class="spacer"></div>
+                    <Button AriaLabel="@T.LogOutQuestion(account.Email)" @onclick="() => Leaving = account.Id">@T.LogOut</Button>
+                </div>
+                @if (Leaving == account.Id)
+                {
+                    <text class="hint">@T.LogOutExplanation</text>
+                    <div class="row">
+                        <Button Id="confirm-log-out" @onclick="() => LogOut(account.Id)">@T.LogOut</Button>
+                        <Button @onclick="Stay">@T.Cancel</Button>
+                    </div>
+                }
+                </div>
+            }
+        }
+
+        <div class="row">
+            <Button Id="settings-done" IsAccent="true" @onclick="OnDone">@T.Done</Button>
+        </div>
+    </div>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    [State] string _leaving = "";
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OnDone { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(App, nameof(App.Revision), app => app.Revision);
+
+    IReadOnlyList<string> Languages => [T.SystemLanguage, T.EnglishLanguage, T.VietnameseLanguage];
+
+    int LanguageIndex => App.Language switch
+    {
+        "en" => 1,
+        "vi" => 2,
+        _ => 0,
+    };
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    void Stay() => Leaving = "";
+
+    void ChooseLanguage(int index)
+    {
+        if (index < 0 || index == LanguageIndex) return;
+        App.SetLanguage(index switch { 1 => "en", 2 => "vi", _ => null });
+    }
+
+    void LogOut(string accountId)
+    {
+        Leaving = "";
+        _ = App.LogOutAsync(accountId);
+    }
+}

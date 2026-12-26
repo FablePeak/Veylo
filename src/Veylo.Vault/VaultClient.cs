@@ -66,7 +66,8 @@ public sealed partial class VaultClient : IDisposable
         Environment = environment;
         _deviceIdentifier = deviceIdentifier;
         _extraHeaders = extraHeaders;
-        _http = new HttpClient(handler ?? CreateHandler(trust), disposeHandler: handler is null) { Timeout = TimeSpan.FromSeconds(60) };
+        // Each request has its own time limit (VaultRequest.Timeout): a file transfer needs more than a sync.
+        _http = new HttpClient(handler ?? CreateHandler(trust), disposeHandler: handler is null) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public ServerEnvironment Environment { get; }
@@ -225,7 +226,9 @@ public sealed partial class VaultClient : IDisposable
             try
             {
                 using var message = request.ToMessage(url, method, body, ownOrigin);
-                using var response = await _http.SendAsync(message, cancel);
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                limit.CancelAfter(request.Timeout);
+                using var response = await _http.SendAsync(message, limit.Token);
                 var status = (int)response.StatusCode;
                 if (redirects < MaxRedirects && status is 301 or 302 or 303 or 307 or 308
                     && response.Headers.Location is { } location)
@@ -249,7 +252,7 @@ public sealed partial class VaultClient : IDisposable
                     }
                 }
 
-                return (status, await response.Content.ReadAsByteArrayAsync(cancel));
+                return (status, await response.Content.ReadAsByteArrayAsync(limit.Token));
             }
             catch (Exception error) when (error is HttpRequestException or IOException or SocketException
                 || (error is OperationCanceledException && !cancel.IsCancellationRequested))

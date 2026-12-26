@@ -1,10 +1,11 @@
 using AwAUI;
 using AwAUI.Desktop;
-using Veylo;
+using Veylo.Desktop;
 
-return AwAppBuilder.Create()
-    .Run<MainPage>(args, window =>
-    {
-        window.Title = "Veylo";
-        window.Size = new Size(1240, 820);
-    });
+var demo = args.Contains("--demo");
+var builder = AwAppBuilder.Create();
+
+// A second start hands its bitwarden:// address to the running app. The demo stays on its own.
+if (!demo) builder = builder.UseSingleInstance("Veylo");
+
+return builder.Run<VeyloApplication>(args);

@@ -1,0 +1,136 @@
+<div class="detail" id="detail">
+    @{ _ = Revision.State.Value; _ = Tick; }
+    @if (Detail.Item is not { } item)
+    {
+        <text class="hint">@T.NothingSelected</text>
+    }
+    else
+    {
+        <text class="title">@item.Name</text>
+        @if (Detail.OneTimeCode() is { } otp)
+        {
+            <text class="label">@T.OneTimeCode</text>
+            <div class="row">
+                <text class="code">@otp.Shown</text>
+                <ProgressRing Value="@(100.0 * otp.Seconds / otp.Period)" Diameter="18" Thickness="2"
+                              AriaLabel="@T.SecondsLeft(otp.Seconds)" />
+                <text class="hint">@T.SecondsLeft(otp.Seconds)</text>
+                <div class="spacer"></div>
+                <Button Id="copy-code" AriaLabel="@T.CopyNamed(T.OneTimeCode)"
+                        @onclick="() => Copy(otp.Code, T.OneTimeCode)">@T.Copy</Button>
+            </div>
+        }
+
+        @foreach (var row in Detail.Fields)
+        {
+            <div @key="row.Id" class="field">
+                <text class="label">@T.Field(row.Name)</text>
+                <div class="row">
+                    <text class="@(row.Monospaced ? "value mono" : "value")">@Detail.Shown(row)</text>
+                    @if (row.Secret)
+                    {
+                        <Button AriaLabel="@RevealName(row)" @onclick="() => Detail.ToggleReveal(row)">@(Detail.IsRevealed(row) ? T.Hide : T.Reveal)</Button>
+                    }
+                    @if (Link(row) is { } link)
+                    {
+                        <Button AriaLabel="@T.OpenNamed(T.Field(row.Name))" @onclick="() => Open(link)">@T.Open</Button>
+                    }
+                    <Button AriaLabel="@T.CopyNamed(T.Field(row.Name))" @onclick="() => Copy(row.Value, T.Field(row.Name))">@T.Copy</Button>
+                </div>
+            </div>
+        }
+
+        @if (item.Notes is { Length: > 0 } notes)
+        {
+            <text class="label">@T.Notes</text>
+            <text class="notes">@notes</text>
+        }
+        @if (item.HasPasskey)
+        {
+            <text class="hint">@T.Passkey</text>
+        }
+        @if (item.Attachments.Count > 0)
+        {
+            <text class="label">@T.Attachments</text>
+            @foreach (var attachment in item.Attachments)
+            {
+                <text @key="attachment.Id">@attachment.FileName</text>
+            }
+        }
+
+        @if (item.Revised is { } revised)
+        {
+            <text class="hint">@T.Updated(Date(revised))</text>
+        }
+        @if (item.Created is { } created)
+        {
+            <text class="hint">@T.Created(Date(created))</text>
+        }
+        @if (item.Deleted is { } deleted)
+        {
+            <text class="hint">@T.Deleted(Date(deleted))</text>
+        }
+        @if (item.Archived is { } archived)
+        {
+            <text class="hint">@T.Archived(Date(archived))</text>
+        }
+        @if (CopiedName.Length > 0)
+        {
+            <text class="hint">@T.Copied(CopiedName)</text>
+        }
+    }
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    ITimer? _timer;
+    [State] int _tick;
+    [State] string _copiedName = "";
+
+    public AppModel App { get; set; } = null!;
+    public DetailViewModel Detail { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Detail, nameof(Detail.Revision), vm => vm.Revision);
+
+    protected override void OnMount()
+    {
+        // The countdown of a one-time code. Without a UI thread to post to, it stands still.
+        if (SynchronizationContext.Current is not { } ui) return;
+        var second = TimeSpan.FromSeconds(1);
+        _timer = App.Services.Time.CreateTimer(
+            _ => ui.Post(_ => { if (Detail.Item?.Totp is not null) Tick++; }, null), null, second, second);
+    }
+
+    protected override void OnUnmount()
+    {
+        _timer?.Dispose();
+        _revision?.Dispose();
+    }
+
+    string Date(DateTimeOffset date) => date.ToLocalTime().ToString("g", T.Culture);
+
+    string RevealName(ItemField row) =>
+        Detail.IsRevealed(row) ? T.HideNamed(T.Field(row.Name)) : T.RevealNamed(T.Field(row.Name));
+
+    static Uri? Link(ItemField row) =>
+        row.Name is FieldName.Known { Label: FieldLabel.Website } ? WebAddress.Link(row.Value) : null;
+
+    void Open(Uri link) => _ = Platform.Launcher.LaunchUriAsync(link);
+
+    void Copy(string value, string name)
+    {
+        _ = Platform.Clipboard.SetTextAsync(value);
+        CopiedName = name;
+    }
+}
+
+<style>
+    .detail { display: flex; flex-direction: column; gap: 4px; width: 320px; flex-shrink: 0; overflow-y: auto; }
+    .field { display: flex; flex-direction: column; gap: 2px; }
+    .value { flex: 1; min-width: 0; }
+    .mono { font-family: monospace; }
+    .code { font-family: monospace; font-size: 20px; }
+    .notes { white-space: pre-wrap; }
+</style>

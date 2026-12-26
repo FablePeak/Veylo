@@ -1,0 +1,84 @@
+<div class="centered">
+    @{ _ = Revision.State.Value; }
+    <div class="card">
+        <text class="title">@T.LockedTitle</text>
+        @if (Unlock.Account is { } account)
+        {
+            <text class="label">@T.Account</text>
+            <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names"
+                      SelectedIndex="@Index" SelectedIndexChanged="@(index => Unlock.Select(index))" />
+            <text class="label">@T.MasterPassword</text>
+            <TextBox Id="unlock-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Unlock.Password"
+                     TextChanged="@(v => Unlock.Password = v)" OnSubmit="@(_ => Submit())" />
+            @if (Unlock.Error.Length > 0)
+            {
+                <InfoBar Severity="InfoBarSeverity.Error" Message="@Unlock.Error" IsOpen="true" IsClosable="false" />
+            }
+            <div class="row">
+                <Button Id="unlock" IsAccent="true" IsEnabled="@(!Unlock.IsBusy)" @onclick="Submit">@T.Unlock</Button>
+                @if (Unlock.IsBusy)
+                {
+                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                }
+                <div class="spacer"></div>
+                <Button Id="log-out" @onclick="AskToLogOut">@T.LogOut</Button>
+            </div>
+            @if (Unlock.IsConfirmingLogOut)
+            {
+                <text class="label">@T.LogOutQuestion(account.Email)</text>
+                <text class="hint">@T.LogOutExplanation</text>
+                <div class="row">
+                    <Button Id="confirm-log-out" @onclick="LogOut">@T.LogOut</Button>
+                    <Button Id="keep-account" @onclick="Keep">@T.Cancel</Button>
+                </div>
+            }
+        }
+        <div class="row">
+            <Button Id="add-account" @onclick="AddAccount">@T.AddAccount</Button>
+            @if (App.Sources.Count > 0)
+            {
+                <Button Id="cancel-unlock" @onclick="Cancel">@T.Cancel</Button>
+            }
+            <div class="spacer"></div>
+            <Button Id="settings" @onclick="OnSettings">@T.Settings</Button>
+        </div>
+    </div>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+
+    public AppModel App { get; set; } = null!;
+    public UnlockViewModel Unlock { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OnSettings { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Unlock, nameof(Unlock.Revision), vm => vm.Revision);
+
+    IReadOnlyList<string> Names =>
+        [.. Unlock.Accounts.Select(account => $"{account.Email} · {account.Environment.ApiUrl.Host}")];
+
+    int Index
+    {
+        get
+        {
+            var accounts = Unlock.Accounts;
+            for (var i = 0; i < accounts.Count; i++)
+            {
+                if (accounts[i].Id == Unlock.Account?.Id) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    void Submit() => _ = Unlock.UnlockAsync();
+    void AskToLogOut() => Unlock.AskToLogOut(true);
+    void Keep() => Unlock.AskToLogOut(false);
+    void LogOut() => _ = Unlock.LogOutAsync();
+    void AddAccount() => App.Show(new AppPhase.Login());
+    void Cancel() => App.CancelAddAccount();
+}

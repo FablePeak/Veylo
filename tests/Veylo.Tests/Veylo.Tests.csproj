@@ -13,4 +13,14 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <!-- The made-up server, data and clock that the tests of the vault library use. -->
+  <ItemGroup>
+    <Compile Include="..\Veylo.Vault.Tests\FakeServer.cs" Link="Vault\FakeServer.cs" />
+    <Compile Include="..\Veylo.Vault.Tests\FakeSocket.cs" Link="Vault\FakeSocket.cs" />
+    <Compile Include="..\Veylo.Vault.Tests\ManualTime.cs" Link="Vault\ManualTime.cs" />
+    <Compile Include="..\Veylo.Vault.Tests\MemorySecretStore.cs" Link="Vault\MemorySecretStore.cs" />
+    <Compile Include="..\Veylo.Vault.Tests\SampleVault.cs" Link="Vault\SampleVault.cs" />
+    <Compile Include="..\Veylo.Vault.Tests\TestAccounts.cs" Link="Vault\TestAccounts.cs" />
+    <Compile Include="..\Veylo.Vault.Tests\TestCrypto.cs" Link="Vault\TestCrypto.cs" />
+  </ItemGroup>
 </Project>

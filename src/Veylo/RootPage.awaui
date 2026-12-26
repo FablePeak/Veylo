@@ -1,0 +1,74 @@
+<div class="root">
+    @{ _ = Revision.State.Value; }
+    @if (ShowSettings)
+    {
+        <SettingsView App="@App" T="@App.Text" OnDone="CloseSettings" />
+    }
+    else
+    {
+        @switch (App.Phase)
+        {
+            case AppPhase.Vault:
+                <VaultView @key="1" App="@App" Vault="@Vault" Detail="@Detail" T="@App.Text" OnSettings="OpenSettings" />
+                break;
+            case AppPhase.Locked:
+                <UnlockView @key="2" App="@App" Unlock="@Unlock" T="@App.Text" OnSettings="OpenSettings" />
+                break;
+            default:
+                <SignInView @key="3" App="@App" Phase="@App.Phase" SignIn="@SignIn" T="@App.Text" OnSettings="OpenSettings" />
+                break;
+        }
+    }
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    SignInViewModel? _signIn;
+    UnlockViewModel? _unlock;
+    VaultViewModel? _vault;
+    DetailViewModel? _detail;
+    [State] bool _showSettings;
+
+    public AppModel App { get; set; } = null!;
+
+    // Created on first use: the first render runs before OnMount.
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(App, nameof(App.Revision), app => app.Revision);
+
+    SignInViewModel SignIn => _signIn ??= new SignInViewModel(App);
+
+    UnlockViewModel Unlock => _unlock ??= new UnlockViewModel(App);
+
+    VaultViewModel Vault => _vault ??= new VaultViewModel(App);
+
+    DetailViewModel Detail => _detail ??= new DetailViewModel(App, Vault);
+
+    protected override void OnMount()
+    {
+        if (Root is { } root) FluentTheme.SetCompact(root, true);
+    }
+
+    protected override void OnUnmount()
+    {
+        _revision?.Dispose();
+        _signIn?.Dispose();
+        _detail?.Dispose();
+        _vault?.Dispose();
+    }
+
+    void OpenSettings() => ShowSettings = true;
+
+    void CloseSettings() => ShowSettings = false;
+}
+
+<style global>
+    .root { display: flex; flex-direction: column; height: 100%; }
+    .centered { display: flex; flex-direction: column; align-items: center; height: 100%; overflow-y: auto; padding: 24px; }
+    .card { display: flex; flex-direction: column; gap: 8px; width: 360px; flex-shrink: 0; margin: auto 0; }
+    .title { font-size: 24px; font-weight: 700; }
+    .subtitle { color: var(--aw-text-muted); }
+    .label { font-size: 12px; font-weight: 600; margin-top: 4px; }
+    .hint { font-size: 12px; color: var(--aw-text-muted); }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .spacer { flex: 1; }
+</style>

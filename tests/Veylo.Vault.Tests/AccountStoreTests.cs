@@ -1,0 +1,215 @@
+using System.Text;
+using Veylo.Crypto;
+using static Veylo.Vault.Tests.TestCrypto;
+
+namespace Veylo.Vault.Tests;
+
+public sealed class AccountStoreTests : IDisposable
+{
+    private readonly TemporaryFolder _folder = new();
+    private readonly MemorySecretStore _secrets = new();
+
+    private AccountStore Store => new(_folder.Path, _secrets);
+
+    public void Dispose() => _folder.Dispose();
+
+    private string PathOf(string id, string file) => Path.Combine(_folder.Path, "Accounts", id, file);
+
+    [Fact]
+    public void The_id_comes_from_the_server_and_the_email()
+    {
+        var server = new ServerEnvironment.SelfHosted(new Uri("https://Vault.Example.Test/"));
+
+        var id = SavedAccount.MakeId(server, " Usagi@Example.com ");
+
+        // The first 8 bytes of SHA-256("https://vault.example.test|usagi@example.com").
+        Assert.Equal(id, SavedAccount.MakeId(TestAccounts.Server, "usagi@example.com"));
+        Assert.Equal(16, id.Length);
+        Assert.NotEqual(id, SavedAccount.MakeId(ServerEnvironment.Us, "usagi@example.com"));
+        Assert.NotEqual(SavedAccount.MakeId(ServerEnvironment.Us, "a@b.c"), SavedAccount.MakeId(ServerEnvironment.Eu, "a@b.c"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Every_kind_of_server_is_read_back(int kind)
+    {
+        ServerEnvironment environment = kind switch
+        {
+            0 => ServerEnvironment.Us,
+            1 => ServerEnvironment.Eu,
+            2 => TestAccounts.Server,
+            _ => new ServerEnvironment.Custom(new CustomUrls(
+                Api: new Uri("https://api.example.test/"), Identity: new Uri("https://id.example.test/"))),
+        };
+        var account = TestAccounts.Saved() with { Environment = environment, Id = SavedAccount.MakeId(environment, "a@b.c") };
+
+        Store.Save(account);
+
+        Assert.Equal(account, Store.Load(account.Id));
+    }
+
+    [Fact]
+    public void Argon_settings_and_the_salt_are_kept()
+    {
+        var account = TestAccounts.Saved() with { Kdf = new KdfConfig.Argon2Id(3, 64, 4), PasswordSalt = "salt" };
+
+        Store.Save(account);
+
+        Assert.Equal(account, Assert.Single(Store.Accounts()));
+    }
+
+    [Fact]
+    public void Saving_again_keeps_the_place_in_the_list_and_the_avatar()
+    {
+        var first = TestAccounts.Saved("first@example.com");
+        var second = TestAccounts.Saved("second@example.com") with { AddedAt = Now.AddMinutes(1) };
+        Store.Save(second);
+        Store.Save(first);
+        Store.SetBadge(first.Id, "ME", "teal");
+
+        Store.Save(first with { AddedAt = Now.AddDays(1), ProtectedUserKey = "2.new|key|mac" });
+
+        var accounts = Store.Accounts();
+        Assert.Equal([first.Email, second.Email], accounts.Select(account => account.Email));
+        Assert.Equal(("ME", "teal", Now, "2.new|key|mac"), (accounts[0].BadgeLabel, accounts[0].BadgeColor, accounts[0].AddedAt, accounts[0].ProtectedUserKey));
+    }
+
+    [Fact]
+    public void The_password_opens_the_account_without_the_network()
+    {
+        var account = TestAccounts.Saved();
+        Store.Save(account);
+        Assert.True(Store.SaveCache(SampleVault.Payload(Key(), [SampleVault.Login(Key(), "c1", "Mail")]), account.Id));
+
+        // A new store, as after a restart: nothing but the files.
+        var store = new AccountStore(_folder.Path, new MemorySecretStore());
+        using var key = store.Unlock(account.Id, SampleVault.Password)!;
+        using var vault = VaultDecoder.Decode(store.LoadCache(account.Id)!, key);
+
+        Assert.Equal("Mail", Assert.Single(vault.Items).Name);
+        Assert.Null(store.Unlock(account.Id, "wrong password"));
+    }
+
+    [Fact]
+    public void The_data_folder_holds_no_item_name_item_email_or_token_in_the_clear()
+    {
+        var account = TestAccounts.Saved("owner@example.com");
+        using var key = Key();
+        Store.Save(account);
+        Store.SaveCache(SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Secret bank item", "s3cret-password")]), account.Id);
+        _ = Store.SetRefreshTokenAsync("REFRESH-TOKEN-VALUE", account.Id);
+        _ = Store.SetHeadersAsync([new CustomHeader("CF-Access-Client-Secret", "HEADER-VALUE")], account.Id);
+
+        var written = string.Concat(Directory.EnumerateFiles(_folder.Path, "*", SearchOption.AllDirectories)
+            .Select(file => File.ReadAllText(file, Encoding.UTF8)));
+
+        foreach (var secret in new[] { "Secret bank item", "s3cret-password", "REFRESH-TOKEN-VALUE", "HEADER-VALUE", SampleVault.Password })
+        {
+            Assert.DoesNotContain(secret, written);
+        }
+
+        // The sample's username is an email of an item, not the account's.
+        Assert.DoesNotContain(SampleVault.Email, written.Replace($"\"email\":\"{SampleVault.Email}\",\"key\"", "", StringComparison.Ordinal));
+        Assert.Contains("owner@example.com", written); // The account's own email is kept, as accepted.
+        Assert.Equal(["account.json", "vault.json"], Directory.EnumerateFiles(Path.Combine(_folder.Path, "Accounts", account.Id))
+            .Select(Path.GetFileName).Order()!);
+    }
+
+    [Fact]
+    public void An_interrupted_write_keeps_the_old_file()
+    {
+        var account = TestAccounts.Saved();
+        Store.Save(account);
+        Store.SaveCache(Utf8("old payload"), account.Id);
+        var file = PathOf(account.Id, "vault.json");
+
+        Assert.Throws<IOException>(() => AtomicFile.Write(file, stream =>
+        {
+            stream.Write(Utf8("half of the new"));
+            throw new IOException("The disk went away.");
+        }));
+
+        Assert.Equal("old payload", File.ReadAllText(file));
+        Assert.Equal(["account.json", "vault.json"], Directory.EnumerateFiles(Path.GetDirectoryName(file)!).Select(Path.GetFileName).Order()!);
+    }
+
+    [Fact]
+    public void A_cache_that_cannot_be_written_is_reported_and_the_old_one_stays()
+    {
+        var account = TestAccounts.Saved();
+        Store.Save(account);
+        Store.SaveCache(Utf8("old payload"), account.Id);
+
+        using (File.Open(PathOf(account.Id, "vault.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.False(Store.SaveCache(Utf8("new payload"), account.Id));
+        }
+
+        Assert.Equal("old payload", Encoding.UTF8.GetString(Store.LoadCache(account.Id)!));
+    }
+
+    [Fact]
+    public async Task Erasing_removes_the_files_and_the_secrets()
+    {
+        var account = TestAccounts.Saved();
+        Store.Save(account);
+        await Store.SetRefreshTokenAsync("token", account.Id);
+        await Store.SetHeadersAsync([new CustomHeader("X-Test", "1")], account.Id);
+
+        await Store.EraseAsync(account.Id);
+
+        Assert.Empty(Store.Accounts());
+        Assert.Empty(_secrets.Entries);
+        Assert.False(Directory.Exists(Path.Combine(_folder.Path, "Accounts", account.Id)));
+    }
+
+    [Fact]
+    public async Task Extra_headers_are_read_back_and_blank_ones_are_dropped()
+    {
+        var account = TestAccounts.Saved();
+
+        await Store.SetHeadersAsync([new CustomHeader("X-One", "1"), new CustomHeader("  ", "2")], account.Id);
+
+        Assert.Equal([("X-One", "1")], (await Store.HeadersAsync(account.Id)).Select(header => (header.Name, header.Value)));
+        await Store.SetHeadersAsync([], account.Id);
+        Assert.Empty(_secrets.Entries);
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../../etc")]
+    [InlineData("0123456789ABCDEF")]
+    [InlineData("")]
+    public async Task Only_an_account_id_names_a_folder(string id)
+    {
+        Assert.Null(Store.Load(id));
+        Assert.Null(Store.LoadCache(id));
+        Assert.Throws<ArgumentException>(() => Store.SaveCache([], id));
+        await Store.EraseAsync(id);
+    }
+
+    [Fact]
+    public void A_damaged_account_file_is_skipped()
+    {
+        var account = TestAccounts.Saved();
+        Store.Save(account);
+        File.WriteAllText(PathOf(account.Id, "account.json"), "{ not json");
+
+        Assert.Empty(Store.Accounts());
+    }
+
+    [Fact]
+    public void The_device_identifier_is_made_once()
+    {
+        var settings = new SettingsStore(_folder.Path).Load();
+
+        Assert.Equal(settings.DeviceIdentifier, new SettingsStore(_folder.Path).Load().DeviceIdentifier);
+        Assert.True(Guid.TryParse(settings.DeviceIdentifier, out _));
+        new SettingsStore(_folder.Path).Save(settings with { Language = "vi", WebsiteIcons = false });
+        var again = new SettingsStore(_folder.Path).Load();
+        Assert.Equal(("vi", false, settings.DeviceIdentifier), (again.Language, again.WebsiteIcons, again.DeviceIdentifier));
+    }
+}

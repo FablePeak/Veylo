@@ -141,9 +141,12 @@ public sealed partial class VaultClient
         return body;
     }
 
-    /// <summary>An authorized call to the API with a JSON body; returns the answer's bytes.</summary>
-    private Task<byte[]> CallAsync(HttpMethod method, string path, JsonNode body, CancellationToken cancel) =>
-        SendRawAsync(Authorized(WithJson(CreateRequest(Environment.ApiUrl, path, method), body)), cancel);
+    /// <summary>An authorized call to the API with an optional JSON body; returns the answer's bytes.</summary>
+    private Task<byte[]> CallAsync(HttpMethod method, string path, JsonNode? body, CancellationToken cancel)
+    {
+        var request = CreateRequest(Environment.ApiUrl, path, method);
+        return SendRawAsync(Authorized(body is null ? request : WithJson(request, body)), cancel);
+    }
 
     /// <summary>Reads an answer that may be empty or not an object at all, which counts as having no fields.</summary>
     private static T ReadAnswer<T>(byte[] answer, Func<WireObject, T> read)

@@ -226,3 +226,213 @@ Checks on 2026-12-26, with Phases 1, 2 and 3 together: `dotnet build` 0 warnings
 - Bitwarden cloud: prelogin with the client name `veylo` has not been tried.
 - SSO with a real identity provider; the browser step and the callback are not wired to the app.
 - A private CA over a real TLS connection: tried in Phase 0 (G2) with its own program, not with this code; the tests here check chains only.
+
+## Phase 4: Writing data
+
+Status: done with a fake server. Nothing was written to a real server.
+
+| Swift file | C# file |
+| --- | --- |
+| `VaultwardenAPI/CipherBlob.swift` | `CipherBlob.cs` |
+| `VaultwardenAPI/CipherEditor.swift` | `CipherEditor.cs`, `CipherEdit.cs`, `CipherCompatibility.cs` |
+| `VaultwardenAPI/VaultClient.swift` (writing calls) | `VaultClient.Writes.cs` |
+| `VaultwardenAPI/VaultClient+More.swift` | `VaultClient.Account.cs`, `AccountModels.cs` |
+| `VaultwardenAPI/Send.swift` | `Send.cs` |
+| `VaultwardenAPI/DocumentFields.swift` | `DocumentFields.cs` |
+| `VaultwardenAPI/DomainRules.swift` | `DomainRules.cs` |
+| `VaultwardenAPI/PublicSuffix.swift` | `PublicSuffix.cs` |
+| `VaultwardenAPI/URIMatch.swift` | `UriMatch.cs` |
+| `VaultwardenAPI/PwnedPasswords.swift` | `PwnedPasswords.cs` |
+| `VaultwardenAPI/SyncBatch.swift` | `SyncBatch.cs` |
+| `VaultwardenAPI/ImportExport.swift` (the field walk only) | `CipherFields.cs`; import and export are Phase 13 |
+
+`WireJson.cs` is new: the `JsonNode` helpers the writing code shares.
+
+### Tests
+
+| File | Source |
+| --- | --- |
+| `CipherBlobTests`, `CipherBlobVectors` | 6 of 7 upstream tests with the eight official vectors, and one new (unknown CBOR content survives an edit) |
+| `CipherCompatibilityTests` (with `CipherWriteBodyTests`) | 12 of 13 upstream tests |
+| `DocumentTypesTests` | 6 of 9 upstream tests |
+| `DomainRulesTests` (with `PublicSuffixTests`), `SendSealTests` (with `SyncBatchTests`) | All upstream `DomainRules`, `PublicSuffix` and `SyncBatch` tests; the 7 `SendSealTests` Phase 3 left; new ones for sealing and Send links |
+| `DecodingTests` | `rawCipherExtractsSingleItemLosslessly`, left by Phase 3 |
+| `PwnedPasswordsTests` | `parsesAndIgnoresPadding`; `knownBreachedPassword` against a fake server instead of the live service; a refused request |
+| `WriteClientTests` | New: the two "Done when" tests (all 8 types written back unchanged with their unknown fields; a batch with an unknown item makes no request), and the routes, attachments, download links and Send access |
+
+Left out, with the reason:
+
+- `importsAccountEncryptedJSONWithSealedBlobItems`, `unknownTypeCannotBecomeAPartialExport`, `exportAndImportRoundTripTheDocument`, and the export halves of `unsealsEditAndExportOnV2Argon2idBlobAccountVector` and `nullableCipherNameDoesNotBlockOtherItems`: import and export are Phase 13.
+- `keePassKeepsEveryProperty`: KeePass is not ported.
+- `searchTokensNameEachType`: search is Phase 9.
+
+### Changes to Phase 3 code
+
+- `VaultRequest` has a `Timeout` (60 seconds). `VaultClient` applies it to each request, and `HttpClient.Timeout` is now infinite, so that file transfers can take 10 minutes.
+- `CallAsync` in `VaultClient.TwoStep.cs` accepts no body.
+
+### Deliberate differences
+
+- A bulk action takes a `CipherBatch`, which only exists after every item passed the check, so that a batch cannot be sent unchecked.
+- Extra headers go to a download link only when scheme, host and port match the server (upstream compares the host).
+- A file name or attachment key with a quote or a line break is refused before it reaches a multipart request.
+- `DocumentFields` and `DeviceInfo` carry no English titles; the app words them.
+
+### Not verified
+
+- **Test server: not chosen.** Create, edit, trash, restore, delete, attachments and Send have not run against Vaultwarden, and no result was compared in the web vault.
+- Bitwarden cloud: Azure upload and `send_access` were tested with a fake server only.
+- `api.pwnedpasswords.com` was not called.
+
+Checks on 2026-12-26: `dotnet build` 0 warnings, 0 errors; `dotnet test` 494 passed (20 app, 202 crypto, 272 vault).
+
+## Phase 5: Storage, sessions, sync
+
+Status: done with a fake server and a fake socket. Nothing is wired to the window yet: the app still shows sample data until Phase 6.
+
+| Swift file | C# file |
+| --- | --- |
+| `Shared/AccountStore.swift` | `Veylo.Vault`: `AccountStore.cs`, `SavedAccount.cs`, `AtomicFile.cs`, `SettingsStore.cs` (device id, trusted certificates, language, website icons); `Veylo`: `Services/PlatformSecretStore.cs` |
+| `Shared/VaultDecoder.swift` | `VaultDecoder.cs` |
+| `Shared/VaultModel.swift`, `Shared/DocumentLabels.swift` | `VaultModel.cs`, `WebAddress.cs` |
+| `Shared/EquivalentDomains.swift` | `EquivalentDomains.cs` |
+| `VaultwardenAPI/LiveSync.swift` | `LiveSync.cs`, `MessagePack.cs` |
+| `VaultwardenAPI/Models.swift` (`SealedAttachment`, left by Phase 4) | `SealedAttachment.cs` |
+| `App/Sources/AccountSession.swift` | `Veylo/Sessions/AccountSession.cs` |
+| `App/Sources/SingleFlight.swift` | `Veylo/Sessions/SingleFlight.cs` |
+| `App/Sources/FolderTree.swift` | `Veylo/Sessions/FolderTree.cs` |
+| `App/Sources/AccountIdentity.swift` | `Veylo/Sessions/AccountIdentity.cs` |
+
+### Tests
+
+| File | Source |
+| --- | --- |
+| `Veylo.Vault.Tests/LiveSyncTests` | `oneItemChanges`, `everythingElseSyncs` and `EnvironmentTests.messagePackFraming`; new: broken frames, the handshake, pings, the second try without a proxy, on a fake socket |
+| `Veylo.Vault.Tests/SyncPayloadTests` | The two payload tests of `LiveChangeTests` (written in Phase 3) |
+| `Veylo.Vault.Tests/ModelTests` | All `ForegroundDomainTests`, `WebsiteHostTests`, `WebsiteSiteOnlyTests` and `ItemFieldDetailTests`, and a few new cases |
+| `Veylo.Vault.Tests/VaultDecoderTests`, `AccountStoreTests` | New, with the "Done when" tests: the cache opens without a network, an interrupted write keeps the old file, the data folder holds no item name, item email or token in the clear |
+| `Veylo.Tests/SessionPartsTests` | All `SingleFlightTests` and `FolderTreeTests`; new: cancelling, avatar letters and tints |
+| `Veylo.Tests/AccountSessionTests` | New: offline open, resume, an expired account beside a working one, one-item reloads, the 800 ms and 300 s timers, one retry after a 401, a V2 account that does not prove its keys is not saved, writes |
+
+`Veylo.Tests` compiles the fake server, fake socket, manual clock and sample data of `Veylo.Vault.Tests`.
+
+### Left out
+
+Parts of `AccountSession`, with the phase that brings them: import and export (13); PIN and Windows Hello (8); account security, two-step settings, sign-in requests, emergency access, event log and editing domain rules (12).
+
+Showing a sync in the grid (`ReplaceAll`, keeping the selected row) and the list of accounts are part of the view models of Phase 6.
+
+### Deliberate differences
+
+- The live-update socket sends the account's extra headers, so that it works behind the same access proxy as the other requests.
+- Attachment keys stay wrapped and are opened only when a file is downloaded.
+- Field names are kinds (`FieldLabel`), not English strings; the app words them.
+- A session keeps of each encrypted item only its type, organization and item key, not the decoded response.
+- A change without a connection is refused with `SessionException` before anything is sent.
+
+### Not verified
+
+- **Test server: not chosen.** Sync, live updates through `notifications/hub` and writes through a session have not run against Vaultwarden.
+- The Windows Credential Manager store was tried once with a throwaway program (values up to 20,000 characters, removed afterwards), not by a test.
+- The data folder was checked by a test with made-up data, not by hand after a real sign-in.
+- Decrypting runs on the calling thread, as upstream does; its time on a large vault was not measured.
+
+Checks on 2026-12-26: `dotnet build` 0 warnings, 0 errors; `dotnet test` 634 passed (50 app, 202 crypto, 382 vault), three runs in a row.
+
+## Phase 6: Signing in and viewing the vault
+
+**Status (2026-12-26): done, except what needs a test server and the check that 1,000 rows scroll smoothly** (see "Not verified"). The screens work in English and Vietnamese and pass their tests.
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `LoginView`, `ServerPicker`, `OTPViews` (code step), sign-in parts of `AppModel` | `Views/SignInView.awaui`, `ViewModels/SignInViewModel.cs` |
+| `UnlockView` | `Views/UnlockView.awaui`, `ViewModels/UnlockViewModel.cs` |
+| `WebAuthentication` | `Services/ISsoBrowser.cs`, `Veylo.Desktop/ProtocolSsoBrowser.cs` |
+| `VaultView` (frame, sidebar, list) and `Sidebar*` | `Views/VaultView.awaui`, `VaultColumns.cs`, `ViewModels/VaultViewModel.cs`, `VaultFilter.cs` |
+| `VaultView` (detail), `DetailCopyButton`, `WebsiteDetailRow` | `Views/DetailView.awaui`, `ViewModels/DetailViewModel.cs` |
+| `IconStore` | `Icons/IconStore.cs`, `Icons/ImageSize.cs`, `Views/SiteIcon.awaui`, `Views/NameCell.awaui` |
+| `AppModel` (phases, accounts, selection) | `State/AppModel.cs`, `AppPhase.cs`, `AppServices.cs` |
+| `SettingsView` (General only) | `Views/SettingsView.awaui` |
+| (new) | `Text/AppText.cs`, `Text/EnglishText.cs`, `Text/VietnameseText.cs` |
+
+The sample page of Phase 0 (`MainPage`, `PageBindings`, `VaultEntry`) is gone. `SampleVaultSource` now makes made-up vault items for `--demo`.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `SignInPageTests` | sign-in, wrong password, two-step code, wrong master password at unlock, unlock then lock (icons leave memory) |
+| `VietnamesePageTests` | sign-in steps, unlock, vault and item, settings, on a Vietnamese system; switching back to English |
+| `VaultPageTests` | list order, search, selecting by a cell, reveal and hide, masking again, selection kept by id after a change, filtered rows, trash, 1,000 items drawn virtually |
+| `IconStoreTests` | the six upstream cases except the one below, the server placeholder, icon addresses |
+| `TextTests` | no empty text, a label for every document property, `APIErrorLocalizedDescriptionTests` wording |
+
+Left out: `testObservingOneHostIgnoresOtherHosts` (SwiftUI observation; `IconStore.Changed` names the host instead).
+The view model tests and UI tests of the sample page were removed with the page.
+
+### Checks run
+
+`dotnet build`: 0 warnings, 0 errors. `dotnet test`: 657 passed (73 app, 202 crypto, 382 vault). `dotnet awaui check src/Veylo`: clean. Native AOT publish: only `IL2104` of the DataGrid; with single warnings, all seven come from its string-binding and `AutoGenerateColumns` code. The published exe was started and looked at: demo list and detail in English and Vietnamese, each in the light and dark Windows theme, and the sign-in screen in English (light) and Vietnamese (dark). A real-mode run made the icon key in the Credential Manager. The Windows theme was put back, and the settings file and credential of these runs were removed.
+
+### Deliberate differences
+
+- The grid keeps its own selection (`IsSelectionControlled` is off). In controlled mode, AwAUI 0.3.24 marked no row as selected.
+- Website icons do not follow redirects, so only the account's icon service is asked.
+- Icons are cleared when they are turned off and when an account is logged out, and leave memory on lock.
+- Upstream "this Mac" reads "this device" or "this computer".
+- `Lock all` locks every account. There is no per-account lock button yet.
+
+### Changes to earlier phases
+
+`AccountSession` implements the new `IVaultSource`.
+
+### Approved glossary
+
+The user approved these terms on 2026-12-26.
+
+| English | Vietnamese |
+| --- | --- |
+| vault | kho |
+| item | mục |
+| folder | thư mục |
+| collection | bộ sưu tập |
+| organization | tổ chức |
+| unlock / lock | mở khoá / khoá |
+| trash | thùng rác |
+| archive | lưu trữ |
+| favorite | yêu thích |
+| login (item type) | thông tin đăng nhập |
+| card | thẻ |
+| identity | danh tính |
+| secure note | ghi chú bảo mật |
+| sign in (action) | đăng nhập |
+| log out | đăng xuất |
+| two-step login | đăng nhập hai bước |
+| verification code | mã xác minh |
+| attachment | tệp đính kèm |
+| server | máy chủ |
+
+Master password, passkey, Send and Watchtower are not translated.
+
+The user also approved keeping the key of the encrypted icon cache in the Windows Credential Manager. The README lists it.
+
+### Left for later in this phase
+
+- The grid shows a short horizontal scroll bar at the default window size.
+
+### Known gaps until later phases
+
+- A copied password stays on the clipboard and can appear in clipboard history (Win+V). Clearing and hiding it is Phase 8.
+- Attachments are listed by name only.
+- There is no screen for extra server headers and private CA certificates yet (Phase 12). The storage and the connection already use them.
+
+### Not verified
+
+- Anything with a real server: sign-in, sync, live updates, icons.
+- Single sign-on and "log in with another device": no test, and no identity provider. The registry take-over and restore in `ProtocolSsoBrowser` have not been run.
+- Website icons in the running app: the demo asks no server, so none were drawn.
+- Scrolling 1,000 rows in the running app (only that rows are virtualized).
+- The one-time code countdown in the running app.
+- Screens in the running app other than the demo list, settings and the sign-in screen.

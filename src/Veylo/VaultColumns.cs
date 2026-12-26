@@ -1,6 +1,8 @@
-using System.Globalization;
 using AwAUI.Controls.DataGrid;
-using Veylo.Models;
+using AwAUI.UI;
+using Veylo.Text;
+using Veylo.Views;
+using Veylo.Vault;
 
 namespace Veylo;
 
@@ -10,37 +12,53 @@ namespace Veylo;
 /// </summary>
 public static class VaultColumns
 {
-    public static IList<DataGridColumn> Create(DateOnly today) =>
-    [
-        Text("Title", e => e.Title, DataGridLength.Star(2), 140),
-        Text("User name", e => e.UserName, DataGridLength.Star(2), 140),
-        Text("Website", e => e.Website, DataGridLength.Star(3), 180),
-        Text("Category", e => e.Category, DataGridLength.Pixel(110), 90),
-        Text("Strength", e => e.Strength, DataGridLength.Pixel(90), 70),
-        Text("Changed", e => e.ChangedOn, DataGridLength.Pixel(100), 90,
-            date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-        Text("Age (days)", e => e.AgeInDays(today), DataGridLength.Pixel(90), 70),
-        TwoFactor(),
-        Text("Issues", e => e.DescribeIssues(today), DataGridLength.Pixel(150), 100),
-    ];
-
-    static DataGridTextColumn Text<TValue>(
-        string header,
-        Func<VaultEntry, TValue> getter,
-        DataGridLength width,
-        double minWidth,
-        Func<TValue, string>? formatter = null)
+    public static IList<DataGridColumn> Create(AppText text, Func<VaultItem, Node>? cell = null)
     {
-        var column = DataGridTextColumn.Create(header, getter, formatter: formatter);
+        var names = StringComparer.Create(text.Culture, ignoreCase: true);
+        return
+        [
+            Name(text, names, cell),
+            Text(text.ColumnUserName, item => item.Username ?? "", DataGridLength.Star(2), 100, names),
+            Text(text.ColumnWebsite, item => item.Host ?? "", DataGridLength.Star(2), 100, names),
+            Text(text.ColumnFolder, item => item.FolderName ?? "", DataGridLength.Star(2), 80, names),
+            Changed(text),
+        ];
+    }
+
+    static DataGridColumn Name(AppText text, StringComparer names, Func<VaultItem, Node>? cell)
+    {
+        if (cell is null) return Text(text.ColumnName, item => item.Name, DataGridLength.Star(3), 140, names);
+
+        return new DataGridTemplateColumn
+        {
+            Header = text.ColumnName,
+            Width = DataGridLength.Star(3),
+            MinWidth = 140,
+            CellTemplate = row => row is VaultItem item ? cell(item) : new NameCell(),
+            Comparer = Comparer<object?>.Create((a, b) =>
+                names.Compare((a as VaultItem)?.Name ?? "", (b as VaultItem)?.Name ?? "")),
+        };
+    }
+
+    static DataGridTextColumn Text(
+        string header, Func<VaultItem, string> getter, DataGridLength width, double minWidth, StringComparer comparer)
+    {
+        var column = DataGridTextColumn.Create(header, getter);
         column.Width = width;
         column.MinWidth = minWidth;
+        column.Comparer = Comparer<object?>.Create((a, b) =>
+            comparer.Compare(a is VaultItem x ? getter(x) : "", b is VaultItem y ? getter(y) : ""));
         return column;
     }
 
-    static DataGridCheckBoxColumn TwoFactor()
+    static DataGridTextColumn Changed(AppText text)
     {
-        var column = DataGridCheckBoxColumn.Create<VaultEntry>("2FA", e => e.HasTwoFactor);
-        column.Width = DataGridLength.Pixel(56);
+        var column = DataGridTextColumn.Create<VaultItem, DateTimeOffset?>(
+            text.ColumnChanged,
+            item => item.Revised,
+            formatter: date => date is { } value ? value.ToLocalTime().ToString("d", text.Culture) : "");
+        column.Width = DataGridLength.Pixel(100);
+        column.MinWidth = 90;
         return column;
     }
 }

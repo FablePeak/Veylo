@@ -1,0 +1,171 @@
+@using GridSelectionMode = AwAUI.Controls.DataGrid.SelectionMode
+
+<div class="vault-page">
+    @{ _ = Revision.State.Value; }
+    <div class="row">
+        <TextBox Id="vault-search" AriaLabel="@T.SearchVault" Watermark="@T.SearchVault" Style="width: 280px;"
+                 Text="@Vault.SearchText" TextChanged="@(v => Vault.SearchText = v)" />
+        <div class="spacer"></div>
+        @if (Vault.IsSyncing)
+        {
+            <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Syncing" />
+        }
+        <Button Id="sync" IsEnabled="@(!Vault.IsSyncing)" @onclick="Sync">@T.SyncNow</Button>
+        @if (!App.IsDemo)
+        {
+            @if (App.LockedAccounts.Count > 0)
+            {
+                <Button Id="unlock-other" @onclick="UnlockAnother">@T.Unlock</Button>
+            }
+            <Button Id="add-account" @onclick="AddAccount">@T.AddAccount</Button>
+            <Button Id="lock" @onclick="Lock">@T.LockAll</Button>
+        }
+        <Button Id="settings" @onclick="OnSettings">@T.Settings</Button>
+    </div>
+
+    @if (ProblemText.Length > 0)
+    {
+        <InfoBar Severity="InfoBarSeverity.Warning" Message="@ProblemText" IsOpen="true" IsClosable="false" />
+    }
+
+    <div class="columns">
+        <div class="sidebar">
+            @if (App.Sources.Count > 1)
+            {
+                <ComboBox Id="account-filter" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                          SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount" />
+            }
+            <TreeView Items="@Vault.Sidebar(T)" AriaLabel="@T.Sidebar" IsSelectionControlled="true"
+                      SelectedKey="@Vault.Filter" SelectedKeyChanged="ChooseFilter" />
+        </div>
+
+        <DataGrid ItemsSource="@Vault.View"
+                  Columns="@Columns"
+                  RowKey="RowId"
+                  RowHeight="26"
+                  HeaderHeight="28"
+                  GridLines="DataGridGridLines.Horizontal"
+                  SelectionMode="GridSelectionMode.Single"
+                  IsReadOnly="true"
+                  IsSelectionControlled="false"
+                  SelectedItem="@Vault.Selected"
+                  SelectionChanged="OnSelectionChanged"
+                  AriaLabel="@T.ItemList"
+                  Style="flex: 1; min-width: 0; min-height: 0;" />
+
+        <DetailView App="@App" Detail="@Detail" T="@T" />
+    </div>
+
+    <div class="row status">
+        <text>@T.ItemCount(Vault.View.Count, Vault.ActiveCount)</text>
+        @if (Vault.HiddenCount > 0)
+        {
+            <text>@T.HiddenItems(Vault.HiddenCount)</text>
+        }
+        <div class="spacer"></div>
+        @if (Vault.LastSynced is { } synced)
+        {
+            <text>@T.LastSynced(synced.ToLocalTime().ToString("g", T.Culture))</text>
+        }
+    </div>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    AppText? _columnsText;
+    bool _columnsIcons;
+    IList<DataGridColumn>? _columns;
+
+    public AppModel App { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public DetailViewModel Detail { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OnSettings { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Vault, nameof(Vault.Revision), vm => vm.Revision);
+
+    IList<DataGridColumn> Columns
+    {
+        get
+        {
+            // New headers need new columns, so only a change of language or of the icons makes them again.
+            if (_columns is null || _columnsText != T || _columnsIcons != ShowIcons)
+            {
+                _columnsIcons = ShowIcons;
+                _columns = VaultColumns.Create(_columnsText = T, ShowIcons ? NameOf : null);
+            }
+
+            return _columns;
+        }
+    }
+
+    bool ShowIcons => App.ShowWebsiteIcons && App.Services.Icons is not null;
+
+    Node NameOf(VaultItem item)
+    {
+        var account = App.Sources.FirstOrDefault(source => source.Account.Id == item.AccountId)?.Account;
+        return new NameCell
+        {
+            Store = App.Services.Icons!,
+            Name = item.Name,
+            Host = item.Host ?? "",
+            Environment = account?.Environment,
+        };
+    }
+
+    string ProblemText => Vault.Problem switch
+    {
+        SyncProblem.Offline => T.Offline,
+        SyncProblem.SignInExpired => T.SessionExpired,
+        SyncProblem.Failed => T.SyncFailed,
+        _ => "",
+    };
+
+    IReadOnlyList<string> AccountNames => [T.AllVaults, .. App.Sources.Select(source => source.Account.Email)];
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < App.Sources.Count; i++)
+            {
+                if (App.Sources[i].Account.Id == Vault.AccountId) return i + 1;
+            }
+
+            return 0;
+        }
+    }
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    static object RowId(object? row) => row is VaultItem item ? (item.AccountId, item.Id) : "";
+
+    void ChooseAccount(int index)
+    {
+        if (index < 0) return;
+        Vault.AccountId = index == 0 ? null : App.Sources[index - 1].Account.Id;
+    }
+
+    void ChooseFilter(object? key)
+    {
+        // A group heading has a text key and filters nothing.
+        if (key is VaultFilter filter) Vault.Filter = filter;
+    }
+
+    void OnSelectionChanged(DataGridSelectionChangedEventArgs args) =>
+        Vault.Selected = args.SelectedItems.Count > 0 ? (VaultItem?)args.SelectedItems[0] : null;
+
+    void Sync() => _ = Vault.SyncAsync();
+    void Lock() => _ = App.LockAsync();
+    void AddAccount() => App.Show(new AppPhase.Login());
+    void UnlockAnother() => App.Show(new AppPhase.Locked());
+}
+
+<style global>
+    .vault-page { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; }
+    .columns { display: flex; gap: 8px; flex: 1; min-height: 0; }
+    .sidebar { display: flex; flex-direction: column; gap: 6px; width: 210px; flex-shrink: 0; overflow-y: auto; }
+    .status { font-size: 12px; }
+    .vault-page .aw-datagrid-cell { white-space: nowrap; overflow: hidden; }
+</style>

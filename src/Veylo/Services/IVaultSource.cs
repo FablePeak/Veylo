@@ -1,10 +1,28 @@
-using Veylo.Models;
+using Veylo.Sessions;
+using Veylo.Vault;
 
 namespace Veylo.Services;
 
-public interface IVaultSource
+/// <summary>One account's decoded vault: a signed-in session, or the made-up sample data.</summary>
+public interface IVaultSource : IAsyncDisposable
 {
-    Task<IReadOnlyList<VaultEntry>> LoadAsync(CancellationToken cancellationToken);
+    SavedAccount Account { get; }
 
-    Task SaveAsync(VaultEntry entry, CancellationToken cancellationToken);
+    IReadOnlyList<VaultItem> Items { get; }
+
+    IReadOnlyList<Grouping> Folders { get; }
+
+    IReadOnlyList<Grouping> Organizations { get; }
+
+    int HiddenCount { get; }
+
+    DateTimeOffset? LastSynced { get; }
+
+    bool IsSyncing { get; }
+
+    SyncProblem Problem { get; }
+
+    event Action? Changed;
+
+    Task RefreshAsync();
 }

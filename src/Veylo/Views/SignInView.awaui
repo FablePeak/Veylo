@@ -1,0 +1,200 @@
+<div class="centered">
+    @{ _ = Revision.State.Value; }
+    <div class="card">
+        <text class="title">@Title</text>
+        <text class="subtitle">@Subtitle</text>
+
+        @if (IsFirstStep)
+        {
+            <text class="label">@T.Server</text>
+            <ComboBox Id="server-kind" AriaLabel="@T.Server" ItemsSource="@Servers"
+                      SelectedIndex="@((int)SignIn.Kind)" SelectedIndexChanged="ChooseServer" />
+
+            @if (SignIn.Kind == ServerKind.SelfHosted)
+            {
+                <TextBox Id="server-url" AriaLabel="@T.ServerUrl" Watermark="https://vault.example.com"
+                         Text="@SignIn.ServerUrl" TextChanged="ServerUrlChanged" />
+                <text class="hint">@ServerStatusText</text>
+                <Button Id="custom-toggle" @onclick="ToggleCustom">@T.CustomEnvironment</Button>
+                @if (ShowCustom)
+                {
+                    <text class="hint">@T.CustomEnvironmentHelp</text>
+                    <TextBox AriaLabel="@T.WebVaultUrl" Watermark="@T.WebVaultUrl" Text="@SignIn.WebVaultUrl"
+                             TextChanged="@(v => SignIn.WebVaultUrl = v)" />
+                    <TextBox AriaLabel="@T.ApiUrl" Watermark="@T.ApiUrl" Text="@SignIn.ApiUrl"
+                             TextChanged="@(v => SignIn.ApiUrl = v)" />
+                    <TextBox AriaLabel="@T.IdentityUrl" Watermark="@T.IdentityUrl" Text="@SignIn.IdentityUrl"
+                             TextChanged="@(v => SignIn.IdentityUrl = v)" />
+                    <TextBox AriaLabel="@T.IconsUrl" Watermark="@T.IconsUrl" Text="@SignIn.IconsUrl"
+                             TextChanged="@(v => SignIn.IconsUrl = v)" />
+                    <TextBox AriaLabel="@T.NotificationsUrl" Watermark="@T.NotificationsUrl" Text="@SignIn.NotificationsUrl"
+                             TextChanged="@(v => SignIn.NotificationsUrl = v)" />
+                }
+            }
+
+            <text class="label">@T.Email</text>
+            <TextBox Id="email" AriaLabel="@T.Email" Watermark="you@example.com" Text="@SignIn.Email"
+                     TextChanged="@(v => SignIn.Email = v)" />
+        }
+
+        @if (NeedsPassword)
+        {
+            <div class="row">
+                <text class="label">@T.MasterPassword</text>
+                <div class="spacer"></div>
+                @if (IsFirstStep)
+                {
+                    <Button Id="forgot" @onclick="Hint">@T.ForgotPassword</Button>
+                }
+            </div>
+            <TextBox Id="password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@SignIn.Password"
+                     TextChanged="@(v => SignIn.Password = v)" OnSubmit="@(_ => Submit())" />
+        }
+        else
+        {
+            <text class="label">@T.VerificationCode</text>
+            <TextBox Id="code" AriaLabel="@T.VerificationCode" Text="@SignIn.Code"
+                     TextChanged="@(v => SignIn.Code = v)" OnSubmit="@(_ => Submit())" />
+            @if (Phase is AppPhase.DeviceVerification)
+            {
+                <Button Id="resend" @onclick="Resend">@T.ResendCode</Button>
+            }
+        }
+
+        @if (SignIn.Error.Length > 0)
+        {
+            <InfoBar Severity="InfoBarSeverity.Error" Message="@SignIn.Error" IsOpen="true" IsClosable="false" />
+        }
+        @if (SignIn.Notice.Length > 0)
+        {
+            <InfoBar Severity="InfoBarSeverity.Informational" Message="@SignIn.Notice" IsOpen="true" IsClosable="false" />
+        }
+
+        <div class="row">
+            <Button Id="submit" IsAccent="true" IsEnabled="@(!SignIn.IsBusy)" @onclick="Submit">@SubmitText</Button>
+            @if (SignIn.IsBusy)
+            {
+                <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+            }
+        </div>
+
+        @if (IsFirstStep && SignIn.DevicePhrase is { } phrase)
+        {
+            <text class="label">@T.ApproveOnDevice</text>
+            <text class="hint">@T.CheckPhrase</text>
+            <text class="phrase">@string.Join("-", phrase)</text>
+            <Button Id="cancel-device" @onclick="CancelWaiting">@T.Cancel</Button>
+        }
+        else if (IsFirstStep && SignIn.IsWaitingForBrowser)
+        {
+            <text class="hint">@T.SsoWaiting</text>
+            <Button Id="cancel-sso" @onclick="CancelWaiting">@T.Cancel</Button>
+        }
+        else if (IsFirstStep)
+        {
+            @if (SignIn.Kind == ServerKind.SelfHosted && App.Services.Sso is not null)
+            {
+                <text class="label">@T.SsoIdentifier</text>
+                <TextBox Id="sso-identifier" AriaLabel="@T.SsoIdentifier" Text="@SignIn.SsoIdentifier"
+                         TextChanged="@(v => SignIn.SsoIdentifier = v)" />
+                <text class="hint">@T.SsoIdentifierHelp</text>
+                <text class="hint">@T.SsoLinkNotice</text>
+                <Button Id="sso" IsEnabled="@(!SignIn.IsBusy)" @onclick="Sso">@T.LogInWithSso</Button>
+            }
+            <Button Id="device-login" IsEnabled="@(!SignIn.IsBusy)" @onclick="Device">@T.LogInWithDevice</Button>
+        }
+
+        <div class="row">
+            @if (!IsFirstStep)
+            {
+                <Button Id="back" @onclick="GoBack">@T.Back</Button>
+            }
+            else if (App.Accounts.Count > 0)
+            {
+                <Button Id="cancel-add" @onclick="CancelAdd">@T.Cancel</Button>
+            }
+            <div class="spacer"></div>
+            <Button Id="settings" @onclick="OnSettings">@T.Settings</Button>
+        </div>
+    </div>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    [State] bool _showCustom;
+
+    public AppModel App { get; set; } = null!;
+    public SignInViewModel SignIn { get; set; } = null!;
+    public AppPhase Phase { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OnSettings { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(SignIn, nameof(SignIn.Revision), vm => vm.Revision);
+
+    bool IsFirstStep => Phase is AppPhase.Login or AppPhase.Vault;
+    bool NeedsPassword => Phase is not (AppPhase.TwoFactor or AppPhase.DeviceVerification);
+
+    string Title => Phase switch
+    {
+        AppPhase.TwoFactor => T.TwoStepTitle,
+        AppPhase.DeviceVerification => T.VerifyDeviceTitle,
+        AppPhase.SsoPassword => T.SsoPasswordTitle,
+        _ => T.WelcomeBack,
+    };
+
+    string Subtitle => Phase switch
+    {
+        AppPhase.TwoFactor => T.TwoStepSubtitle,
+        AppPhase.DeviceVerification => T.VerifyDeviceSubtitle(SignIn.Email.Trim()),
+        AppPhase.SsoPassword sso => T.SsoPasswordSubtitle(sso.Email),
+        _ => T.SignInSubtitle,
+    };
+
+    string SubmitText => Phase switch
+    {
+        AppPhase.TwoFactor or AppPhase.DeviceVerification => T.Verify,
+        AppPhase.SsoPassword => T.Unlock,
+        _ => T.LogIn,
+    };
+
+    IReadOnlyList<string> Servers => [T.BitwardenUs, T.BitwardenEu, T.SelfHosted];
+
+    string ServerStatusText => SignIn.ServerProblem ?? SignIn.Status switch
+    {
+        ServerStatus.Unknown => T.EnterServerAddress,
+        ServerStatus.Checking => T.CheckingServer,
+        ServerStatus.Reachable reachable => T.Reachable(reachable.Server),
+        ServerStatus.Unreachable => T.CantReachServer,
+    };
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    void ChooseServer(int index)
+    {
+        if (index < 0) return;
+        SignIn.Kind = (ServerKind)index;
+        _ = SignIn.CheckServerAsync();
+    }
+
+    void ServerUrlChanged(string value)
+    {
+        if (SignIn.ServerUrl == value) return;
+        SignIn.ServerUrl = value;
+        _ = SignIn.CheckServerAsync();
+    }
+
+    void ToggleCustom() => ShowCustom = !ShowCustom;
+    void Submit() => _ = SignIn.SubmitAsync();
+    void Resend() => _ = SignIn.ResendCodeAsync();
+    void Sso() => _ = SignIn.SingleSignOnAsync();
+    void Device() => _ = SignIn.SignInWithDeviceAsync();
+    void Hint() => _ = SignIn.RequestHintAsync();
+    void CancelWaiting() => SignIn.CancelWaiting();
+    void GoBack() => SignIn.Back();
+    void CancelAdd() => App.CancelAddAccount();
+}
+
+<style>
+    .phrase { font-family: monospace; font-weight: 600; }
+</style>

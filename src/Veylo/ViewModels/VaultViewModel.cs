@@ -1,208 +1,209 @@
+using AwAUI.Controls;
 using AwAUI.Mvvm;
-using Veylo.Models;
 using Veylo.Services;
+using Veylo.Sessions;
+using Veylo.State;
+using Veylo.Text;
+using Veylo.Vault;
 
 namespace Veylo.ViewModels;
 
+/// <summary>The item list: the sidebar filter, the search text and the selected item of the unlocked vaults.</summary>
 public sealed class VaultViewModel : ObservableObject, IDisposable
 {
-    public const string AllCategories = "All categories";
+    static readonly ItemKind[] Kinds =
+    [
+        ItemKind.Login, ItemKind.Card, ItemKind.Identity, ItemKind.Note, ItemKind.SshKey,
+        ItemKind.BankAccount, ItemKind.DriversLicense, ItemKind.Passport,
+    ];
 
-    readonly IVaultSource _source;
-    readonly BulkObservableCollection<VaultEntry> _entries = [];
-
+    readonly AppModel _app;
+    readonly BulkObservableCollection<VaultItem> _items = [];
     string _searchText = "";
-    IReadOnlyList<string> _categories = [AllCategories];
-    int _categoryIndex;
-    bool _issuesOnly;
-    bool _isBusy;
-    string _errorMessage = "";
-    string _statusText = "";
-    VaultEntry? _selectedEntry;
+    string? _accountId;
+    VaultFilter _filter = new VaultFilter.AllItems();
+    VaultItem? _selected;
 
-    public VaultViewModel(IVaultSource source, TimeProvider time)
+    public VaultViewModel(AppModel app)
     {
-        _source = source;
-        Today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
-        View = new CollectionView<VaultEntry>(_entries) { Filter = Matches };
-        ReloadCommand = new AsyncRelayCommand(ReloadAsync, () => !IsBusy);
-        MarkRotatedCommand = new AsyncRelayCommand(MarkRotatedAsync, () => !IsBusy && SelectedEntry is not null);
-        ClearFiltersCommand = new RelayCommand(ClearFilters);
-        UpdateStatus();
+        _app = app;
+        View = new CollectionView<VaultItem>(_items) { Filter = Matches };
+        app.SourcesChanged += Reload;
+        Reload();
     }
 
-    public DateOnly Today { get; }
+    public int Revision { get; private set; }
 
     /// <summary>The filtered rows. The grid binds to this and sorts it itself.</summary>
-    public CollectionView<VaultEntry> View { get; }
-
-    public AsyncRelayCommand ReloadCommand { get; }
-
-    public AsyncRelayCommand MarkRotatedCommand { get; }
-
-    public RelayCommand ClearFiltersCommand { get; }
+    public CollectionView<VaultItem> View { get; }
 
     public string SearchText
     {
         get => _searchText;
         set
         {
-            if (SetProperty(ref _searchText, value)) ApplyFilter();
+            if (_searchText == value) return;
+            _searchText = value;
+            ApplyFilter();
         }
     }
 
-    public IReadOnlyList<string> Categories
+    /// <summary>The account the list is narrowed to, or null for all vaults.</summary>
+    public string? AccountId
     {
-        get => _categories;
-        private set => SetProperty(ref _categories, value);
-    }
-
-    public int CategoryIndex
-    {
-        get => _categoryIndex;
+        get => _accountId;
         set
         {
-            if (value < 0 || value >= Categories.Count) return;
-            if (SetProperty(ref _categoryIndex, value)) ApplyFilter();
+            if (_accountId == value) return;
+            _accountId = value;
+            ApplyFilter();
         }
     }
 
-    public bool IssuesOnly
+    public VaultFilter Filter
     {
-        get => _issuesOnly;
+        get => _filter;
         set
         {
-            if (SetProperty(ref _issuesOnly, value)) ApplyFilter();
+            if (_filter == value) return;
+            _filter = value;
+            ApplyFilter();
         }
     }
 
-    public VaultEntry? SelectedEntry
+    public VaultItem? Selected
     {
-        get => _selectedEntry;
+        get => _selected;
         set
         {
-            if (SetProperty(ref _selectedEntry, value)) MarkRotatedCommand.NotifyCanExecuteChanged();
+            if (ReferenceEquals(_selected, value)) return;
+            _selected = value;
+            Touch();
         }
     }
 
-    public bool IsBusy
+    /// <summary>Items that are neither archived nor in the trash.</summary>
+    public int ActiveCount => _items.Count(item => !item.IsDeleted && !item.IsArchived);
+
+    public int HiddenCount => Shown.Sum(source => source.HiddenCount);
+
+    public bool IsSyncing => Shown.Any(source => source.IsSyncing);
+
+    /// <summary>The worst problem of the accounts in view. One expired account does not stop the others.</summary>
+    public SyncProblem Problem => Shown.Select(source => source.Problem).DefaultIfEmpty().Max();
+
+    public DateTimeOffset? LastSynced => Shown.Select(source => source.LastSynced).Min();
+
+    IEnumerable<IVaultSource> Shown =>
+        _app.Sources.Where(source => AccountId is null || source.Account.Id == AccountId);
+
+    public async Task SyncAsync()
     {
-        get => _isBusy;
-        private set
+        foreach (var source in Shown.ToList()) await source.RefreshAsync();
+    }
+
+    /// <summary>The sidebar tree. Its keys are filters; the group headings have a text key.</summary>
+    public IReadOnlyList<TreeViewItem> Sidebar(AppText text)
+    {
+        List<TreeViewItem> entries =
+        [
+            Entry(new VaultFilter.AllItems(), text.AllItems),
+            Entry(new VaultFilter.Favorites(), text.Favorites),
+        ];
+        foreach (var kind in Kinds)
         {
-            if (!SetProperty(ref _isBusy, value)) return;
-            ReloadCommand.NotifyCanExecuteChanged();
-            MarkRotatedCommand.NotifyCanExecuteChanged();
+            // A kind shows once the vault has one; logins, cards, identities and notes always do.
+            if (kind > ItemKind.Identity && kind != ItemKind.Note && _items.All(item => item.Kind != kind)) continue;
+            entries.Add(Entry(new VaultFilter.OfKind(kind), KindName(kind, text)));
         }
-    }
 
-    /// <summary>Empty when the last command succeeded.</summary>
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        private set => SetProperty(ref _errorMessage, value);
-    }
+        var folders = FolderNode.Tree(FolderScope.Visible(
+            [.. _app.Sources.SelectMany(source => source.Folders)], AccountId));
+        entries.Add(new TreeViewItem("folders", text.Folders,
+        [
+            .. folders.Select(FolderEntry),
+            Entry(new VaultFilter.NoFolder(), text.NoFolder),
+        ]));
 
-    public string StatusText
-    {
-        get => _statusText;
-        private set => SetProperty(ref _statusText, value);
+        var collections = Shown
+            .SelectMany(source => source.Organizations)
+            .Select(organization => new TreeViewItem("org:" + organization.Id, organization.Name,
+                [.. organization.Children.Select(c => Entry(new VaultFilter.InCollection(c.Id), c.Name))]))
+            .ToList();
+        if (collections.Count > 0) entries.Add(new TreeViewItem("collections", text.Collections, collections));
+
+        entries.Add(Entry(new VaultFilter.Archive(), text.Archive));
+        entries.Add(Entry(new VaultFilter.Trash(), text.Trash));
+        return entries;
+
+        static TreeViewItem Entry(VaultFilter filter, string header) => new(filter, header);
+
+        static TreeViewItem FolderEntry(FolderNode node) => new(
+            new VaultFilter.InFolder(node.Path),
+            node.Name,
+            node.Children.Count == 0 ? null : [.. node.Children.Select(FolderEntry)]);
     }
 
     public void Dispose()
     {
-        ReloadCommand.Cancel();
+        _app.SourcesChanged -= Reload;
         View.Dispose();
     }
 
-    async Task ReloadAsync(CancellationToken cancellationToken)
+    public static string KindName(ItemKind kind, AppText text) => kind switch
     {
-        IsBusy = true;
-        ErrorMessage = "";
-        try
-        {
-            var entries = await _source.LoadAsync(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
+        ItemKind.Login => text.Logins,
+        ItemKind.Card => text.Cards,
+        ItemKind.Identity => text.Identities,
+        ItemKind.Note => text.SecureNotes,
+        ItemKind.SshKey => text.SshKeys,
+        ItemKind.BankAccount => text.BankAccounts,
+        ItemKind.DriversLicense => text.DriversLicenses,
+        ItemKind.Passport => text.Passports,
+        _ => "",
+    };
 
-            var category = Categories[CategoryIndex];
-            SelectedEntry = null;
-            Categories = [AllCategories, .. entries.Select(e => e.Category).Distinct().Order(StringComparer.OrdinalIgnoreCase)];
-            _categoryIndex = Math.Max(0, Categories.ToList().IndexOf(category));
-            RaisePropertyChanged(nameof(CategoryIndex));
-            _entries.ReplaceAll(entries);
-            ApplyFilter();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // The rows already on screen stay as they are.
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = $"Could not load the vault: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+    static bool SameItem(VaultItem a, VaultItem b) => a.Id == b.Id && a.AccountId == b.AccountId;
+
+    void Reload()
+    {
+        if (_accountId is not null && _app.Sources.All(source => source.Account.Id != _accountId)) _accountId = null;
+
+        var selected = _selected;
+        var names = StringComparer.Create(_app.Text.Culture, ignoreCase: true);
+        _items.ReplaceAll(_app.Sources
+            .SelectMany(source => source.Items)
+            .Where(item => item.IsSupported)
+            .OrderBy(item => item.Name, names));
+
+        // The same item keeps the selection, as the new object the sync decoded.
+        _selected = selected is null ? null : _items.FirstOrDefault(item => SameItem(item, selected));
+        ApplyFilter();
     }
 
-    async Task MarkRotatedAsync()
+    bool Matches(VaultItem item)
     {
-        if (SelectedEntry is not { } target) return;
-
-        IsBusy = true;
-        ErrorMessage = "";
-        try
-        {
-            var updated = target with { ChangedOn = Today };
-            await _source.SaveAsync(updated, CancellationToken.None);
-
-            var index = _entries.IndexOf(target);
-            if (index < 0) return;
-            _entries[index] = updated;
-            SelectedEntry = updated;
-            ApplyFilter();
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = $"Could not save '{target.Title}': {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    void ClearFilters()
-    {
-        SearchText = "";
-        CategoryIndex = 0;
-        IssuesOnly = false;
-    }
-
-    bool Matches(VaultEntry entry)
-    {
-        if (IssuesOnly && !entry.HasIssue(Today)) return false;
-        if (CategoryIndex > 0 && entry.Category != Categories[CategoryIndex]) return false;
+        if (AccountId is not null && item.AccountId != AccountId) return false;
+        if (!Filter.Matches(item)) return false;
 
         var term = SearchText.Trim();
         return term.Length == 0
-            || entry.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || entry.UserName.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || entry.Website.Contains(term, StringComparison.OrdinalIgnoreCase);
+            || item.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+            || item.Username?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
+            || item.Uris.Any(uri => uri.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Every change of a filter comes here, so that a hidden row does not stay selected.</summary>
     void ApplyFilter()
     {
         View.Refresh();
-        // A row the filter hides must not stay the target of a command.
-        if (SelectedEntry is { } selected && !Matches(selected)) SelectedEntry = null;
-        UpdateStatus();
+        if (_selected is { } selected && !Matches(selected)) _selected = null;
+        Touch();
     }
 
-    void UpdateStatus()
+    void Touch()
     {
-        var issues = _entries.Count(e => e.HasIssue(Today));
-        StatusText = $"{View.Count:N0} of {_entries.Count:N0} entries · {issues:N0} with issues";
+        Revision++;
+        RaisePropertyChanged(nameof(Revision));
     }
 }

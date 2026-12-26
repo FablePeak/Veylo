@@ -147,6 +147,27 @@ public class DecodingTests
     }
 
     [Fact]
+    public void A_single_item_is_extracted_losslessly()
+    {
+        var data = Encoding.UTF8.GetBytes("""
+            {"Profile":{"Id":"u1","Email":"u@example.com","Key":""},
+             "Ciphers":[
+               {"Id":"c1","Type":1,"Name":"2.a|b|c","Login":{"Username":"2.u|u|u"}},
+               {"Id":"future","Type":99,"Name":"2.f|f|f","CustomNested":{"KeepCase":true}}
+             ]}
+            """);
+
+        var known = TestCrypto.Json(CipherEditor.RawCipher("c1", data)!);
+        Assert.Equal("c1", (string?)known["id"]);
+        Assert.Equal("2.u|u|u", (string?)known["login"]!["username"]);
+
+        // An item of an unknown type keeps its own casing: nothing may be rewritten in what is not understood.
+        var unknown = TestCrypto.Json(CipherEditor.RawCipher("future", data)!);
+        Assert.True((bool)unknown["CustomNested"]!["KeepCase"]!);
+        Assert.Null(CipherEditor.RawCipher("missing", data));
+    }
+
+    [Fact]
     public void Tokens_do_not_print_their_secrets()
     {
         var token = Read("""{"access_token":"ACCESS","refresh_token":"REFRESH","expires_in":1,"key":"KEY"}""", TokenResponse.Read);

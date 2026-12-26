@@ -23,7 +23,7 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 | Where | What |
 | --- | --- |
 | Veylo's data folder under `%APPDATA%` | For each account: its settings (server and email are readable), the vault as the server sent it, still encrypted, and, if you turn them on, the PIN and Windows Hello data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
-| Windows Credential Manager | The sign-in token and extra server headers |
+| Windows Credential Manager | The sign-in token, extra server headers, and the key that encrypts the website icons |
 | Where you choose | Exports and saved attachments, **not encrypted unless you choose an encrypted export** |
 | Temporary folder | An attachment you open, deleted when the vault locks |
 | Clipboard | What you copy, kept out of clipboard history and cleared after 30 seconds. A remote desktop or clipboard tool can still take a copy |

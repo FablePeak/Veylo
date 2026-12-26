@@ -1,0 +1,23 @@
+<div class="name-cell">
+    @if (Host.Length > 0 && Environment is not null)
+    {
+        <SiteIcon @key="Host" Store="@Store" Host="@Host" Environment="@Environment" />
+    }
+    else
+    {
+        <div class="no-icon"></div>
+    }
+    <text>@Name</text>
+</div>
+
+@code {
+    public IconStore Store { get; set; } = null!;
+    public string Name { get; set; } = "";
+    public string Host { get; set; } = "";
+    public ServerEnvironment? Environment { get; set; }
+}
+
+<style>
+    .name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .no-icon { width: 16px; flex-shrink: 0; }
+</style>

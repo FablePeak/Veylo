@@ -1,0 +1,250 @@
+using AwAUI.Mvvm;
+using Veylo.Crypto;
+using Veylo.Services;
+using Veylo.Sessions;
+using Veylo.Text;
+using Veylo.Vault;
+
+namespace Veylo.State;
+
+/// <summary>A finished sign-in. <see cref="UserKey"/> passes to the account's session.</summary>
+public sealed record SignIn(
+    ServerEnvironment Environment,
+    string Email,
+    KdfConfig Kdf,
+    string? Salt,
+    string ProtectedUserKey,
+    SymmetricKeyPair UserKey,
+    string? RefreshToken)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder) => false;
+}
+
+/// <summary>The accounts, their open vaults and the screen the app is on. Views redraw on <see cref="Revision"/>.</summary>
+public sealed class AppModel : ObservableObject, IAsyncDisposable
+{
+    readonly AppServices _services;
+    readonly List<IVaultSource> _sources = [];
+    AppSettings _settings;
+
+    public AppModel(AppServices services)
+    {
+        _services = services;
+        _settings = services.Settings?.Load() ?? new AppSettings { DeviceIdentifier = Connection.NewDeviceIdentifier() };
+        Text = TextFor(_settings.Language);
+    }
+
+    public AppServices Services => _services;
+
+    public bool IsDemo => _services.Sessions is null;
+
+    public AppText Text { get; private set; }
+
+    /// <summary>The chosen language, or null to follow Windows.</summary>
+    public string? Language => _settings.Language;
+
+    public bool ShowWebsiteIcons => _settings.WebsiteIcons;
+
+    public AppPhase Phase { get; private set; } = new AppPhase.Login();
+
+    public IReadOnlyList<IVaultSource> Sources => _sources;
+
+    public IReadOnlyList<SavedAccount> Accounts { get; private set; } = [];
+
+    /// <summary>Saved accounts that are not unlocked.</summary>
+    public IReadOnlyList<SavedAccount> LockedAccounts =>
+        [.. Accounts.Where(account => _sources.TrueForAll(source => source.Account.Id != account.Id))];
+
+    /// <summary>Raised when an account is opened, closed or changes its contents.</summary>
+    public event Action? SourcesChanged;
+
+    public int Revision { get; private set; }
+
+    public void Start()
+    {
+        if (IsDemo)
+        {
+            foreach (var source in _services.DemoSources) Add(source);
+            Accounts = [.. _sources.Select(source => source.Account)];
+            Show(new AppPhase.Vault());
+            SourcesChanged?.Invoke();
+            return;
+        }
+
+        ReadAccounts();
+        Show(Accounts.Count == 0 ? new AppPhase.Login() : new AppPhase.Locked());
+    }
+
+    public void Show(AppPhase phase)
+    {
+        Phase = phase;
+        Touch();
+    }
+
+    public void SetLanguage(string? language)
+    {
+        _settings = _settings with { Language = language };
+        Text = TextFor(language);
+        SaveSettings();
+        Touch();
+    }
+
+    public void SetWebsiteIcons(bool show)
+    {
+        _settings = _settings with { WebsiteIcons = show };
+        if (!show) _services.Icons?.Clear();
+        SaveSettings();
+        Touch();
+    }
+
+    public VaultClient MakeClient(ServerEnvironment environment) =>
+        (_services.Sessions ?? throw new InvalidOperationException("The demo makes no requests."))
+        .MakeClient(environment, []);
+
+    /// <summary>Saves a signed-in account and opens its vault. A V2 account is verified by a sync first.</summary>
+    public async Task FinishSignInAsync(SignIn signIn, VaultClient client)
+    {
+        var sessions = _services.Sessions!;
+        var account = new SavedAccount
+        {
+            Id = SavedAccount.MakeId(signIn.Environment, signIn.Email),
+            Email = signIn.Email,
+            Environment = signIn.Environment,
+            Kdf = signIn.Kdf,
+            PasswordSalt = signIn.Salt,
+            ProtectedUserKey = signIn.ProtectedUserKey,
+            AddedAt = _services.Time.GetUtcNow(),
+        };
+        await CloseAsync(account.Id);
+
+        var verifyFirst = signIn.UserKey.IsV2;
+        var session = new AccountSession(account, signIn.UserKey, sessions, client);
+        try
+        {
+            if (verifyFirst)
+            {
+                await session.RefreshAsync();
+                if (session.Problem != SyncProblem.None)
+                {
+                    throw new ApiException(new ApiError.AccountVerificationFailed());
+                }
+            }
+
+            sessions.Store.Save(account);
+            await sessions.Store.SetRefreshTokenAsync(signIn.RefreshToken, account.Id);
+        }
+        catch
+        {
+            await session.DisposeAsync();
+            throw;
+        }
+
+        Add(session);
+        ReadAccounts();
+        Show(new AppPhase.Vault());
+        SourcesChanged?.Invoke();
+        _ = verifyFirst && signIn.RefreshToken is null ? Task.CompletedTask : session.ResumeAsync();
+    }
+
+    /// <returns>False when the password is wrong.</returns>
+    public async Task<bool> UnlockAsync(string accountId, string password)
+    {
+        var sessions = _services.Sessions!;
+        if (Accounts.FirstOrDefault(account => account.Id == accountId) is not { } account) return false;
+
+        var key = await Task.Run(() => sessions.Store.Unlock(accountId, password));
+        if (key is null) return false;
+
+        var session = new AccountSession(account, key, sessions);
+        session.OpenCache();
+        Add(session);
+        Show(new AppPhase.Vault());
+        SourcesChanged?.Invoke();
+        _ = session.ResumeAsync();
+        return true;
+    }
+
+    /// <summary>Locks one account, or all of them.</summary>
+    public async Task LockAsync(string? accountId = null)
+    {
+        // The demo has no password to unlock with.
+        if (IsDemo) return;
+
+        foreach (var id in _sources.Select(source => source.Account.Id).ToList())
+        {
+            if (accountId is null || id == accountId) await CloseAsync(id);
+        }
+
+        // Icons in memory tell which sites a locked vault has.
+        _services.Icons?.ClearMemory();
+        if (_sources.Count == 0) Show(new AppPhase.Locked());
+        else Touch();
+        SourcesChanged?.Invoke();
+    }
+
+    public async Task LogOutAsync(string accountId)
+    {
+        if (IsDemo) return;
+
+        await CloseAsync(accountId);
+        await _services.Sessions!.Store.EraseAsync(accountId);
+        // Cached icons tell which sites the account had.
+        _services.Icons?.Clear();
+        ReadAccounts();
+        if (Accounts.Count == 0) Show(new AppPhase.Login());
+        else if (_sources.Count == 0) Show(new AppPhase.Locked());
+        else Touch();
+        SourcesChanged?.Invoke();
+    }
+
+    /// <summary>Leaves the sign-in screen for where the user came from.</summary>
+    public void CancelAddAccount()
+    {
+        if (_sources.Count > 0) Show(new AppPhase.Vault());
+        else if (Accounts.Count > 0) Show(new AppPhase.Locked());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var source in _sources.ToList())
+        {
+            source.Changed -= OnSourceChanged;
+            await source.DisposeAsync();
+        }
+
+        _sources.Clear();
+    }
+
+    void Add(IVaultSource source)
+    {
+        source.Changed += OnSourceChanged;
+        _sources.Add(source);
+    }
+
+    async Task CloseAsync(string accountId)
+    {
+        if (_sources.Find(source => source.Account.Id == accountId) is not { } source) return;
+        source.Changed -= OnSourceChanged;
+        _sources.Remove(source);
+        await source.DisposeAsync();
+    }
+
+    void OnSourceChanged()
+    {
+        Touch();
+        SourcesChanged?.Invoke();
+    }
+
+    void ReadAccounts() => Accounts = _services.Sessions!.Store.Accounts();
+
+    void SaveSettings() => _services.Settings?.Save(_settings);
+
+    void Touch()
+    {
+        Revision++;
+        RaisePropertyChanged(nameof(Revision));
+    }
+
+    AppText TextFor(string? language) =>
+        (language ?? _services.SystemCulture.TwoLetterISOLanguageName) == "vi" ? new VietnameseText() : new EnglishText();
+}

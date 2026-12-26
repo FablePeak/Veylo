@@ -1,5 +1,6 @@
-using Veylo.Models;
 using Veylo.Services;
+using Veylo.Sessions;
+using Veylo.Vault;
 
 // Headless windows and AwAUI state are tied to the thread that made them.
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
@@ -15,42 +16,64 @@ sealed class FixedTimeProvider : TimeProvider
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 }
 
-sealed class FakeVaultSource : IVaultSource
+/// <summary>A vault whose contents a test sets and changes.</summary>
+sealed class FakeVaultSource(string id = "one", string email = "alex@example.com") : IVaultSource
 {
-    public List<VaultEntry> Entries { get; } =
-    [
-        Entry(1, "Mail", "alex", "https://mail.example", "Work", PasswordStrength.Strong, ageDays: 10),
-        Entry(2, "Bank", "sam", "https://bank.example", "Finance", PasswordStrength.Weak, ageDays: 20),
-        Entry(3, "Payroll", "alex", "https://pay.example", "Finance", PasswordStrength.Strong, ageDays: 500),
-        Entry(4, "Forum", "kim", "https://forum.example", "Personal", PasswordStrength.Fair, ageDays: 30, reused: true),
-        Entry(5, "VPN", "robin", "https://vpn.example", "Work", PasswordStrength.Strong, ageDays: 40),
-    ];
-
-    /// <summary>When set, loading waits until the test completes it.</summary>
-    public TaskCompletionSource<IReadOnlyList<VaultEntry>>? PendingLoad { get; set; }
-
-    public Exception? LoadError { get; set; }
-
-    public Exception? SaveError { get; set; }
-
-    public List<VaultEntry> Saved { get; } = [];
-
-    public Task<IReadOnlyList<VaultEntry>> LoadAsync(CancellationToken cancellationToken)
+    public SavedAccount Account { get; } = new()
     {
-        if (LoadError is not null) return Task.FromException<IReadOnlyList<VaultEntry>>(LoadError);
-        return PendingLoad?.Task.WaitAsync(cancellationToken)
-            ?? Task.FromResult<IReadOnlyList<VaultEntry>>([.. Entries]);
+        Id = id,
+        Email = email,
+        Environment = ServerEnvironment.Us,
+        Kdf = new Veylo.Crypto.KdfConfig.Pbkdf2(600_000),
+        ProtectedUserKey = "",
+    };
+
+    public List<VaultItem> Entries { get; } = [];
+
+    public IReadOnlyList<VaultItem> Items => Entries;
+
+    public IReadOnlyList<Grouping> Folders { get; init; } = [];
+
+    public IReadOnlyList<Grouping> Organizations => [];
+
+    public int HiddenCount => 0;
+
+    public DateTimeOffset? LastSynced => null;
+
+    public bool IsSyncing => false;
+
+    public SyncProblem Problem { get; set; }
+
+    public int Refreshes { get; private set; }
+
+    public event Action? Changed;
+
+    public VaultItem Add(string name, string id, string? password = null) =>
+        Add(new VaultItem
+        {
+            Id = id,
+            AccountId = Account.Id,
+            Name = name,
+            Username = name.ToLowerInvariant() + "@example.com",
+            Fields = password is null
+                ? []
+                : [ItemField.Of(FieldLabel.Password, password, secret: true, monospaced: true)],
+        });
+
+    public VaultItem Add(VaultItem item)
+    {
+        Entries.Add(item);
+        return item;
     }
 
-    public Task SaveAsync(VaultEntry entry, CancellationToken cancellationToken)
+    public void Change() => Changed?.Invoke();
+
+    public Task RefreshAsync()
     {
-        if (SaveError is not null) return Task.FromException(SaveError);
-        Saved.Add(entry);
+        Refreshes++;
+        Change();
         return Task.CompletedTask;
     }
 
-    static VaultEntry Entry(
-        int id, string title, string user, string website, string category,
-        PasswordStrength strength, int ageDays, bool reused = false) =>
-        new(id, title, user, website, category, strength, FixedTimeProvider.Today.AddDays(-ageDays), true, reused);
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

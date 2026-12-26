@@ -19,6 +19,9 @@ internal sealed class VaultRequest(HttpMethod method, Uri url)
 
     public string? ContentType { get; set; }
 
+    /// <summary>How long the whole exchange may take.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
     public Dictionary<string, string> Headers { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     public Dictionary<string, string> ExtraHeaders { get; } = [with(StringComparer.OrdinalIgnoreCase)];

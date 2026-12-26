@@ -11,4 +11,7 @@
     <PackageReference Include="AwAUI.Markup" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Mvvm" Version="$(AwAUIVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Veylo.Tests" />
+  </ItemGroup>
 </Project>
