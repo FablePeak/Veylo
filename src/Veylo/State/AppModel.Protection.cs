@@ -17,8 +17,9 @@ public sealed partial class AppModel
     static readonly TimeSpan ClearRetry = TimeSpan.FromSeconds(1);
     const int ClearRetries = 30;
 
-    readonly Dictionary<(string Account, string Id), DateTimeOffset> _confirmed = [];
-    DateTimeOffset _lastActivity;
+    readonly Dictionary<(string Account, string Id), long> _confirmed = [];
+    int _lockVersion;
+    long _lastActivity;
     ITimer? _watch;
     ITimer? _clipboardTimer;
     byte[]? _copied;
@@ -108,13 +109,13 @@ public sealed partial class AppModel
     }
 
     /// <summary>A key, a click or a move of the pointer in one of the app's windows.</summary>
-    public void NoteActivity() => _lastActivity = _services.Time.GetUtcNow();
+    public void NoteActivity() => _lastActivity = _services.Time.GetTimestamp();
 
     /// <summary>Locks or logs out each open account whose inactivity time has run out, by its own setting.</summary>
     public async Task ApplyTimeoutsAsync()
     {
         if (IsDemo) return;
-        var idle = _services.Time.GetUtcNow() - _lastActivity;
+        var idle = _services.Time.GetElapsedTime(_lastActivity);
         // All at once: an account that is slow to close or cannot be erased does not leave the others open.
         List<Task> closing = [];
         foreach (var id in _sources.Select(source => source.Account.Id).ToList())
@@ -139,11 +140,18 @@ public sealed partial class AppModel
     /// <returns>False when the clipboard could not be written.</returns>
     public async Task<bool> CopyAsync(string value)
     {
+        var version = _lockVersion;
         if (_services.Clipboard is not { } clipboard || !await clipboard.WriteSecretAsync(value)) return false;
 
-        NoteActivity();
         StopClipboardTimer();
         _copied = Fingerprint(value);
+        if (version != _lockVersion)
+        {
+            await ClearClipboardAsync();
+            return false;
+        }
+
+        NoteActivity();
         if (_settings.ClipboardSeconds > 0)
         {
             ClearLater(TimeSpan.FromSeconds(_settings.ClipboardSeconds), ClearRetries);
@@ -175,9 +183,10 @@ public sealed partial class AppModel
     }
 
     /// <returns>False when the clipboard has no text or cannot be read (it does not say which), or was not cleared.</returns>
-    static async Task<bool> IsClearedAsync(IClipboardAccess clipboard, byte[] copied)
+    async Task<bool> IsClearedAsync(IClipboardAccess clipboard, byte[] copied)
     {
         if (await clipboard.ReadTextAsync() is not { } now) return false;
+        if (!ReferenceEquals(_copied, copied)) return false;
 
         // The content is compared, not the clipboard's write count: a remote desktop client that writes the same
         // text back would otherwise keep a secret there for good.
@@ -188,8 +197,12 @@ public sealed partial class AppModel
     {
         StopClipboardTimer();
         var ui = SynchronizationContext.Current;
+        var copied = _copied;
         _clipboardTimer = _services.Time.CreateTimer(
-            _ => Run(ui, () => _ = ClearClipboardAsync(retries)), null, delay, Timeout.InfiniteTimeSpan);
+            _ => Run(ui, () =>
+            {
+                if (ReferenceEquals(_copied, copied)) _ = ClearClipboardAsync(retries);
+            }), null, delay, Timeout.InfiniteTimeSpan);
     }
 
     static byte[] Fingerprint(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));
@@ -206,13 +219,14 @@ public sealed partial class AppModel
     public bool NeedsConfirmation(VaultItem item) =>
         item.Reprompt
         && !(_confirmed.TryGetValue((item.AccountId, item.Id), out var at)
-            && _services.Time.GetUtcNow() - at < RepromptGrace);
+            && _services.Time.GetElapsedTime(at) < RepromptGrace);
 
     /// <summary>Checks the master password of the item's account and, when right, lets the item through for a minute.</summary>
     public async Task<bool> ConfirmAsync(VaultItem item, string password)
     {
-        if (!await CheckPasswordAsync(item.AccountId, password)) return false;
-        _confirmed[(item.AccountId, item.Id)] = _services.Time.GetUtcNow();
+        var version = _lockVersion;
+        if (!await CheckPasswordAsync(item.AccountId, password) || version != _lockVersion) return false;
+        _confirmed[(item.AccountId, item.Id)] = _services.Time.GetTimestamp();
         return true;
     }
 
@@ -220,7 +234,8 @@ public sealed partial class AppModel
     public async Task<bool> CheckPasswordAsync(string accountId, string password)
     {
         var check = _services.CheckMasterPassword ?? (IsDemo ? AcceptAny : (Func<string, string, bool>)CheckStoredPassword);
-        if (!await Task.Run(() => check(accountId, password))) return false;
+        var version = _lockVersion;
+        if (!await Task.Run(() => check(accountId, password)) || version != _lockVersion) return false;
         NoteActivity();
         return true;
     }
@@ -274,8 +289,12 @@ public sealed partial class AppModel
     public async Task<PinResult> UnlockWithPinAsync(string accountId, string pin)
     {
         if (_services.Pins is not { } pins || Saved(accountId) is not { } account) return new PinResult.NotSet();
+        var version = _lockVersion;
         var result = await Task.Run(() => pins.Unlock(account, pin));
-        if (result is PinResult.Unlocked unlocked) Open(account, unlocked.Key);
+        if (result is PinResult.Unlocked unlocked)
+        {
+            if (!TryOpen(account, unlocked.Key, version)) throw new OperationCanceledException();
+        }
         else Touch();
         return result;
     }

@@ -34,7 +34,7 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 | Windows Credential Manager | The sign-in token, extra server headers, and the key that encrypts the website icons |
 | Where you choose | Exports and saved attachments, **not encrypted unless you choose an encrypted export** |
 | Temporary folder | An attachment you open, deleted when the vault locks |
-| Clipboard | What you copy, kept out of clipboard history and cleared after 30 seconds. A remote desktop or clipboard tool can still take a copy |
+| Clipboard | Copies stay out of clipboard history. Veylo tries to clear them after 30 seconds by default, on lock and on exit. A remote desktop or clipboard tool can still take a copy |
 | `HKCU` registry | `Software\Classes\bitwarden` during single sign-on only, then restored. The browser extension's host, when you click Connect next to a browser, removed by Remove. An entry under `Software\Microsoft\Windows\CurrentVersion\Run`, when you turn on "Open Veylo when you sign in to Windows" |
 | Beside the program | For the browser extension, after Connect: a small file that names the host and the one extension allowed to start it. It holds nothing about the vault |
 

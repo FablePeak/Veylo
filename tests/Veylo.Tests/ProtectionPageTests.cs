@@ -190,6 +190,125 @@ public sealed class ProtectionPageTests : IDisposable
     }
 
     [Fact]
+    public void Suspending_during_password_unlock_keeps_the_account_locked() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        var opening = app.UnlockAsync(_account.Id, SampleVault.Password);
+        await app.SystemSuspendedAsync();
+
+        Assert.False(await opening);
+        Assert.Empty(app.Sources);
+        Assert.True(await app.UnlockAsync(_account.Id, SampleVault.Password));
+    });
+
+    [Fact]
+    public void Suspending_during_pin_unlock_discards_the_key() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        using var key = TestCrypto.Key();
+        Assert.True(app.Services.Pins!.Enable(_account, "2580", key, persistent: false));
+        var opening = app.UnlockWithPinAsync(_account.Id, "2580");
+        await app.SystemSuspendedAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => opening);
+        Assert.Empty(app.Sources);
+        Assert.True(app.IsPinEnabled(_account.Id));
+    });
+
+    [Fact]
+    public void A_pending_confirmation_cannot_survive_lock() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        Assert.True(await app.UnlockAsync(_account.Id, SampleVault.Password));
+        var bank = Assert.Single(app.Sources.Single().Items, item => item.Reprompt);
+        var confirming = app.ConfirmAsync(bank, SampleVault.Password);
+        await app.LockAsync();
+
+        Assert.False(await confirming);
+        Assert.True(app.NeedsConfirmation(bank));
+    });
+
+    [Fact]
+    public void Changing_the_wall_clock_does_not_extend_access() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        Assert.True(await app.UnlockAsync(_account.Id, SampleVault.Password));
+        var bank = Assert.Single(app.Sources.Single().Items, item => item.Reprompt);
+        Assert.True(await app.ConfirmAsync(bank, SampleVault.Password));
+        Assert.False(app.NeedsConfirmation(bank));
+        _time.AdjustWallClock(TimeSpan.FromHours(-1));
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(app.NeedsConfirmation(bank));
+        _time.Advance(TimeSpan.FromMinutes(15));
+        await app.ApplyTimeoutsAsync();
+        Assert.Empty(app.Sources);
+    });
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(30, false)]
+    [InlineData(0, true)]
+    public void Lock_clears_only_the_apps_copy_even_without_a_timer(int seconds, bool replaced) => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        Assert.True(await app.UnlockAsync(_account.Id, SampleVault.Password));
+        app.SetClipboardSeconds(seconds);
+        Assert.True(await app.CopyAsync("made-up-mail"));
+        if (replaced) _clipboard.CopyElsewhere("shopping list");
+        await app.LockAsync();
+
+        Assert.Equal(replaced ? "shopping list" : null, _clipboard.Text);
+        Assert.False(app.HasPendingClear);
+    });
+
+    [Fact]
+    public void A_copy_that_finishes_after_lock_is_cleared_immediately() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        app.SetClipboardSeconds(0);
+        app.Services.Clipboard = new DelayedClipboard(_clipboard);
+        var copying = app.CopyAsync("made-up-mail");
+        await app.LockAsync();
+        Assert.False(await copying);
+        Assert.Null(_clipboard.Text);
+    });
+
+    sealed class DelayedClipboard(FakeClipboard clipboard) : Veylo.Services.IClipboardAccess
+    {
+        public async Task<bool> WriteSecretAsync(string text)
+        {
+            await Task.Yield();
+            return await clipboard.WriteSecretAsync(text);
+        }
+
+        public Task<string?> ReadTextAsync() => clipboard.ReadTextAsync();
+
+        public Task<bool> ClearAsync() => clipboard.ClearAsync();
+    }
+
+    [Fact]
+    public void Lock_retries_a_busy_clipboard() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        app.SetClipboardSeconds(0);
+        Assert.True(await app.CopyAsync("made-up-mail"));
+        _clipboard.Busy = true;
+        await app.SystemSuspendedAsync();
+        Assert.True(app.HasPendingClear);
+        _clipboard.Busy = false;
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Task.Yield();
+        Assert.Null(_clipboard.Text);
+    });
+
+    [Fact]
     public void Going_to_sleep_locks_the_vault()
     {
         var page = Unlocked();

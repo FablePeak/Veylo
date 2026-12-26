@@ -167,34 +167,40 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     public async Task<bool> UnlockAsync(string accountId, string password)
     {
         var sessions = _services.Sessions!;
-        if (Accounts.FirstOrDefault(account => account.Id == accountId) is not { } account) return false;
+        if (Saved(accountId) is not { } account) return false;
 
+        var version = _lockVersion;
         var key = await Task.Run(() => sessions.Store.Unlock(accountId, password));
         if (key is null) return false;
-
-        // Read again: the master password may have been changed while the key was being derived.
-        Open(Accounts.FirstOrDefault(saved => saved.Id == accountId) ?? account, key);
-        return true;
+        return TryOpen(account, key, version);
     }
 
-    /// <summary>Opens the saved vault of an account whose key was recovered. The session takes the key.</summary>
-    void Open(SavedAccount account, SymmetricKeyPair key)
+    /// <summary>Only the same saved account can take the key, and only before the next lock.</summary>
+    bool TryOpen(SavedAccount account, SymmetricKeyPair key, int version)
     {
+        if (version != _lockVersion || Saved(account.Id) is not { } current
+            || current.ProtectedUserKey != account.ProtectedUserKey)
+        {
+            key.Dispose();
+            return false;
+        }
+
         // Two ways in at once: the first one stands.
         if (IsUnlocked(account.Id))
         {
             key.Dispose();
-            return;
+            return true;
         }
 
         if (Notice is { Outcome: not null } && Notice.AccountId == account.Id) Notice = null;
-        var session = new AccountSession(account, key, _services.Sessions!);
+        var session = new AccountSession(current, key, _services.Sessions!);
         session.OpenCache();
         Add(session);
         NoteActivity();
         Show(new AppPhase.Vault());
         SourcesChanged?.Invoke();
         _ = session.ResumeAsync();
+        return true;
     }
 
     /// <summary>Locks one account, or all of them.</summary>
@@ -202,11 +208,18 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     {
         // The demo has no password to unlock with.
         if (IsDemo) return;
+        // Windows can lock while the first unlock is still deriving its key.
+        _lockVersion++;
+        _confirmed.Clear();
         // What the generator made may be a password of the vault being closed.
         Generated = [];
         // Breach counts are filed by password.
         ClearWatchtower();
-        if (_sources.Count == 0) return;
+        if (_sources.Count == 0)
+        {
+            await ClearClipboardAsync();
+            return;
+        }
 
         // Every vault leaves the screen at once; a slow live connection does not hold the others back.
         List<Task> closing =
@@ -215,7 +228,6 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
                 .ToList().Select(CloseAsync),
         ];
 
-        _confirmed.Clear();
         if (SignInPrompt is { } prompt && !IsUnlocked(prompt.AccountId)) SignInPrompt = null;
         // Icons in memory tell which sites a locked vault has.
         _services.Icons?.ClearMemory();
@@ -225,6 +237,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         else Touch();
         SourcesChanged?.Invoke();
         Locked?.Invoke();
+        closing.Add(ClearClipboardAsync());
         await Task.WhenAll(closing);
     }
 
@@ -237,6 +250,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _services.Pins?.Disable(accountId);
         await _services.Sessions!.Store.EraseAsync(accountId);
         // Unlocked again while it was being erased.
+        _lockVersion++;
         await CloseAsync(accountId);
         _confirmed.Clear();
         // Cached icons tell which sites the account had.
@@ -259,6 +273,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _lockVersion++;
+        _confirmed.Clear();
         _watch?.Dispose();
         _watch = null;
         _signInWatch?.Dispose();

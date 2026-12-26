@@ -6,8 +6,15 @@ internal sealed class ManualTime : TimeProvider
     private readonly Lock _gate = new();
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = TestCrypto.Now;
+    private long _timestamp;
 
     public override DateTimeOffset GetUtcNow() => _now;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => _timestamp;
+
+    public void AdjustWallClock(TimeSpan by) => _now += by;
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
@@ -28,7 +35,8 @@ internal sealed class ManualTime : TimeProvider
         lock (_gate)
         {
             _now += by;
-            due = [.. _timers.Where(timer => timer.Due <= _now)];
+            _timestamp += by.Ticks;
+            due = [.. _timers.Where(timer => timer.Due <= _timestamp)];
         }
 
         foreach (var timer in due)
@@ -41,18 +49,18 @@ internal sealed class ManualTime : TimeProvider
     {
         private TimeSpan _period;
 
-        public DateTimeOffset Due { get; private set; } = DateTimeOffset.MaxValue;
+        public long Due { get; private set; } = long.MaxValue;
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
             _period = period;
-            Due = dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : clock._now + dueTime;
+            Due = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : clock._timestamp + dueTime.Ticks;
             return true;
         }
 
         public void Fire()
         {
-            Due = _period > TimeSpan.Zero ? clock._now + _period : DateTimeOffset.MaxValue;
+            Due = _period > TimeSpan.Zero ? clock._timestamp + _period.Ticks : long.MaxValue;
             callback(state);
         }
 

@@ -252,6 +252,37 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
     });
 
     [Fact]
+    public void An_unidentified_browser_gets_no_reusable_approval() => UiThread.Run(async () =>
+    {
+        var request = Fill("a", browser: "");
+        Assert.True((await Ask(request)).Ok);
+        _allow = false;
+        Assert.False((await Ask(request)).Ok);
+        Assert.Equal(2, _asked.Count);
+    });
+
+    [Fact]
+    public void A_clock_change_cannot_extend_a_browser_approval() => UiThread.Run(async () =>
+    {
+        Assert.True((await Ask(Fill("a"))).Ok);
+        _clock.AdjustWallClock(TimeSpan.FromHours(-1));
+        Wait(600);
+        _allow = false;
+        Assert.False((await Ask(Fill("a"))).Ok);
+    });
+
+    [Fact]
+    public void Revealing_codes_covers_only_the_approved_origin() => UiThread.Run(async () =>
+    {
+        _app.SetBrowserApprovalSeconds(0);
+        var codes = Request(BrowserCommands.Match) with { Codes = true, Reveal = true };
+        Assert.NotNull(Assert.Single((await Ask(codes)).Rows!).Code);
+        _allow = false;
+        Assert.Null(Assert.Single((await Ask(codes with { Url = "https://example.com:8443" })).Rows!).Code);
+        Assert.NotNull(Assert.Single((await Ask(codes with { Url = "https://example.com:443/next" })).Rows!).Code);
+    });
+
+    [Fact]
     public void An_approval_covers_one_browser_for_its_time() => UiThread.Run(async () =>
     {
         await Ask(Fill("a"));
@@ -318,6 +349,9 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.Contains("add this site", _asked[^1].Action);
         Assert.False((await Ask(Remember("https://evil.test/"))).Ok);
         Assert.False((await Ask(Remember("https://other.test:8443/", "b"))).Ok);
+        Assert.False((await Ask(Remember("http://other.test:8443/"))).Ok);
+        Assert.False((await Ask(Remember("https://other.test/"))).Ok);
+        Assert.False((await Ask(Remember("https://other.test:8443/") with { Browser = Firefox })).Ok);
         Assert.Empty(_source.Updated);
 
         Assert.True((await Ask(Remember("https://other.test:8443/"))).Ok);
@@ -329,6 +363,16 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         await Ask(fill);
         Wait(61);
         Assert.False((await Ask(Remember("https://other.test:8443/"))).Ok);
+    });
+
+    [Fact]
+    public void Changing_approval_settings_revokes_a_pending_remember() => UiThread.Run(async () =>
+    {
+        const string url = "https://other.test/";
+        Assert.True((await Ask(Fill("a", url) with { AnySite = true, Remember = true })).Ok);
+        _app.SetBrowserApprovalSeconds(0);
+        Assert.False((await Ask(Request(BrowserCommands.Remember, "a", url))).Ok);
+        Assert.Empty(_source.Updated);
     });
 
     [Fact]
@@ -374,6 +418,22 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.Equal(2, _asked.Count);
         // The prompt asks for the master password.
         Assert.Equal("r", _asked[1].Confirm?.Id);
+    });
+
+    [Fact]
+    public void A_pending_fill_cannot_use_a_login_that_now_requires_confirmation() => UiThread.Run(async () =>
+    {
+        _app.ApprovalChanged += () =>
+        {
+            if (_app.Approval is not null)
+                _source.Entries[0] = _source.Entries[0] with { Reprompt = true };
+        };
+
+        var reply = await Ask(Fill("a"));
+        Assert.False(reply.Ok);
+        Assert.Null(reply.Password);
+        Assert.Null(reply.Totp);
+        Assert.Null(_clipboard.Text);
     });
 
     [Fact]

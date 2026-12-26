@@ -1,0 +1,4 @@
+# These parents still request older major versions without the security fixes.
+overrides:
+  "babel-plugin-jsx-dom-expressions@0.40.11>parse5": "8.1.1"
+  "htmlparser2@10.1.0>domutils": "4.1.2"

@@ -36,7 +36,7 @@ public sealed record AppSettings
     /// <summary>Lock when the computer sleeps or the screen locks.</summary>
     public bool LockOnSleep { get; init; } = true;
 
-    /// <summary>Seconds a copied value stays on the clipboard; 0 is until something else is copied.</summary>
+    /// <summary>Seconds before automatic clearing. Zero disables the timer. Lock and exit still clear the copy.</summary>
     public int ClipboardSeconds { get; init; } = 30;
 
     /// <summary>Leaves the app's windows out of screenshots and screen sharing.</summary>

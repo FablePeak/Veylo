@@ -20,8 +20,8 @@ public sealed partial class BrowserBridge
     const int CodeMarginSeconds = 3;
 
     readonly AppModel _app;
-    readonly Dictionary<string, DateTimeOffset> _approvedUntil = [with(StringComparer.Ordinal)];
-    readonly Dictionary<string, DateTimeOffset> _revealedSites = [with(StringComparer.Ordinal)];
+    readonly Dictionary<string, long> _approvedAt = [with(StringComparer.Ordinal)];
+    readonly Dictionary<(string Browser, string Origin), long> _revealedSites = [];
 
     // So that the logins in use come first.
     readonly Dictionary<string, DateTimeOffset> _lastFilled = [with(StringComparer.Ordinal)];
@@ -30,7 +30,7 @@ public sealed partial class BrowserBridge
     readonly Dictionary<string, HashSet<string>> _filledFromSearch = [with(StringComparer.Ordinal)];
 
     readonly SemaphoreSlim _asking = new(1, 1);
-    (string Id, string Host, DateTimeOffset Until)? _approvedRemember;
+    (string Account, string Id, string Browser, string Origin, long At)? _approvedRemember;
 
     // Goes up at every lock, so that nothing asked before one is answered after it.
     int _locks;
@@ -41,10 +41,15 @@ public sealed partial class BrowserBridge
         app.Locked += Clear;
     }
 
-    DateTimeOffset Now => _app.Services.Time.GetUtcNow();
+    TimeProvider Time => _app.Services.Time;
+    DateTimeOffset Now => Time.GetUtcNow();
 
-    // Codes shown on one site to one browser cover that browser only.
-    static string Revealed(string? browser, string host) => BrowserIdentity.GrantKey(browser) + "\0" + host;
+    // A follow-up may change the path, but not the browser, scheme, host or port.
+    static string Origin(Uri page) => page.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+
+    bool HasRevealed(string? browser, Uri page) =>
+        _revealedSites.TryGetValue((BrowserIdentity.GrantKey(browser), Origin(page)), out var at)
+        && Time.GetElapsedTime(at) < RevealTime;
 
     bool IsUnlocked => _app.Sources.Count > 0;
 
@@ -53,19 +58,18 @@ public sealed partial class BrowserBridge
     /// <summary>Takes back what was approved for a time, so that the next request is asked about again.</summary>
     public void ForgetApprovals()
     {
-        _approvedUntil.Clear();
+        _approvedAt.Clear();
         _revealedSites.Clear();
+        _approvedRemember = null;
     }
 
     /// <summary>Takes back every approval and drops what waits to be saved.</summary>
     public void Clear()
     {
         _locks++;
-        _approvedUntil.Clear();
-        _revealedSites.Clear();
+        ForgetApprovals();
         _lastFilled.Clear();
         _filledFromSearch.Clear();
-        _approvedRemember = null;
         _app.Approval?.Deny();
         ClearSaves();
     }
@@ -131,13 +135,14 @@ public sealed partial class BrowserBridge
         if (request.Codes == true && request.Reveal == true
             && LoginsFor(host, page).Any(item => item is { Totp: not null, Reprompt: false }))
         {
-            if (_revealedSites.TryGetValue(Revealed(request.Browser, host), out var until) && until > Now)
+            if (HasRevealed(request.Browser, page))
             {
                 withCodes = true;
             }
             else if (await ApproveAsync(_app.Text.BrowserShowCodes(host), request.Browser))
             {
-                _revealedSites[Revealed(request.Browser, host)] = Now + RevealTime;
+                if (BrowserIdentity.Normalized(request.Browser) is not null)
+                    _revealedSites[(BrowserIdentity.GrantKey(request.Browser), Origin(page))] = Time.GetTimestamp();
                 withCodes = true;
             }
         }
@@ -175,16 +180,17 @@ public sealed partial class BrowserBridge
         if (Page(request.Url) is not { } page
             || _approvedRemember is not { } approved
             || approved.Id != request.Query
-            || approved.Host != page.Host.ToLowerInvariant()
-            || approved.Until <= Now)
+            || approved.Browser != BrowserIdentity.GrantKey(request.Browser)
+            || approved.Origin != Origin(page)
+            || Time.GetElapsedTime(approved.At) >= RevealTime)
         {
             return Denied();
         }
 
         _approvedRemember = null;
-        if (Login(approved.Id) is not { } item) return Gone();
+        if (Login(approved.Id) is not { } item || item.AccountId != approved.Account) return Gone();
 
-        var site = page.Scheme + "://" + approved.Host + (page.IsDefaultPort ? "" : ":" + page.Port);
+        var site = approved.Origin;
         var edit = new CipherEdit
         {
             // Already listed but set to Never, say: back to the default, which is what remembering asks for.
@@ -202,12 +208,13 @@ public sealed partial class BrowserBridge
         if (!IsUnlocked) return OfferUnlock();
         if (Login(request.Query) is not { } item) return Gone();
 
-        var page = Page(request.Url);
-        var host = page?.Host.ToLowerInvariant() ?? "";
+        if (Page(request.Url) is not { } page)
+            return BridgeReply.Failure(_app.Text.BrowserNotForSite(item.Name, ""));
+        var host = page.Host.ToLowerInvariant();
         // Only on a site it belongs to, unless the user searched for it: then every fill is asked about, naming the
         // site, and no earlier approval covers it.
-        var belongs = page is not null && Belongs(item, host, page);
-        if (!belongs && (request.AnySite != true || host.Length == 0))
+        var belongs = Belongs(item, host, page);
+        if (!belongs && request.AnySite != true)
         {
             return BridgeReply.Failure(_app.Text.BrowserNotForSite(item.Name, host));
         }
@@ -218,18 +225,15 @@ public sealed partial class BrowserBridge
         }
 
         // The codes revealed on this site a moment ago cover the fill that follows.
-        var revealed = !item.Reprompt
-            && _revealedSites.TryGetValue(Revealed(request.Browser, host), out var until) && until > Now;
+        var revealed = !item.Reprompt && HasRevealed(request.Browser, page);
         if (!belongs)
         {
             var remember = request.Remember == true;
+            if (remember && BrowserIdentity.Normalized(request.Browser) is null) return Denied();
             var action = remember
                 ? _app.Text.BrowserFillAndAdd(item.Name, host)
                 : _app.Text.BrowserFillElsewhere(item.Name, host);
             if (!await ApproveAsync(action, request.Browser, item, once: true)) return Denied();
-            if (!_filledFromSearch.TryGetValue(host, out var ids)) _filledFromSearch[host] = ids = [];
-            ids.Add(item.Id);
-            _approvedRemember = remember ? (item.Id, host, Now + RevealTime) : null;
         }
         else if (!revealed)
         {
@@ -238,6 +242,17 @@ public sealed partial class BrowserBridge
 
         // Read again: it may have changed, or the vault locked, while the approval waited.
         if (Login(item.Id) is not { } now) return IsUnlocked ? Gone() : Locked();
+        if (now.AccountId != item.AccountId || (now.Reprompt && !item.Reprompt)
+            || (belongs && !Belongs(now, host, page))) return Denied();
+        if (!belongs)
+        {
+            if (!_filledFromSearch.TryGetValue(host, out var ids)) _filledFromSearch[host] = ids = [];
+            ids.Add(item.Id);
+            _approvedRemember = request.Remember == true
+                ? (item.AccountId, item.Id, BrowserIdentity.GrantKey(request.Browser), Origin(page), Time.GetTimestamp())
+                : null;
+        }
+
         _lastFilled[now.Id] = Now;
         var reply = new BridgeReply { Ok = true, Username = now.Username, Password = now.Password };
         if (now.Totp is not { } totp) return reply;
@@ -254,6 +269,7 @@ public sealed partial class BrowserBridge
         var code = totp.Code(at);
         // The same approval as the fill: the next page can paste the code without a second one.
         var copied = _app.BrowserCopyTotp && request.CopyTotp != false && await _app.CopyAsync(code);
+        if (locks != _locks) return Locked();
         return reply with
         {
             Totp = code,
@@ -287,6 +303,9 @@ public sealed partial class BrowserBridge
         {
             return IsUnlocked ? Gone() : Locked();
         }
+
+        if (now.AccountId != item.AccountId || (now.Reprompt && field != "username")
+            || !Belongs(now, page.Host.ToLowerInvariant(), page)) return Denied();
 
         _lastFilled[now.Id] = Now;
         return await _app.CopyAsync(value)
@@ -387,12 +406,14 @@ public sealed partial class BrowserBridge
         var locks = _locks;
         var key = BrowserIdentity.GrantKey(browser);
         // An item that asks for the master password is asked about every time.
-        once |= confirm?.Reprompt == true;
+        once |= confirm?.Reprompt == true || BrowserIdentity.Normalized(browser) is null;
         await _asking.WaitAsync();
         try
         {
             if (locks != _locks) return false;
-            if (!once && _approvedUntil.TryGetValue(key, out var until) && until > Now) return true;
+            var seconds = _app.BrowserApprovalSeconds;
+            if (!once && _approvedAt.TryGetValue(key, out var at)
+                && (seconds < 0 || Time.GetElapsedTime(at) < TimeSpan.FromSeconds(seconds))) return true;
 
             var approval = new BrowserApproval
             {
@@ -403,9 +424,7 @@ public sealed partial class BrowserBridge
             var allowed = await _app.AskBrowserAsync(approval) && locks == _locks;
             if (!allowed) return false;
 
-            var seconds = _app.BrowserApprovalSeconds;
-            if (!once && seconds > 0) _approvedUntil[key] = Now + TimeSpan.FromSeconds(seconds);
-            else if (!once && seconds < 0) _approvedUntil[key] = DateTimeOffset.MaxValue;
+            if (!once && _app.BrowserApprovalSeconds != 0) _approvedAt[key] = Time.GetTimestamp();
             _app.NoteActivity();
             return true;
         }

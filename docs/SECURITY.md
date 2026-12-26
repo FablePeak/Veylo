@@ -18,7 +18,7 @@ The server and the disk hold the vault encrypted with keys that come from your m
 | Windows Credential Manager | The refresh token, extra request headers, the key of the icon cache | As Windows protects your credentials |
 | `%TEMP%\Veylo\Attachments` | Attachments you opened, **decrypted** | Deleted on lock, on start and when the app closes |
 | Files you choose | Exports, saved attachments, downloaded Sends | Only a password-protected export is encrypted |
-| Clipboard | What you copy | Left out of the clipboard history, cleared after the set time and when the app closes |
+| Clipboard | What you copy | Left out of the clipboard history. Veylo tries to clear its copy after the set time, on lock and on exit |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | The path of the program, when "Open at sign-in" is on | |
 | `HKCU\Software\…\NativeMessagingHosts` and manifest files beside the program | The browser connection, after you click Connect | Removed by Remove |
 | `HKCU\Software\Classes\bitwarden`, with `sso-registration.txt` as backup | Only while a single sign-on runs | The earlier value is put back |
@@ -56,6 +56,7 @@ Veylo does not protect you against malware that runs under your Windows account.
 ### In the browser
 
 - An approval is remembered for the browser, not for the page, for the time you set (10 minutes by default, or every time, or until the vault locks).
+- If Veylo cannot identify the browser, each fill requires approval and the site cannot be added from a fill. The one-minute permissions for revealed codes and adding a site apply only to the same browser, scheme, host and port. Adding a site also requires the same account and login and works once.
 - While an approval is remembered, the page's own menu is the only thing between a site and a fill. A page can cover or move things around that menu (clickjacking). It cannot read the menu or press its buttons, and key presses that its scripts make up are ignored.
 - A login saved from the page's card is written when you press Save there; the app does not ask again. Replacing a password does ask.
 
@@ -63,7 +64,7 @@ Veylo does not protect you against malware that runs under your Windows account.
 
 - Secrets are .NET strings and cannot be reliably wiped from memory.
 - "Ask for master password" on an item is a check in the app, not extra encryption. Its one-time code and notes show without it.
-- Locking does not clear the clipboard; the timer and closing the app do. With clearing set to Never, a copy stays. A program that rewrites the clipboard, such as a remote desktop client, can drop the mark that keeps it out of the history, and can carry it to another computer.
+- Even with the timer set to Never, locking any account or closing Veylo clears the last copy if the text still matches. A busy clipboard can prevent clearing even after retries. A remote desktop client can copy the text elsewhere and drop the mark that keeps it out of the history.
 - An attachment that another program holds open, or that a killed process left behind, stays decrypted in `%TEMP%` until the next lock or start.
 - Readable after locking, until you log out: your email, the server address, organization names, equivalent domains, ids and dates.
 - A plain export holds every password. A CSV export does not protect cells against spreadsheet formulas: do not open one from a vault others can write to in a spreadsheet.
