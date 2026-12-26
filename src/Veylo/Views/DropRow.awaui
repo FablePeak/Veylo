@@ -1,0 +1,30 @@
+@using AwAUI.Platform
+
+<div class="drop-row" @ondragover="Over" @ondrop="Dropped">@Header</div>
+
+@code {
+    public string Header { get; set; } = "";
+
+    /// <summary>Whether items are being dragged that could go here.</summary>
+    public Func<bool> Accepts { get; set; } = null!;
+
+    public Action Drop { get; set; } = null!;
+
+    void Over(DragEvent e)
+    {
+        if (!Accepts()) return;
+        e.Effect = DragDropEffects.Move;
+        e.PreventDefault();
+    }
+
+    void Dropped(DragEvent e)
+    {
+        if (!Accepts()) return;
+        e.PreventDefault();
+        Drop();
+    }
+}
+
+<style>
+    .drop-row { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+</style>

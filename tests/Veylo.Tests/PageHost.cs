@@ -19,7 +19,7 @@ sealed class PageHost : IDisposable
     readonly HeadlessWindow _window;
     readonly UIHost _host;
 
-    public PageHost(AppModel app)
+    public PageHost(AppModel app, Component? page = null)
     {
         // Continuations of the app's background work run here, on the test's thread, when it settles.
         SynchronizationContext.SetSynchronizationContext(_queue);
@@ -27,11 +27,81 @@ sealed class PageHost : IDisposable
         _window = (HeadlessWindow)_platform.CreateWindow(new WindowOptions { Size = new Size(1240, 820) });
         _host = new UIHost(_window, new SoftwareRenderBackend(), new TestTextEngine(), _platform.Dispatcher);
         _host.UseFluentTheme();
-        _host.Mount(new RootPage { App = app });
+        _host.Mount(page ?? new RootPage { App = app });
         Settle();
     }
 
     public AppModel App { get; }
+
+    public HeadlessPlatform Platform => _platform;
+
+    public HeadlessWindow Window => _window;
+
+    TimeSpan _pointerTime = TimeSpan.FromSeconds(1);
+
+    static Point Center(Element element)
+    {
+        var box = element.GetBoundingClientRect();
+        return new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
+    }
+
+    public void Pointer(RawPointerEventType type, Point at, PointerButtons changed, PointerButtons held, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        _pointerTime += TimeSpan.FromSeconds(1);
+        var raw = new RawPointerEvent(type, PointerType.Mouse, 1, at, changed, held, modifiers, _pointerTime, 0.5f, 0, 0, false);
+        _window.SendPointer(in raw);
+        Settle();
+    }
+
+    /// <summary>A click with keys held, as for adding a row to the selection.</summary>
+    public void Click(Element element, KeyModifiers modifiers)
+    {
+        var at = Center(element);
+        Pointer(RawPointerEventType.Down, at, PointerButtons.Left, PointerButtons.Left, modifiers);
+        Pointer(RawPointerEventType.Up, at, PointerButtons.Left, PointerButtons.None, modifiers);
+    }
+
+    /// <summary>Presses on one element and moves far enough to start a drag.</summary>
+    public void Drag(Element from)
+    {
+        var at = Center(from);
+        Pointer(RawPointerEventType.Down, at, PointerButtons.Left, PointerButtons.Left);
+        Pointer(RawPointerEventType.Move, new Point(at.X + 30, at.Y + 12), PointerButtons.None, PointerButtons.Left);
+    }
+
+    /// <summary>Holds the dragged data over an element, then lets it go there.</summary>
+    public DragDropEffects Drop(Element target, DataTransfer data)
+    {
+        var at = Center(target);
+        _window.SendDragEnter(data, at, DragDropEffects.Move, KeyModifiers.None);
+        _window.SendDragOver(data, at, DragDropEffects.Move, KeyModifiers.None);
+        var effect = _window.SendDrop(data, at, DragDropEffects.Move, KeyModifiers.None);
+        Settle();
+        return effect;
+    }
+
+    /// <summary>Opens the menu of a drop-down button and clicks one of its entries.</summary>
+    public void Choose(string id, string entry)
+    {
+        var host = ById(id);
+        Click(Descendants(host).Prepend(host).First(e => e.Tag == "button"));
+        Click(All().Last(e => e.Role == Role.MenuItem && e.TextContent.Trim() == entry));
+    }
+
+    public bool IsDisabled(string id)
+    {
+        var host = ById(id);
+        return Descendants(host).Prepend(host).Any(e => e.IsDisabled);
+    }
+
+    /// <summary>Selects one row, then adds the others with Ctrl.</summary>
+    public void Select(string first, params string[] more)
+    {
+        Select(first);
+        foreach (var name in more) Click(Cell(name), KeyModifiers.Control);
+    }
+
+    public Element Cell(string name) => Rows().Select(FirstCell).Single(cell => cell.TextContent.Trim() == name);
 
     public string Text => _host.Root.RootElement.TextContent;
 

@@ -16,13 +16,66 @@ public interface IVaultSource : IAsyncDisposable
 
     int HiddenCount { get; }
 
+    /// <summary>Sites that share sign-ins, as the account's server says.</summary>
+    EquivalentDomains Equivalents => EquivalentDomains.None;
+
     DateTimeOffset? LastSynced { get; }
 
     bool IsSyncing { get; }
 
     SyncProblem Problem { get; }
 
+    /// <summary>False while changes cannot reach the server: offline, or signed out by it.</summary>
+    bool CanWrite { get; }
+
     event Action? Changed;
 
     Task RefreshAsync();
+
+    // Writing. Each call brings the items up to date before it returns.
+
+    Task<string> CreateAsync(
+        CipherKind kind, CipherEdit edit, string? organizationId = null, IReadOnlyList<string>? collectionIds = null);
+
+    /// <exception cref="CompatibilityException">The item is read-only here.</exception>
+    Task UpdateAsync(string id, CipherEdit edit);
+
+    Task<string> CreateFolderAsync(string name);
+
+    /// <summary>Folder ids to their new full names.</summary>
+    Task RenameFoldersAsync(IReadOnlyDictionary<string, string> names);
+
+    Task DeleteFolderAsync(string id);
+
+    Task TrashAsync(string id);
+
+    Task RestoreAsync(string id);
+
+    Task ArchiveAsync(string id);
+
+    Task UnarchiveAsync(string id);
+
+    Task DeleteForeverAsync(string id);
+
+    Task MoveAsync(IReadOnlyList<string> ids, string? folderId);
+
+    Task TrashAsync(IReadOnlyList<string> ids);
+
+    Task RestoreAsync(IReadOnlyList<string> ids);
+
+    Task ArchiveAsync(IReadOnlyList<string> ids);
+
+    Task DeleteForeverAsync(IReadOnlyList<string> ids);
+
+    Task ShareAsync(string id, string organizationId, IReadOnlyList<string> collectionIds);
+
+    Task SetCollectionsAsync(string id, IReadOnlyList<string> collectionIds);
+
+    Task LeaveOrganizationAsync(string id);
+
+    Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment);
+
+    Task AddAttachmentAsync(string itemId, string name, byte[] contents);
+
+    Task DeleteAttachmentAsync(string itemId, string attachmentId);
 }

@@ -31,9 +31,29 @@ public sealed class DetailViewModel : ObservableObject, IDisposable
         ? []
         :
         [
-            .. Item.Fields.ForDetailDisplay().Where(row =>
+            .. Rows(Item).ForDetailDisplay().Where(row =>
                 row.Name is not FieldName.Known { Label: FieldLabel.AuthenticatorKey } || Item.Totp is null),
         ];
+
+    /// <summary>
+    /// The decoded rows of a login hold only its custom fields: its user name, password and websites are added here,
+    /// which upstream shows as its header and its website rows.
+    /// </summary>
+    static IReadOnlyList<ItemField> Rows(VaultItem item)
+    {
+        if (item.Kind != ItemKind.Login) return item.Fields;
+        List<ItemField> rows = [];
+        if (item.Username is { } username) rows.Add(ItemField.Of(FieldLabel.Username, username));
+        if (item.Password is { } password)
+        {
+            rows.Add(ItemField.Of(FieldLabel.Password, password, secret: true, monospaced: true));
+        }
+
+        rows.AddRange(item.Fields);
+        rows.AddRange(item.Uris.Select((uri, index) => new ItemField(
+            "uri-" + index, new FieldName.Known(FieldLabel.Website), uri)));
+        return rows;
+    }
 
     public bool IsRevealed(ItemField field) => !field.Secret || _revealed.Contains(field.Id);
 

@@ -121,6 +121,8 @@ public sealed class AccountSession : IVaultSource
 
     public SyncProblem Problem { get; private set; }
 
+    public bool CanWrite => _client is not null && Problem == SyncProblem.None && !_closed.IsCancellationRequested;
+
     /// <summary>Raised when the items or the state of syncing change.</summary>
     public event Action? Changed;
 
@@ -557,6 +559,25 @@ public sealed class AccountSession : IVaultSource
     {
         await Client().DeleteSendAsync(id, _closed);
         await RefreshAsync();
+    }
+
+    /// <summary>Seals this account's key with a PIN. Slow on purpose.</summary>
+    public async Task<bool> EnablePinAsync(PinStore pins, SavedAccount account, string pin, bool persistent)
+    {
+        // A copy: locking meanwhile clears the session's own.
+        var combined = _userKey.Combined();
+        try
+        {
+            return await Task.Run(() =>
+            {
+                using var key = SymmetricKeyPair.FromCombined(combined);
+                return pins.Enable(account, pin, key, persistent);
+            });
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(combined);
+        }
     }
 
     /// <summary>Stops background work and clears the keys. The session is then discarded.</summary>

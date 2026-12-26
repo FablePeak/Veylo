@@ -1,5 +1,6 @@
 using AwAUI.Controls;
 using AwAUI.Mvvm;
+using Veylo.Search;
 using Veylo.Services;
 using Veylo.Sessions;
 using Veylo.State;
@@ -22,13 +23,14 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     string _searchText = "";
     string? _accountId;
     VaultFilter _filter = new VaultFilter.AllItems();
-    VaultItem? _selected;
+    IReadOnlyList<VaultItem> _selection = [];
 
     public VaultViewModel(AppModel app)
     {
         _app = app;
         View = new CollectionView<VaultItem>(_items) { Filter = Matches };
         app.SourcesChanged += Reload;
+        app.FiltersChanged += ApplyFilter;
         Reload();
     }
 
@@ -37,16 +39,74 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     /// <summary>The filtered rows. The grid binds to this and sorts it itself.</summary>
     public CollectionView<VaultItem> View { get; }
 
+    /// <summary>What is typed. A finished token, such as "type:card ", leaves it and becomes a filter.</summary>
     public string SearchText
     {
         get => _searchText;
         set
         {
             if (_searchText == value) return;
-            _searchText = value;
-            ApplyFilter();
+            Search(value, finishedOnly: true);
         }
     }
+
+    /// <summary>Enter: the last word counts as finished too.</summary>
+    public void SubmitSearch() => Search(_searchText, finishedOnly: false);
+
+    void Search(string text, bool finishedOnly)
+    {
+        if (text.Contains(':') || text.Contains('#'))
+        {
+            var filters = _app.Filters;
+            var vault = _app.SearchVault;
+            var (tokens, rest) = SearchToken.Extract(text, finishedOnly, token =>
+            {
+                if (VaultSearch.Apply(token, filters, vault, FolderNames, Organizations) is not { } applied) return false;
+                (filters, vault) = applied;
+                return true;
+            });
+            if (tokens.Count > 0)
+            {
+                _searchText = string.IsNullOrWhiteSpace(rest) ? "" : rest;
+                if (filters == _app.Filters && vault == _app.SearchVault) ApplyFilter();
+                else _app.SetFilters(filters, vault);
+                return;
+            }
+        }
+
+        _searchText = text;
+        ApplyFilter();
+    }
+
+    public IReadOnlyList<SearchToken> Suggestions =>
+        VaultSearch.Suggestions(_searchText, _app.Filters, FolderNames, Organizations);
+
+    /// <summary>Puts the suggested filter on and takes the half-typed word out of the text.</summary>
+    public void Accept(SearchToken suggestion)
+    {
+        if (VaultSearch.Apply(suggestion, _app.Filters, _app.SearchVault, FolderNames, Organizations) is not { } applied) return;
+        IReadOnlyList<string> words = SearchToken.Words(_searchText);
+        _searchText = words.Count > 1 ? string.Join(' ', words.SkipLast(1)) + " " : "";
+        if (applied.Filters == _app.Filters && applied.Vault == _app.SearchVault) ApplyFilter();
+        else _app.SetFilters(applied.Filters, applied.Vault);
+    }
+
+    /// <summary>The filters that are on: the vault first, then the others.</summary>
+    public IReadOnlyList<SearchToken> Chips =>
+    [
+        .. _app.SearchVault is { } vault ? [new SearchToken.InVault(vault)] : Array.Empty<SearchToken>(),
+        .. _app.Filters.Tokens,
+    ];
+
+    public void RemoveChip(SearchToken chip) =>
+        _app.SetFilters(_app.Filters.Without(chip), chip is SearchToken.InVault ? null : _app.SearchVault);
+
+    public void ClearFilters() => _app.SetFilters(new SearchFilters(), null);
+
+    public IReadOnlyList<string> FolderNames => FolderScope.UniqueSortedNames(
+        FolderScope.Visible([.. _app.Sources.SelectMany(source => source.Folders)], AccountId));
+
+    public IReadOnlyList<Grouping> Organizations => [.. Shown.SelectMany(source => source.Organizations)];
 
     /// <summary>The account the list is narrowed to, or null for all vaults.</summary>
     public string? AccountId
@@ -71,16 +131,25 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The one selected item; null when none or several are.</summary>
     public VaultItem? Selected
     {
-        get => _selected;
-        set
-        {
-            if (ReferenceEquals(_selected, value)) return;
-            _selected = value;
-            Touch();
-        }
+        get => _selection.Count == 1 ? _selection[0] : null;
+        set => Select(value is null ? [] : [value]);
     }
+
+    public IReadOnlyList<VaultItem> Selection => _selection;
+
+    public void Select(IReadOnlyList<VaultItem> items)
+    {
+        if (_selection.SequenceEqual(items, ReferenceEqualityComparer.Instance)) return;
+        _selection = [.. items];
+        Touch();
+    }
+
+    /// <summary>The listed item of that account and id.</summary>
+    public VaultItem? Find(string accountId, string id) =>
+        _items.FirstOrDefault(item => item.Id == id && item.AccountId == accountId);
 
     /// <summary>Items that are neither archived nor in the trash.</summary>
     public int ActiveCount => _items.Count(item => !item.IsDeleted && !item.IsArchived);
@@ -107,6 +176,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         [
             Entry(new VaultFilter.AllItems(), text.AllItems),
             Entry(new VaultFilter.Favorites(), text.Favorites),
+            Entry(new VaultFilter.Codes(), text.OneTimeCodes),
         ];
         foreach (var kind in Kinds)
         {
@@ -145,6 +215,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _app.SourcesChanged -= Reload;
+        _app.FiltersChanged -= ApplyFilter;
         View.Dispose();
     }
 
@@ -161,21 +232,26 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         _ => "",
     };
 
-    static bool SameItem(VaultItem a, VaultItem b) => a.Id == b.Id && a.AccountId == b.AccountId;
-
     void Reload()
     {
         if (_accountId is not null && _app.Sources.All(source => source.Account.Id != _accountId)) _accountId = null;
 
-        var selected = _selected;
+        // With every vault closed, what was searched for and the folder looked at go too: both name its contents.
+        if (_app.Sources.Count == 0)
+        {
+            _searchText = "";
+            _filter = new VaultFilter.AllItems();
+        }
+
+        var selection = _selection;
         var names = StringComparer.Create(_app.Text.Culture, ignoreCase: true);
         _items.ReplaceAll(_app.Sources
             .SelectMany(source => source.Items)
             .Where(item => item.IsSupported)
             .OrderBy(item => item.Name, names));
 
-        // The same item keeps the selection, as the new object the sync decoded.
-        _selected = selected is null ? null : _items.FirstOrDefault(item => SameItem(item, selected));
+        // The same items keep the selection, as the new objects the sync decoded.
+        _selection = [.. selection.Select(item => Find(item.AccountId, item.Id)).OfType<VaultItem>()];
         ApplyFilter();
     }
 
@@ -183,19 +259,18 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     {
         if (AccountId is not null && item.AccountId != AccountId) return false;
         if (!Filter.Matches(item)) return false;
+        if (!VaultSearch.InVault(item, _app.SearchVault)) return false;
+        if (!_app.Filters.IsEmpty && !_app.Filters.Matches(item, i => SearchableItem.Of(i).HasIssue)) return false;
 
-        var term = SearchText.Trim();
-        return term.Length == 0
-            || item.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-            || item.Username?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
-            || item.Uris.Any(uri => uri.Contains(term, StringComparison.OrdinalIgnoreCase));
+        var words = TextFold.Words(SearchText);
+        return words.Length == 0 || SearchableItem.Of(item).HasEvery(words);
     }
 
     /// <summary>Every change of a filter comes here, so that a hidden row does not stay selected.</summary>
     void ApplyFilter()
     {
         View.Refresh();
-        if (_selected is { } selected && !Matches(selected)) _selected = null;
+        if (!_selection.All(Matches)) _selection = [.. _selection.Where(Matches)];
         Touch();
     }
 

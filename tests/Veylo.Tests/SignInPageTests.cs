@@ -1,4 +1,5 @@
 using Veylo.Icons;
+using Veylo.Services;
 using System.Globalization;
 using System.Text;
 using Veylo.Crypto;
@@ -32,7 +33,7 @@ public sealed class SignInPageTests : IDisposable
         _folder.Dispose();
     }
 
-    PageHost Open()
+    PageHost Open(TempAttachments? attachments = null)
     {
         var sessions = new SessionServices
         {
@@ -43,6 +44,7 @@ public sealed class SignInPageTests : IDisposable
         var app = new AppModel(new AppServices
         {
             Sessions = sessions,
+            Attachments = attachments,
             SystemCulture = CultureInfo.GetCultureInfo("en-US"),
         });
         app.Start();
@@ -110,6 +112,26 @@ public sealed class SignInPageTests : IDisposable
         page.WaitFor(() => page.Text.Contains("Wrong master password.", StringComparison.Ordinal));
 
         Assert.IsType<AppPhase.Locked>(page.App.Phase);
+    }
+
+    [Fact]
+    public async Task Locking_deletes_the_copies_of_opened_attachments()
+    {
+        _store.Save(TestAccounts.Saved());
+        using var folder = new TemporaryFolder();
+        var copies = new TempAttachments(folder.Path);
+        // Written before the page is made: after an await the test is on another thread than the page.
+        var path = await copies.WriteAsync("notes.txt", "made up"u8.ToArray());
+        var page = Open(copies);
+        page.Type("unlock-password", SampleVault.Password);
+        page.Click("unlock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Vault);
+        Assert.True(File.Exists(path));
+
+        page.Click("lock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        Assert.False(File.Exists(path));
     }
 
     [Fact]

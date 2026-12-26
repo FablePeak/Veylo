@@ -1,0 +1,684 @@
+@using AwAUI.Imaging
+@using AwAUI.Graphics
+@using System.Globalization
+@using AwAUI.Platform
+
+<div class="overlay">
+    @{ _ = Revision.State.Value; }
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog editor" id="editor" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1"
+             @onkeydown="OnKey">
+            <text class="title">@Title</text>
+            <div class="editor-body">
+                @if (Editor.Mode is EditorMode.Create && App.Sources.Count > 1)
+                {
+                    <text class="label">@T.Account</text>
+                    <ComboBox Id="editor-account" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                              SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount"
+                              Placeholder="@T.ChooseAccount" />
+                }
+
+                <text class="label">@T.Name</text>
+                <TextBox Id="editor-name" AriaLabel="@T.Name" Watermark="@T.NamePlaceholder"
+                         Text="@Editor.Name" TextChanged="SetName" />
+
+                @if (!Editor.IsShared && Organizations.Count > 0)
+                {
+                    <text class="label">@T.VaultDestination</text>
+                    <ComboBox Id="editor-vault" AriaLabel="@T.VaultDestination" ItemsSource="@VaultNames"
+                              SelectedIndex="@VaultIndex" SelectedIndexChanged="ChooseVault" />
+                    @if (Editor.IsMoving)
+                    {
+                        <text class="hint">@T.MovingIsOneWay</text>
+                    }
+                }
+                @if (Editor.OrganizationId is not null)
+                {
+                    <text class="label">@T.Collections</text>
+                    @foreach (var collection in Editor.WritableCollections)
+                    {
+                        <CheckBox @key="collection.Id" IsChecked="@Editor.CollectionIds.Contains(collection.Id)"
+                                  IsCheckedChanged="@(v => Editor.SetCollection(collection.Id, v == true))">
+                            @collection.Name
+                        </CheckBox>
+                    }
+                    @if (Editor.WritableCollections.Count == 0)
+                    {
+                        <text class="hint">@T.NoWritableCollections</text>
+                    }
+                    else if (Editor.CollectionIds.Count == 0)
+                    {
+                        <text class="hint">@T.ChooseCollection</text>
+                    }
+                }
+
+                @if (Editor.OrganizationId is null || Editor.IsShared)
+                {
+                    <text class="label">@T.ColumnFolder</text>
+                    @if (Editor.NewFolderName is { } newFolder)
+                    {
+                        <div class="row">
+                            <TextBox Id="editor-new-folder" Class="grow" AriaLabel="@T.FolderName" Watermark="@T.FolderName"
+                                     Text="@newFolder" TextChanged="SetNewFolder" />
+                            <Button Id="editor-create-folder" IsEnabled="@(newFolder.Trim().Length > 0)"
+                                    @onclick="CreateFolder">@T.Create</Button>
+                            <Button @onclick="StopNewFolder">@T.Cancel</Button>
+                        </div>
+                        <text class="hint">@T.NestHint</text>
+                    }
+                    else
+                    {
+                        <ComboBox Id="editor-folder" AriaLabel="@T.ColumnFolder" ItemsSource="@FolderNames"
+                                  SelectedIndex="@FolderIndex" SelectedIndexChanged="ChooseFolder" />
+                    }
+                }
+
+                @if (Editor.Kind == ItemKind.Login)
+                {
+                    <text class="label">@T.Label(FieldLabel.Username)</text>
+                    <TextBox Id="editor-username" AriaLabel="@T.Label(FieldLabel.Username)" Watermark="@T.UsernamePlaceholder"
+                             Text="@Editor.Username" TextChanged="SetUsername" />
+
+                    <text class="label">@T.Label(FieldLabel.Password)</text>
+                    <div class="row">
+                        <TextBox Id="editor-password" Class="grow" AriaLabel="@T.Label(FieldLabel.Password)"
+                                 IsPassword="@(!Editor.ShowSecrets)" Text="@Editor.Password" TextChanged="SetPassword" />
+                        <Button Id="editor-generate" @onclick="Generate">@T.Generate</Button>
+                    </div>
+                    @if (Editor.Password.Length > 0)
+                    {
+                        <text class="hint">@T.Strength: @T.StrengthName(PasswordStrength.Level(PasswordStrength.Bits(Editor.Password)))</text>
+                    }
+
+                    <text class="label">@T.Label(FieldLabel.AuthenticatorKey)</text>
+                    <TextBox Id="editor-totp" AriaLabel="@T.Label(FieldLabel.AuthenticatorKey)" Watermark="@T.TotpPlaceholder"
+                             IsPassword="@(!Editor.ShowSecrets)" Text="@Editor.Totp" TextChanged="SetTotp" />
+                    @if (Editor.HasInvalidTotp)
+                    {
+                        <text class="warning">@T.InvalidTotp</text>
+                    }
+                    <div class="row">
+                        <DropDownButton Id="editor-scan" MenuAriaLabel="@T.ScanQrCode" IsEnabled="@(!Scanning)">
+                            @T.ScanQrCode
+                            <Items>
+                                <MenuFlyoutItem @key="@("image")" OnClick="@(_ => Scan(ScanCopiedAsync))">@T.FromCopiedImage</MenuFlyoutItem>
+                                @if (App.Services.Screen is not null)
+                                {
+                                    <MenuFlyoutItem @key="@("screen")" OnClick="@(_ => Scan(ScanScreenAsync))">@T.FromScreen</MenuFlyoutItem>
+                                }
+                                <MenuFlyoutItem @key="@("file")" OnClick="@(_ => Scan(ScanFileAsync))">@T.FromImageFile</MenuFlyoutItem>
+                            </Items>
+                        </DropDownButton>
+                    </div>
+
+                    <text class="label">@T.Websites</text>
+                    @for (var i = 0; i < Editor.Websites.Count; i++)
+                    {
+                        var site = Editor.Websites[i];
+                        var number = i + 1;
+                        <div @key="site.Key" class="group">
+                            <div class="row">
+                                <TextBox Id="@($"editor-website-{number}")" Class="grow" AriaLabel="@T.WebsiteNumber(number)"
+                                         Watermark="https://" Text="@site.Website" TextChanged="@(v => SetWebsite(site, v))" />
+                                <Button AriaLabel="@T.RemoveNamed(T.WebsiteNumber(number))"
+                                        @onclick="() => Editor.RemoveWebsite(site)">✕</Button>
+                            </div>
+                            <div class="row">
+                                <ComboBox Class="match" AriaLabel="@T.MatchDetection" ItemsSource="@MatchNames"
+                                          SelectedIndex="@MatchIndex(site.Match)"
+                                          SelectedIndexChanged="@(index => ChooseMatch(site, index))" />
+                                @if (site.BeforeTrim is not null)
+                                {
+                                    <Button @onclick="() => Editor.TrimWebsite(site)">@T.Undo</Button>
+                                }
+                                else if (WebsiteSiteOnly.Trimmed(site.Website) is not null)
+                                {
+                                    <Button @onclick="() => Editor.TrimWebsite(site)">@T.SiteOnly</Button>
+                                }
+                                @if (number > 1)
+                                {
+                                    <Button AriaLabel="@T.MoveUp" @onclick="() => Editor.MoveWebsiteUp(site)">↑</Button>
+                                }
+                            </div>
+                        </div>
+                    }
+                    <div class="row">
+                        <Button Id="editor-add-website" @onclick="Editor.AddWebsite">@T.AddWebsite</Button>
+                    </div>
+                }
+                else if (Editor.Kind == ItemKind.SshKey)
+                {
+                    <text class="label">@T.Label(FieldLabel.PrivateKey)</text>
+                    @if (Editor.Property("privateKey").Length > 0 && !Editor.ShowSecrets)
+                    {
+                        <text class="hint">@T.HiddenPrivateKey(KeyType)</text>
+                    }
+                    else
+                    {
+                        <TextBox Id="editor-private-key" Class="multiline" AriaLabel="@T.Label(FieldLabel.PrivateKey)"
+                                 AcceptsReturn="true" Text="@Editor.Property(Keys[0])" TextChanged="@(v => Editor.SetProperty(Keys[0], v))" />
+                    }
+                    <div class="row">
+                        <Button Id="editor-generate-key" @onclick="Editor.GenerateSshKey">@(Editor.Property("privateKey").Length > 0 ? T.ReplaceKey : T.GenerateSshKey)</Button>
+                        <Button Id="editor-import-key" @onclick="ImportKey">@T.ImportSshKey</Button>
+                    </div>
+                    <text class="label">@T.Label(FieldLabel.PublicKey)</text>
+                    <TextBox Id="editor-public-key" AriaLabel="@T.Label(FieldLabel.PublicKey)"
+                             Text="@Editor.Property(Keys[1])" TextChanged="@(v => Editor.SetProperty(Keys[1], v))" />
+                    <text class="label">@T.Label(FieldLabel.Fingerprint)</text>
+                    <TextBox Id="editor-fingerprint" AriaLabel="@T.Label(FieldLabel.Fingerprint)"
+                             Text="@Editor.Property(Keys[2])" TextChanged="@(v => Editor.SetProperty(Keys[2], v))" />
+                }
+                else
+                {
+                    @foreach (var key in PropertyKeys)
+                    {
+                        <div @key="key" class="group">
+                            <text class="label">@T.PropertyName(key)</text>
+                            @if (key == "brand")
+                            {
+                                <ComboBox Id="editor-brand" AriaLabel="@T.PropertyName(key)" ItemsSource="@Brands"
+                                          SelectedIndex="@BrandIndex" SelectedIndexChanged="ChooseBrand" />
+                            }
+                            else if (key == "expMonth")
+                            {
+                                <ComboBox Id="editor-month" AriaLabel="@T.PropertyName(key)" ItemsSource="@Months"
+                                          SelectedIndex="@MonthIndex" SelectedIndexChanged="ChooseMonth" />
+                            }
+                            else
+                            {
+                                <TextBox Id="@($"editor-{key}")" AriaLabel="@T.PropertyName(key)"
+                                         IsPassword="@(IsSecret(key) && !Editor.ShowSecrets)" Text="@Editor.Property(key)"
+                                         TextChanged="@(v => Editor.SetProperty(key, v))" />
+                            }
+                        </div>
+                    }
+                }
+
+                <text class="label">@T.CustomFields</text>
+                @for (var i = 0; i < Editor.Fields.Count; i++)
+                {
+                    var field = Editor.Fields[i];
+                    var number = i + 1;
+                    <div @key="field.Key" class="group">
+                        <div class="row">
+                            <TextBox Id="@($"editor-field-name-{number}")" Class="grow" AriaLabel="@T.CustomFieldName"
+                                     Watermark="@T.CustomFieldName" Text="@field.Name"
+                                     TextChanged="@(v => SetFieldName(field, v))" />
+                            <ComboBox Class="kind" AriaLabel="@T.CustomFieldType" ItemsSource="@FieldKinds"
+                                      SelectedIndex="@((int)field.Kind)"
+                                      SelectedIndexChanged="@(index => ChooseKind(field, index))" />
+                            <Button AriaLabel="@T.RemoveNamed(field.Name)" @onclick="() => Editor.RemoveField(field)">✕</Button>
+                        </div>
+                        @if (field.Kind == CustomFieldKind.Boolean)
+                        {
+                            <CheckBox IsChecked="@(field.Value == "true")" IsCheckedChanged="@(v => SetFieldValue(field, v == true ? "true" : "false"))">
+                                @T.Yes
+                            </CheckBox>
+                        }
+                        else
+                        {
+                            <TextBox Id="@($"editor-field-value-{number}")" AriaLabel="@T.CustomFieldValue"
+                                     Watermark="@T.CustomFieldValue"
+                                     IsPassword="@(field.Kind == CustomFieldKind.Hidden && !Editor.ShowSecrets)"
+                                     Text="@field.Value" TextChanged="@(v => SetFieldValue(field, v))" />
+                        }
+                    </div>
+                }
+                <div class="row">
+                    <Button Id="editor-add-field" @onclick="Editor.AddField">@T.AddField</Button>
+                </div>
+
+                <text class="label">@T.Notes</text>
+                <TextBox Id="editor-notes" Class="multiline" AriaLabel="@T.Notes" AcceptsReturn="true"
+                         Text="@Editor.Notes" TextChanged="SetNotes" />
+
+                <text class="label">@T.Attachments</text>
+                @foreach (var file in Editor.Attachments)
+                {
+                    <div @key="file.Key" class="row">
+                        <TextBox Class="grow" AriaLabel="@T.AttachmentName" Text="@file.Name"
+                                 TextChanged="@(v => SetFileName(file, v))" />
+                        @if (file.Existing is not null)
+                        {
+                            @if (file.Contents is not null)
+                            {
+                                <text class="hint">@T.ReplacementSelected</text>
+                            }
+                            <Button AriaLabel="@($"{T.ReplaceFile} {file.Name}")" @onclick="() => ReplaceFile(file)">@T.ReplaceFile</Button>
+                        }
+                        <Button AriaLabel="@T.RemoveNamed(file.Name)" @onclick="() => Editor.RemoveFile(file)">✕</Button>
+                    </div>
+                }
+                <div class="row">
+                    <Button Id="editor-add-files" @onclick="AddFiles">@T.AddFiles</Button>
+                </div>
+                <text class="hint">@(Editor.Original is null ? T.FilesUploadAfterSave : T.ChangesAppliedOnSave)</text>
+                <text class="hint">@T.FilesEncrypted</text>
+
+                <CheckBox Id="editor-favorite" IsChecked="@Editor.Favorite" IsCheckedChanged="SetFavorite">@T.Favorite</CheckBox>
+                <CheckBox Id="editor-reprompt" IsChecked="@Editor.Reprompt" IsCheckedChanged="SetReprompt">@T.Reprompt</CheckBox>
+                <text class="hint">@T.RepromptHelp</text>
+                <CheckBox Id="editor-show-secrets" IsChecked="@Editor.ShowSecrets" IsCheckedChanged="SetShowSecrets">
+                    @T.ShowHiddenValues
+                </CheckBox>
+            </div>
+
+            @if (Editor.Problem is { } problem)
+            {
+                <InfoBar Severity="InfoBarSeverity.Error" Message="@problem" IsOpen="true" IsClosable="false" />
+                @if (Editor.Conflict)
+                {
+                    <div class="row">
+                        <Button Id="editor-reload" @onclick="Reload">@T.Reload</Button>
+                    </div>
+                }
+            }
+            @if (Editor.Source is { CanWrite: false })
+            {
+                <text class="warning">@T.ChangesNeedConnection</text>
+            }
+            <div class="row">
+                @if (Editor.Saving)
+                {
+                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                }
+                <div class="spacer"></div>
+                <Button Id="editor-cancel" IsEnabled="@(!Editor.Saving)" @onclick="Actions.CancelEditor">@T.Cancel</Button>
+                <Button Id="editor-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@T.Save</Button>
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    static readonly string[] BrandValues =
+        ["", "Visa", "Mastercard", "Amex", "Discover", "JCB", "UnionPay", "Diners Club", "Maestro", "Other"];
+
+    static readonly string[] CardKeys = ["cardholderName", "brand", "number", "expMonth", "expYear", "code"];
+
+    static readonly string[] IdentityKeys =
+    [
+        "title", "firstName", "middleName", "lastName", "email", "phone", "company", "username", "address1", "address2",
+        "address3", "city", "state", "postalCode", "country", "ssn", "passportNumber", "licenseNumber",
+    ];
+
+    static readonly string[] Keys = ["privateKey", "publicKey", "keyFingerprint"];
+
+    ObservableStateAdapter<int>? _revision;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public EditorViewModel Editor { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    // The actions relay every change of the editor, and also the changes of the accounts behind it.
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    string Title => Editor.Mode switch
+    {
+        EditorMode.Create => T.NewItemOfKind(Editor.Kind),
+        EditorMode.Edit => T.EditItem,
+        EditorMode.Copy => T.CloneItem,
+    };
+
+    IReadOnlyList<string> AccountNames => [.. App.Sources.Select(s => s.Account.Email)];
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < App.Sources.Count; i++)
+            {
+                if (App.Sources[i].Account.Id == Editor.AccountId) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    IReadOnlyList<Grouping> Organizations => Editor.Source?.Organizations ?? [];
+
+    IReadOnlyList<string> VaultNames => [T.MyVault, .. Organizations.Select(o => o.Name)];
+
+    int VaultIndex
+    {
+        get
+        {
+            for (var i = 0; i < Organizations.Count; i++)
+            {
+                if (Organizations[i].Id == Editor.OrganizationId) return i + 1;
+            }
+
+            return 0;
+        }
+    }
+
+    IReadOnlyList<Grouping> Folders => Editor.Source?.Folders ?? [];
+
+    // No folder, the folders, then making one.
+    IReadOnlyList<string> FolderNames => [T.NoFolder, .. Folders.Select(f => f.Name), T.NewFolderEllipsis];
+
+    int FolderIndex
+    {
+        get
+        {
+            for (var i = 0; i < Folders.Count; i++)
+            {
+                if (Folders[i].Id == Editor.FolderId) return i + 1;
+            }
+
+            return 0;
+        }
+    }
+
+    IReadOnlyList<string> MatchNames => [T.MatchName(null), .. Enum.GetValues<UriMatch>().Select(m => T.MatchName(m))];
+
+    static int MatchIndex(UriMatch? match) => match is { } value ? (int)value + 1 : 0;
+
+    IReadOnlyList<string> FieldKinds =>
+    [
+        T.CustomFieldTypeName(CustomFieldKind.Text), T.CustomFieldTypeName(CustomFieldKind.Hidden),
+        T.CustomFieldTypeName(CustomFieldKind.Boolean),
+    ];
+
+    string KeyType => Editor.Property("publicKey").Split(' ')[0];
+
+    // The known properties of the kind, then whatever else the item has.
+    IReadOnlyList<string> PropertyKeys
+    {
+        get
+        {
+            IReadOnlyList<string> known = Editor.Kind switch
+            {
+                ItemKind.Card => CardKeys,
+                ItemKind.Identity => IdentityKeys,
+                ItemKind.BankAccount or ItemKind.DriversLicense or ItemKind.Passport =>
+                    [.. DocumentField.For((CipherKind)Editor.Kind).Select(f => f.Key)],
+                _ => [],
+            };
+            if (known.Count == 0) return known;
+            return [.. known, .. Editor.Properties.Keys.Where(k => !known.Contains(k)).Order(StringComparer.Ordinal)];
+        }
+    }
+
+    bool IsSecret(string key) => Editor.Kind switch
+    {
+        ItemKind.Card => key is "number" or "code",
+        ItemKind.Identity => key is "ssn" or "passportNumber" or "licenseNumber" || !IdentityKeys.Contains(key),
+        ItemKind.BankAccount or ItemKind.DriversLicense or ItemKind.Passport =>
+            DocumentField.For((CipherKind)Editor.Kind).FirstOrDefault(f => f.Key == key)?.Secret ?? true,
+        _ => false,
+    };
+
+    // A brand or month the list does not have stays as it is, shown last.
+    IReadOnlyList<string> Brands
+    {
+        get
+        {
+            var current = Editor.Property("brand");
+            List<string> brands = [.. BrandValues.Select(b => b.Length == 0 ? "—" : b)];
+            if (!BrandValues.Contains(current)) brands.Add(current);
+            return brands;
+        }
+    }
+
+    int BrandIndex
+    {
+        get
+        {
+            var index = Array.IndexOf(BrandValues, Editor.Property("brand"));
+            return index >= 0 ? index : BrandValues.Length;
+        }
+    }
+
+    IReadOnlyList<string> Months
+    {
+        get
+        {
+            var current = Editor.Property("expMonth");
+            List<string> months = ["—", .. Enumerable.Range(1, 12).Select(m => m.ToString("00", CultureInfo.InvariantCulture))];
+            if (current.Length > 0 && Month(current) == 0) months.Add(current);
+            return months;
+        }
+    }
+
+    int MonthIndex
+    {
+        get
+        {
+            var current = Editor.Property("expMonth");
+            if (current.Length == 0) return 0;
+            return Month(current) is > 0 and var month ? month : 13;
+        }
+    }
+
+    static int Month(string value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var month) && month is >= 1 and <= 12
+            ? month
+            : 0;
+
+    void SetName(string value) { Editor.Name = value; Editor.Changed(); }
+    void SetNotes(string value) { Editor.Notes = value; Editor.Changed(); }
+    void SetUsername(string value) { Editor.Username = value; Editor.Changed(); }
+    void SetPassword(string value) { Editor.Password = value; Editor.Changed(); }
+    void SetTotp(string value) { Editor.Totp = value; Editor.Changed(); }
+    void SetNewFolder(string value) { Editor.NewFolderName = value; Editor.Changed(); }
+    void SetFavorite(bool? value) { Editor.Favorite = value == true; Editor.Changed(); }
+    void SetReprompt(bool? value) { Editor.Reprompt = value == true; Editor.Changed(); }
+    void SetShowSecrets(bool? value) { Editor.ShowSecrets = value == true; Editor.Changed(); }
+    void SetWebsite(WebsiteRow row, string value) { row.Website = value; row.BeforeTrim = null; Editor.Changed(); }
+    void SetFieldName(CustomFieldRow row, string value) { row.Name = value; Editor.Changed(); }
+    void SetFieldValue(CustomFieldRow row, string value) { row.Value = value; Editor.Changed(); }
+    void SetFileName(AttachmentRow row, string value) { row.Name = value; Editor.Changed(); }
+
+    void ChooseAccount(int index)
+    {
+        if (index >= 0 && index < App.Sources.Count) Editor.ChooseAccount(App.Sources[index].Account.Id);
+    }
+
+    void ChooseVault(int index)
+    {
+        if (index >= 0) Editor.ChooseOrganization(index == 0 ? null : Organizations[index - 1].Id);
+    }
+
+    void ChooseFolder(int index)
+    {
+        if (index < 0 || index == FolderIndex) return;
+        if (index == Folders.Count + 1) Editor.NewFolderName = "";
+        else Editor.FolderId = index == 0 ? null : Folders[index - 1].Id;
+        Editor.Changed();
+    }
+
+    void ChooseMatch(WebsiteRow row, int index)
+    {
+        if (index < 0 || index == MatchIndex(row.Match)) return;
+        row.Match = index == 0 ? null : (UriMatch)(index - 1);
+        Editor.Changed();
+    }
+
+    void ChooseKind(CustomFieldRow row, int index)
+    {
+        if (index >= 0) Editor.SetFieldKind(row, (CustomFieldKind)index);
+    }
+
+    void ChooseBrand(int index)
+    {
+        if (index >= 0 && index < BrandValues.Length && index != BrandIndex) Editor.SetProperty("brand", BrandValues[index]);
+    }
+
+    void ChooseMonth(int index)
+    {
+        if (index is < 0 or > 12 || index == MonthIndex) return;
+        Editor.SetProperty("expMonth", index == 0 ? "" : index.ToString(CultureInfo.InvariantCulture));
+    }
+
+    void StopNewFolder() { Editor.NewFolderName = null; Editor.Changed(); }
+
+    void CreateFolder() => _ = Editor.CreateFolderAsync();
+
+    /// <summary>The largest picture that is looked at: about twice a 4K screen.</summary>
+    const long MaxScanPixels = 20_000_000;
+
+    const long MaxScanBytes = 20L * 1024 * 1024;
+
+    [State] bool _scanning;
+
+    void Scan(Func<Task<QrResult?>> read) => _ = ScanAsync(read);
+
+    async Task ScanAsync(Func<Task<QrResult?>> read)
+    {
+        Scanning = true;
+        try
+        {
+            switch (await read())
+            {
+                case QrResult.Link link:
+                    Editor.UseScanned(link.Address);
+                    break;
+                case QrResult.NoCode:
+                    Editor.Fail(T.NoQrCode);
+                    break;
+                case QrResult.NotTwoStep:
+                    Editor.Fail(T.NotTwoStepCode);
+                    break;
+                case QrResult.Migration:
+                    Editor.Fail(T.MigrationCode);
+                    break;
+            }
+        }
+        catch (Exception)
+        {
+            // A picture that cannot be decoded, or a clipboard or file that cannot be read.
+            Editor.Fail(T.CouldNotReadPicture);
+        }
+        finally
+        {
+            Scanning = false;
+        }
+    }
+
+    async Task<QrResult?> ScanCopiedAsync()
+    {
+        if (await Platform.Clipboard.GetImageAsync() is not { } image)
+        {
+            Editor.Fail(T.NoImageCopied);
+            return null;
+        }
+
+        using (image) return await DecodeAsync(image);
+    }
+
+    async Task<QrResult?> ScanScreenAsync()
+    {
+        if (await App.Services.Screen!.CaptureAsync() is not { } screen)
+        {
+            Editor.Fail(T.CouldNotReadPicture);
+            return null;
+        }
+
+        return await Task.Run(() => QrScanner.Read(screen.Rgba, screen.Width, screen.Height));
+    }
+
+    async Task<QrResult?> ScanFileAsync()
+    {
+        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.FromImageFile });
+        if (!picked.IsOk || picked.Value is not [var file, ..]) return null;
+        if (await ReadAsync(file, MaxScanBytes) is not { } bytes)
+        {
+            Editor.Fail(T.CouldNotReadPicture);
+            return null;
+        }
+
+        using var image = ImageDecoder.Decode(bytes, MaxScanPixels);
+        return await DecodeAsync(image);
+    }
+
+    static Task<QrResult> DecodeAsync(Bitmap image)
+    {
+        var (rgba, width, height) = (image.ToRgbaUnpremultiplied(), image.Width, image.Height);
+        return Task.Run(() => QrScanner.Read(rgba, width, height));
+    }
+
+    void Generate() => Editor.SetPassword(new PasswordGenerator().Generate());
+
+    void Save() => _ = Actions.SaveEditorAsync();
+
+    void Reload() => _ = Actions.ReloadEditorAsync();
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.Key != "Escape" || e.DefaultPrevented) return;
+        e.PreventDefault();
+        // Escape while naming a new folder backs out of that only.
+        if (Editor.NewFolderName is not null) StopNewFolder();
+        else Actions.CancelEditor();
+    }
+
+    void ImportKey() => _ = ImportKeyAsync();
+
+    async Task ImportKeyAsync()
+    {
+        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.ImportSshKey });
+        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
+        try
+        {
+            if (await ReadAsync(file, EditorViewModel.MaxSshKeyBytes) is { } bytes) Editor.ImportSshKey(bytes);
+            else Editor.Fail(T.InvalidSshKey);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Editor.Fail(T.CouldNotReadFile(file.Name));
+        }
+    }
+
+    void AddFiles() => _ = PickAsync(null);
+
+    void ReplaceFile(AttachmentRow row) => _ = PickAsync(row);
+
+    async Task PickAsync(AttachmentRow? replaced)
+    {
+        var picked = await Platform.Files.PickFilesAsync(
+            new FilePickerOptions { Title = T.AddFiles, AllowMultiple = replaced is null });
+        if (!picked.IsOk || picked.Value is not { } files) return;
+        foreach (var file in files)
+        {
+            try
+            {
+                if (await ReadAsync(file, EditorViewModel.MaxAttachmentBytes) is { } bytes)
+                {
+                    Editor.AddFile(file.Name, bytes, replaced);
+                }
+                else
+                {
+                    Editor.Fail(T.FileTooLarge(file.Name));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Editor.Fail(T.CouldNotReadFile(file.Name));
+            }
+
+            if (replaced is not null) return;
+        }
+    }
+
+    /// <summary>The file's bytes, or null when it is larger than allowed; no more than that is read.</summary>
+    static async Task<byte[]?> ReadAsync(StorageFile file, long limit)
+    {
+        await using var stream = await file.OpenReadAsync();
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk)) > 0)
+        {
+            if (buffer.Length + read > limit) return null;
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+}

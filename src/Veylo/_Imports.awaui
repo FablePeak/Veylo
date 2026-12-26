@@ -12,3 +12,4 @@
 @using Veylo.Vault
 @using Veylo.ViewModels
 @using Veylo.Views
+@using Veylo.Search

@@ -9,6 +9,7 @@ public sealed class UnlockViewModel : ObservableObject
 {
     readonly AppModel _app;
     string? _accountId;
+    bool _preferPassword;
 
     public UnlockViewModel(AppModel app) => _app = app;
 
@@ -22,6 +23,14 @@ public sealed class UnlockViewModel : ObservableObject
 
     public string Password { get; set; } = "";
 
+    public string Pin { get; set; } = "";
+
+    /// <summary>True when the account has a PIN.</summary>
+    public bool HasPin => _app.CanUsePin && Account is { } account && _app.IsPinEnabled(account.Id);
+
+    /// <summary>True when the PIN is asked for rather than the master password.</summary>
+    public bool UsesPin => HasPin && !_preferPassword;
+
     public bool IsBusy { get; private set; }
 
     public string Error { get; private set; } = "";
@@ -34,20 +43,34 @@ public sealed class UnlockViewModel : ObservableObject
         if (index < 0 || index >= Accounts.Count) return;
         _accountId = Accounts[index].Id;
         Password = "";
+        Pin = "";
         Error = "";
+        _preferPassword = false;
         IsConfirmingLogOut = false;
+        Touch();
+    }
+
+    /// <summary>Changes between the PIN and the master password.</summary>
+    public void SwitchMethod()
+    {
+        _preferPassword = !_preferPassword;
+        Password = "";
+        Pin = "";
+        Error = "";
         Touch();
     }
 
     public async Task UnlockAsync()
     {
-        if (IsBusy || Password.Length == 0 || Account is not { } account) return;
+        var pin = UsesPin;
+        if (IsBusy || (pin ? Pin : Password).Length == 0 || Account is not { } account) return;
         IsBusy = true;
         Error = "";
         Touch();
         try
         {
-            if (await _app.UnlockAsync(account.Id, Password)) Password = "";
+            if (pin) await UnlockWithPinAsync(account.Id);
+            else if (await _app.UnlockAsync(account.Id, Password)) Password = "";
             else Error = _app.Text.WrongMasterPassword;
         }
         catch (Exception)
@@ -59,6 +82,19 @@ public sealed class UnlockViewModel : ObservableObject
             IsBusy = false;
             Touch();
         }
+    }
+
+    async Task UnlockWithPinAsync(string accountId)
+    {
+        var result = await _app.UnlockWithPinAsync(accountId, Pin);
+        Pin = "";
+        Error = result switch
+        {
+            PinResult.Unlocked => "",
+            PinResult.Wrong wrong => _app.Text.WrongPin(wrong.TriesLeft),
+            PinResult.Erased => _app.Text.PinErased,
+            PinResult.NotSet => _app.Text.PinGone,
+        };
     }
 
     public void AskToLogOut(bool ask)

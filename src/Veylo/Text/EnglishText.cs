@@ -3,7 +3,7 @@ using Veylo.Vault;
 
 namespace Veylo.Text;
 
-public sealed class EnglishText : AppText
+public sealed partial class EnglishText : AppText
 {
     public override CultureInfo Culture { get; } = CultureInfo.GetCultureInfo("en-US");
 

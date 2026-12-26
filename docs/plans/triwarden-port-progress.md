@@ -420,12 +420,12 @@ The user also approved keeping the key of the encrypted icon cache in the Window
 
 ### Left for later in this phase
 
-- The grid shows a short horizontal scroll bar at the default window size.
+- The grid shows a short horizontal scroll bar at the default window size. (Looked at in Phase 7, see there.)
 
 ### Known gaps until later phases
 
-- A copied password stays on the clipboard and can appear in clipboard history (Win+V). Clearing and hiding it is Phase 8.
-- Attachments are listed by name only.
+- A copied password stays on the clipboard and can appear in clipboard history (Win+V). Clearing and hiding it is Phase 8. (Closed in Phase 8.)
+- Attachments are listed by name only. (Closed in Phase 7.)
 - There is no screen for extra server headers and private CA certificates yet (Phase 12). The storage and the connection already use them.
 
 ### Not verified
@@ -436,3 +436,243 @@ The user also approved keeping the key of the encrypted icon cache in the Window
 - Scrolling 1,000 rows in the running app (only that rows are virtualized).
 - The one-time code countdown in the running app.
 - Screens in the running app other than the demo list, settings and the sign-in screen.
+
+## Phase 7: Editing
+
+**Status (2026-12-26): done, except what needs a test server** (see "Not verified"). The screens are in English and Vietnamese.
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `EditItemSheet`, `FormKit` | `Views/EditorView.awaui`, `ViewModels/EditorViewModel.cs` |
+| `ActionMenu`, `ItemContextMenu`, the write actions of `AppModel` and `VaultView` | `ViewModels/VaultActions.cs`, `Views/DetailView.awaui`, `Views/SelectionView.awaui`, `Views/DialogView.awaui` |
+| `AttachmentFiles` | `Services/TempAttachments.cs` |
+| `OrganizationViews` | `Views/DialogView.awaui` (move into an organization, collections), `Views/VaultView.awaui` (leave) |
+| Sidebar drag and drop | `Views/DropRow.awaui`, `Views/DragArea.cs` |
+| "Connect with SSH" | `Services/SshCommand.cs`, `Veylo.Desktop/SshLauncher.cs` |
+| `BrowserLoginPrefill` | `Services/BrowserLoginPrefill.cs` (used from Phase 9) |
+| `Shared/PasswordField` (strength), site-only websites | `Services/PasswordStrength.cs`, `Services/WebsiteSiteOnly.cs` |
+| `DemoVault` | `Services/SampleVaultSource.cs` |
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `EditingPageTests` | creating each of the 8 kinds, editing, cancelling with and without changes, deleting, undo, revision conflict, offline, favorite, clone, folders, drag and drop, overlays taking no room in the page |
+| `BulkPageTests` | each bulk command with part of it failing: trash, restore, delete forever, archive, unarchive, move, move into an organization, undo |
+| `EditorViewModelTests` | what is sent: only changed fields, site-only, organizations, attachment order, SSH keys, key files that are refused |
+| `EditingServiceTests` | `BrowserLoginPrefillTests` and `WebsiteSiteOnlyTests` (all cases), SSH arguments, attachment names, which files are opened, strength |
+| `SampleVaultTests` | the demo writes real encrypted items and reads them back; the detail of a decoded login |
+| `SignInPageTests` | locking deletes the copies of opened attachments |
+
+### Deliberate differences
+
+- The editor and the dialogs lie over the page, as the sheets of upstream do. There is no right-click menu: the same commands are buttons of the item or of the selection.
+- Only documents and pictures are opened (text, PDF, images); anything else can only be saved. The copy is marked as coming from the internet, lies in `%TEMP%\Veylo\Attachments`, and is deleted on lock, log out, exit and the next start.
+- "Connect with SSH" starts the Windows OpenSSH client with a list of arguments made from the user, host and port of the link only. Its console closes at once when the connection fails.
+- Undo goes back one step.
+- The folder tree is open from the start, because folders are where rows are dragged to.
+
+### Changes to earlier phases
+
+- `AccountSession.CanWrite`, `ApiError.IsRevisionConflict`, `AppSettings.NewItemSiteOnly`.
+- `VaultViewModel` keeps a selection of several items; the text classes are `partial`.
+- `SampleVaultSource` now encrypts its items and changes them through `CipherEditor` and `VaultDecoder`.
+- **Fixed from Phase 6:** the detail of a real login showed no user name, password or website. The decoded rows of a login hold only its custom fields; the sample data had filled them in by hand, which hid it.
+
+### The horizontal scroll bar of the grid
+
+AwAUI 0.3.24 shares the width of the star columns over the whole width of the grid, without taking off its vertical scroll bar, so the columns are wider than the room by that bar (12 px). `padding-right` and `scrollbar-gutter` on the grid do not change it. Fixed column widths would leave a gap on a wide window, so it is left as it is.
+
+### New terms, not yet approved
+
+| English | Vietnamese |
+| --- | --- |
+| clone | nhân bản |
+| undo | hoàn tác |
+| move to trash / delete forever | chuyển vào thùng rác / xoá vĩnh viễn |
+| restore / unarchive | khôi phục / bỏ lưu trữ |
+| custom field | trường tuỳ chỉnh |
+| match detection | cách so khớp |
+| base domain / starts with / regular expression | tên miền gốc / bắt đầu bằng / biểu thức chính quy |
+| site only | chỉ giữ tên trang |
+| SSH key / private key | khoá SSH / khoá riêng |
+| password strength: weak, fair, strong, very strong | yếu, trung bình, mạnh, rất mạnh |
+| bank account / driver's license / passport | tài khoản ngân hàng / giấy phép lái xe / hộ chiếu |
+
+### Not verified
+
+- Any write against a real server, the upload and download of attachments, and organizations (the demo has none; they are tested with fakes).
+- "Connect with SSH" has not been run.
+- Opening an attachment in the program of its type, and the file pickers, in the running app.
+- Dragging rows with the real mouse (only on the headless platform).
+
+## Phase 8: Local protection
+
+**Status (2026-12-26): done, except Windows Hello (open) and the real tries of Win+L, sleep and Win+V** (see "Not verified"). The screens are in English and Vietnamese.
+
+**Windows Hello is left out.** `KeyCredentialManager.IsSupportedAsync` was checked once more on 2026-12-26 and is still false (`UserConsentVerifier`: `DeviceNotPresent`). No code was written for it. It needs a Windows Hello PIN added in Windows, then gate G4.
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `AppModel`: Auto-lock, `guarded`, `copy` | `State/AppModel.Protection.cs`, `State/AppModel.cs`, `ViewModels/VaultActions.cs` |
+| `AccountStore`: PIN; `SessionPINBridge` (only "for this session") | `Veylo.Vault/PinStore.cs`, `Veylo.Desktop/DpapiProtector.cs` |
+| `CaptureShield`, and the Windows messages for activity, screen lock and sleep | `Veylo.Desktop/WindowGuard.cs` |
+| `SettingsView` (Security), `SetPINSheet`, `RepromptSheet` | `Views/SettingsView.awaui`, `Views/DialogView.awaui`, `Views/UnlockView.awaui` |
+| The pasteboard | `Services/ClipboardAccess.cs`, `Services/CopyingClipboard.cs` |
+
+### Tests
+
+The plan names no upstream test file for this phase; these are new. `ManualTime` stands for the clock and its timers.
+
+| File | Covers |
+| --- | --- |
+| `PinStoreTests` | session and persistent PIN, another computer, the count written before each try, five wrong tries, a count that cannot be written, a changed account key |
+| `ProtectionSettingsTests` | defaults, the settings file, the timeouts of one account |
+| `ProtectionPageTests` | the 15 minutes, activity, Never, an account's own time, log out on timeout, sleep, nothing of the vault left on the page or in the view models after a lock, re-prompt with the real master password, the PIN from Settings to the lock screen |
+| `CopyPageTests` | the 30 seconds, a newer text left alone, clear now, Never, clear on exit, the history exclusion format, Ctrl+C in a text box, re-prompt before copy, reveal, edit, clone and attachment, the 60 seconds |
+
+After this phase: 815 tests pass (202 crypto, 398 vault, 215 app); build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` clean.
+
+### Checks run in the running app (a made-up account, removed afterwards)
+
+- A posted `WM_WTSSESSION_CHANGE` (screen locked) and a posted `PBT_APMSUSPEND`, each to the app's own window, locked the vault. The machine itself was not locked or put to sleep.
+- A PIN set in Settings was sealed with DPAPI into `pin.json`; the lock screen asked for it and it opened the vault.
+- With hiding from capture on, `GetWindowDisplayAffinity` gave 0x11 and a screen copy of the window's area held 12 of 9,516 sampled points in the page colour; with it off, 3,940. Only those counts were read; no image of the screen was kept.
+- One copy of a made-up user name: the real clipboard held text with `ExcludeClipboardContentFromMonitorProcessing`, and none 33 seconds later.
+
+### Deliberate differences
+
+- "Only if unchanged" compares the text (by a SHA-256 of it, with line ends made alike), not the clipboard's sequence number. A program that writes the same secret back, as a remote desktop client did in gate G3, therefore does not stop the clearing. This needs no P/Invoke.
+- The clipboard is also cleared when the app exits.
+- Every copy is concealed and cleared, user names and website addresses too, and so are Ctrl+C and Ctrl+X in a text box (`CopyingClipboard`).
+- Opening or saving an attachment of a protected item also asks for the master password; upstream does not ask there.
+- The re-prompt sits in front of the editor, so every way into editing and cloning passes it.
+- A PIN ends when the account's key changes (the master password was changed or the key rotated), and on log out.
+- Activity, screen lock and sleep are read from the window's messages (`SetWindowSubclass`).
+
+### Changes to earlier phases
+
+- `AccountStore`, `SavedAccount`, `SettingsStore`: the new settings and each account's timeouts.
+- `AccountSession.EnablePinAsync`; `AppServices.Clipboard`, `Pins`, `CheckMasterPassword`.
+- `VaultViewModel` forgets the search text and the filter on lock.
+- `Veylo.Desktop` allows unsafe code, for `[LibraryImport]` and `[UnmanagedCallersOnly]`.
+- `SettingsView` has the Security section; `UnlockView` has the PIN field; copy, reveal and edit go through the re-prompt.
+
+### For later phases
+
+- **Phase 9**: copies from the palette and the tray must go through `VaultActions.Guard` and `AppModel.CopyAsync`.
+- **Phases 13 and 14**: export and fill must ask for the master password too.
+- **Phase 15** (`docs/SECURITY.md`): a remote desktop session or a clipboard tool can still take a copy of a secret. The Settings text and the README say so.
+
+### New terms, not yet approved
+
+| English | Vietnamese |
+| --- | --- |
+| security | bảo mật |
+| lock after inactivity | khoá khi không dùng |
+| when it times out | khi hết thời gian |
+| sleep (computer) / screen lock | máy ngủ / khoá màn hình |
+| clipboard | clipboard |
+| screen sharing / screenshot | chia sẻ màn hình / ảnh chụp |
+| confirm it's you | xác nhận là bạn |
+
+### Not verified
+
+- Win+L, sleep, disconnecting a remote desktop session: only the messages were posted to the app.
+- Win+V with a copy made by the app (gate G3 tried the same format).
+- Windows Hello (open, see above).
+- The 15 minutes passing in the running app, and hiding from capture as seen through a remote desktop tool.
+- Closing secondary windows on lock (there are none until Phase 9).
+
+## Phase 9: Search, palette, tray, codes
+
+**Status (2026-12-26): done.** The screens are in English and Vietnamese. See "Deliberate differences" and "Not verified".
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `SearchFilters` | `Veylo.Vault/SearchFilters.cs` |
+| `VaultSearch`, the search field and its chips | `Search/VaultSearch.cs`, `Search/TextFold.cs`, `ViewModels/VaultViewModel.cs`, `Views/VaultView.awaui` |
+| `PaletteSearch` | `Search/PaletteQuery.cs`, `Search/PaletteRank.cs`, `Search/PaletteGenerate.cs` |
+| `CommandPalette`, `PaletteSettings` | `ViewModels/PaletteViewModel.cs`, `Views/PaletteView.awaui` |
+| `QuickSearch` (the panel and the global shortcuts) | `Tray/QuickAccess.cs`, `Tray/HotKeyText.cs`, `Veylo.Desktop/ForegroundWindow.cs` |
+| `MenuBarExtraView` | `ViewModels/TrayViewModel.cs`, `Views/TrayPanelView.awaui`, `Tray/TrayPicture.cs` |
+| `CodesPane` | `Views/CodesView.awaui`, `Views/CodeRow.awaui` |
+| `LargeType` | `Views/LargeTypeView.awaui` |
+| `QRScanner` | `Services/QrScanner.cs`, `Veylo.Desktop/ScreenCapture.cs`, `Views/EditorView.awaui` |
+| `ForegroundContext` (without `fill*`), `BrowserLoginPrefill` | `Services/OpenPage.cs`, `Veylo.Desktop/BrowserPageReader.cs` |
+| `KeyboardShortcutsView` | the "System-wide shortcuts" and "Keyboard shortcuts" lists in `Views/SettingsView.awaui` |
+
+`ZXing.Net` 0.16.11 is new; its Apache-2.0 text is in `THIRD_PARTY_NOTICES.md`. No other package was added.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `SearchFiltersTests` | the upstream tests, the filters in the settings file, subfolders |
+| `SearchPageTests` | new: every word in any order without case or accents, tokens to chips, folders that do not exist, filters after a restart, Backspace, Escape, the arrows and Tab on suggestions |
+| `PaletteLogicTests` | new: scopes, scores, ties, generate requests, shortcut texts, QR pictures made with ZXing (also transparent), the address bar's text |
+| `PaletteTests` | new: commands in both languages, keys, recents (ids only, 12), the master-password re-prompt, the keyboard alone, large type, the tray panel, the codes page, the shortcut recorder, the open page |
+
+After this phase: 905 tests pass (202 crypto, 411 vault, 292 app); build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` clean; Native AOT publish has only `IL2104` of the DataGrid (with single warnings, all from its string-binding and `AutoGenerateColumns` code).
+
+Searching 5,000 made-up items took 6 to 40 ms per key in a Release test run (palette and vault list; the first key builds the search texts). The test was temporary and is not kept.
+
+### Checks run in the published app
+
+With `--demo`, and with a made-up account that was removed afterwards:
+
+- `Ctrl+Shift+Space` with Notepad in front opened the palette; Escape gave the focus back to Notepad. "> settings" and Enter ran a command by keyboard alone.
+- With the shortcut already taken by another process, Settings said that Windows did not accept it.
+- The tray icon (in the notification area's overflow) opened the panel, also with the main window hidden by "Keep running in the notification area"; "Open Veylo" brought the window back; with the option off, closing the window ended the program.
+- Lock screen, palette, tray panel and editor were looked at in English and Vietnamese, in the light theme.
+- The dark theme was looked at in development builds, not in the published program, so that the Windows theme stayed as it was: the lock screen with `awaui debug theme`, the palette, tray panel and editor with a `FluentTheme.SetVariant` line that was removed again.
+
+Found and fixed there: the palette offered "New login" for a vault that cannot be changed; the codes on the codes page did not line up; scrollbars were white in the dark theme (all scrolling panes now set `scrollbar-color`).
+
+### Checks outside the app
+
+- `BrowserPageReader`, compiled with Native AOT into a small console program, read the address of a page on `127.0.0.1` from an Edge and from a Chrome that the check started with profiles of their own. No other window was read.
+
+### Deliberate differences
+
+- No fill and no typing into other programs. Called from another program, Enter on a login copies its password.
+- The palette and the tray panel are borderless windows of their own. They close when something else is clicked.
+- A locked app's palette offers "Unlock Veylo", which opens the main window's lock screen.
+- Settings found in the palette open the Settings page; upstream changes them inside the palette.
+- The vault filter (`vault:`) is its own saved setting; upstream uses its vault switcher.
+- `is:weak`, `is:reused` and `is:exposed` mean weak or reused. Exposed passwords come with Watchtower (Phase 11), as does its command.
+- The QR code is read from the copied image, the screen or an image file, chosen from a menu. "The screen" is every monitor, taken after Veylo's window is out of the way; upstream lets the system's picker choose one window.
+- The open page is read from Edge, Chrome, Brave and Vivaldi only (Chromium's address bar). Those leave the scheme out, so a plain `http` page counts as `https`: a website rule that is "Starts with" or "Exact" does not match it. The tray panel does not use the open page: the tray click already took the focus.
+- The codes page has no tabs of its own for vaults or recent codes; the account picker, the search and the filters narrow it.
+- The shortcuts list has no search of its own. Ctrl+O for SSH is not in the palette; "Connect with SSH" is among an item's actions.
+- The tray icon is drawn in code.
+
+### Changes to earlier phases
+
+- `AppSettings` and `SettingsStore`: filters, vault filter, recent item ids, keep in tray, open page, four shortcuts.
+- `IVaultSource.Equivalents` (default: none); `AppServices.Screen`, `OpenPage`.
+- `VaultFilter.Codes`; `VaultDialog.LargeType`; `EditorViewModel.Prefill`, `UseScanned`; a large-type button on secret fields.
+- `RootPage` answers the palette's requests and Ctrl+K; the set-up of a window's theme and clipboard moved to `Tray/PageSetup.cs`.
+- `PageHost` (tests) can show one component instead of the whole page.
+
+### Not verified
+
+- A QR code made by a real site or app, and reading one off the screen or the clipboard by hand.
+- The open page inside Veylo's palette over a real browser (the reader was checked on its own, the palette section in tests).
+- Copying from the palette or the tray panel in the running app (tested headless; the clipboard itself was checked in Phase 8).
+- The tray icon's right-click menu.
+- Firefox is not supported for the open page; Brave and Vivaldi were not tried.
+- The palette called over an elevated window, a full-screen program or another virtual desktop.
+- A second monitor or a different display scale.
+
+### For later phases
+
+- **Phase 10**: add "New Send" and "Go to Sends" to the palette.
+- **Phase 11**: add the Watchtower command and count exposed passwords in `is:weak`.
+- **Phase 13**: add the import and export commands.

@@ -7,9 +7,18 @@
             <text class="label">@T.Account</text>
             <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names"
                       SelectedIndex="@Index" SelectedIndexChanged="@(index => Unlock.Select(index))" />
-            <text class="label">@T.MasterPassword</text>
-            <TextBox Id="unlock-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Unlock.Password"
-                     TextChanged="@(v => Unlock.Password = v)" OnSubmit="@(_ => Submit())" />
+            @if (Unlock.UsesPin)
+            {
+                <text class="label">@T.Pin</text>
+                <TextBox @key="3" Id="unlock-pin" AriaLabel="@T.Pin" IsPassword="true" Text="@Unlock.Pin"
+                         TextChanged="@(v => Unlock.Pin = v)" OnSubmit="@(_ => Submit())" />
+            }
+            else
+            {
+                <text class="label">@T.MasterPassword</text>
+                <TextBox @key="4" Id="unlock-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Unlock.Password"
+                         TextChanged="@(v => Unlock.Password = v)" OnSubmit="@(_ => Submit())" />
+            }
             @if (Unlock.Error.Length > 0)
             {
                 <InfoBar Severity="InfoBarSeverity.Error" Message="@Unlock.Error" IsOpen="true" IsClosable="false" />
@@ -23,6 +32,14 @@
                 <div class="spacer"></div>
                 <Button Id="log-out" @onclick="AskToLogOut">@T.LogOut</Button>
             </div>
+            @if (Unlock.HasPin)
+            {
+                <div class="row">
+                    <Button Id="unlock-method" IsEnabled="@(!Unlock.IsBusy)" @onclick="SwitchMethod">
+                        @(Unlock.UsesPin ? T.UseMasterPassword : T.UsePin)
+                    </Button>
+                </div>
+            }
             @if (Unlock.IsConfirmingLogOut)
             {
                 <text class="label">@T.LogOutQuestion(account.Email)</text>
@@ -76,6 +93,7 @@
     protected override void OnUnmount() => _revision?.Dispose();
 
     void Submit() => _ = Unlock.UnlockAsync();
+    void SwitchMethod() => Unlock.SwitchMethod();
     void AskToLogOut() => Unlock.AskToLogOut(true);
     void Keep() => Unlock.AskToLogOut(false);
     void LogOut() => _ = Unlock.LogOutAsync();

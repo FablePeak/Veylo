@@ -1,10 +1,18 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
 using Veylo.Crypto;
 using Veylo.Sessions;
 using Veylo.Vault;
 
 namespace Veylo.Services;
 
-/// <summary>Made-up vault contents for the demo mode and the tests. Nothing here is a real secret.</summary>
+/// <summary>
+/// Made-up vault contents for the demo mode. Nothing here is a real secret. The items are encrypted with a key made at
+/// start and read back with the real decoder, and changes go through the real editor, so that the demo behaves as an
+/// account does. Nothing is written or sent anywhere. There is no shared vault.
+/// </summary>
 public sealed class SampleVaultSource : IVaultSource
 {
     static readonly string[] Sites =
@@ -13,10 +21,16 @@ public sealed class SampleVaultSource : IVaultSource
     static readonly string[] Names =
         ["Mail", "Bank", "Payroll", "Forum", "VPN", "Cloud console", "Wiki", "Ticket system", "Shop", "Hộp thư công ty"];
 
-    readonly List<VaultItem> _items;
+    readonly TimeProvider _time;
+    readonly SymmetricKeyPair _key = SymmetricKeyPair.FromCombined(RandomNumberGenerator.GetBytes(64));
+    readonly List<JsonObject> _ciphers = [];
+    readonly List<(string Id, string Name)> _folders = [];
+    readonly Dictionary<string, byte[]> _files = [with(comparer: StringComparer.Ordinal)];
+    int _next;
 
     public SampleVaultSource(TimeProvider time, int logins = 40)
     {
+        _time = time;
         var now = time.GetUtcNow();
         Account = new SavedAccount
         {
@@ -28,96 +42,279 @@ public sealed class SampleVaultSource : IVaultSource
             AddedAt = now,
         };
         LastSynced = now;
-        _items = [with(capacity: logins + 3)];
+        _folders.Add(("work", "Work"));
+        _folders.Add(("work-servers", "Work/Servers"));
 
         for (var i = 0; i < logins; i++)
         {
             var name = i < Names.Length ? Names[i] : $"{Names[i % Names.Length]} {i / Names.Length + 1}";
             var host = Sites[i % Sites.Length];
-            var user = i % 2 == 0 ? "alex" : "alex.example";
-            var password = $"made-up-password-{i}";
-            var secret = i % 4 == 0 ? "JBSWY3DPEHPK3PXP" : null;
-            List<ItemField> fields =
-            [
-                ItemField.Of(FieldLabel.Username, user),
-                ItemField.Of(FieldLabel.Password, password, secret: true, monospaced: true),
-                ItemField.Of(FieldLabel.Website, $"https://{host}/"),
-            ];
-            _items.Add(new VaultItem
+            Seed($"login-{i}", CipherKind.Login, now.AddDays(-i), new CipherEdit
             {
-                Id = $"login-{i}",
-                AccountId = Account.Id,
                 Name = name,
-                Username = user,
-                Password = password,
-                Host = host,
-                Uri = $"https://{host}/",
+                Username = i % 2 == 0 ? "alex" : "alex.example",
+                Password = $"made-up-password-{i}",
                 Uris = [$"https://{host}/"],
-                TotpSecret = secret,
-                Totp = secret is null ? null : Totp.Parse(secret),
+                Totp = i % 4 == 0 ? "JBSWY3DPEHPK3PXP" : null,
                 Favorite = i % 7 == 0,
-                FolderId = i % 3 == 0 ? "work" : i % 3 == 1 ? "work-servers" : null,
-                FolderName = i % 3 == 0 ? "Work" : i % 3 == 1 ? "Work/Servers" : null,
-                Revised = now.AddDays(-i),
-                Created = now.AddDays(-i - 30),
-                Fields = fields,
+                Folder = new FolderChoice(i % 3 == 0 ? "work" : i % 3 == 1 ? "work-servers" : null),
             });
         }
 
-        _items.Add(Extra("note", ItemKind.Note, "Office door", now) with
+        Seed("note", CipherKind.SecureNote, now, new CipherEdit
         {
+            Name = "Office door",
             Notes = "Ask the front desk for a visitor badge.",
         });
-        _items.Add(Extra("card", ItemKind.Card, "Company card", now) with
+        Seed("card", CipherKind.Card, now, new CipherEdit
         {
-            Fields =
-            [
-                ItemField.Of(FieldLabel.Cardholder, "Alex Example"),
-                ItemField.Of(FieldLabel.CardNumber, "4111111111111111", secret: true, monospaced: true),
-                ItemField.Of(FieldLabel.SecurityCode, "000", secret: true),
-            ],
+            Name = "Company card",
+            Properties = new Dictionary<string, string>
+            {
+                ["cardholderName"] = "Alex Example",
+                ["brand"] = "Visa",
+                ["number"] = "4111111111111111",
+                ["expMonth"] = "8",
+                ["expYear"] = "2030",
+                ["code"] = "000",
+            },
         });
-        _items.Add(Extra("old", ItemKind.Login, "Old portal", now) with
+        Seed("server", CipherKind.Login, now, new CipherEdit
         {
-            IsDeleted = true,
-            Deleted = now.AddDays(-3),
+            Name = "Build server",
+            Username = "deploy",
+            Password = "made-up-password-server",
+            Uris = ["ssh://deploy@build.example.org:2222"],
         });
+        Seed("old", CipherKind.Login, now, new CipherEdit { Name = "Old portal" });
+        Cipher("old")["deletedDate"] = Stamp(now.AddDays(-3));
+        Attach("note", "visitor-map.txt", "Front desk, then the second door on the left.\n"u8.ToArray());
+        Load(changed: null);
     }
 
     public SavedAccount Account { get; }
 
-    public IReadOnlyList<VaultItem> Items => _items;
+    public IReadOnlyList<VaultItem> Items { get; private set; } = [];
 
-    public IReadOnlyList<Grouping> Folders { get; } =
-        [new Grouping("work", "Work"), new Grouping("work-servers", "Work/Servers")];
+    public IReadOnlyList<Grouping> Folders { get; private set; } = [];
 
     public IReadOnlyList<Grouping> Organizations => [];
 
     public int HiddenCount => 0;
 
-    public DateTimeOffset? LastSynced { get; }
+    public DateTimeOffset? LastSynced { get; private set; }
 
     public bool IsSyncing => false;
 
     public SyncProblem Problem => SyncProblem.None;
 
+    public bool CanWrite => true;
+
     public event Action? Changed;
 
     public Task RefreshAsync()
     {
+        LastSynced = _time.GetUtcNow();
         Changed?.Invoke();
         return Task.CompletedTask;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-    VaultItem Extra(string id, ItemKind kind, string name, DateTimeOffset now) => new()
+    public Task<string> CreateAsync(
+        CipherKind kind, CipherEdit edit, string? organizationId = null, IReadOnlyList<string>? collectionIds = null)
     {
-        Id = id,
-        AccountId = Account.Id,
-        Kind = kind,
-        Name = name,
-        Revised = now,
-        Created = now,
-    };
+        if (organizationId is not null) return Task.FromException<string>(new SessionException(SessionError.NotAllowed));
+        var id = NewId("item");
+        Seed(id, kind, _time.GetUtcNow(), edit);
+        Apply(id);
+        return Task.FromResult(id);
+    }
+
+    public Task UpdateAsync(string id, CipherEdit edit)
+    {
+        var index = Index(id);
+        var updated = JsonNode.Parse(CipherEditor.UpdatedCipher(Bytes(_ciphers[index]), edit, _key, _time.GetUtcNow()))!.AsObject();
+        updated.Remove("lastKnownRevisionDate");
+        updated["revisionDate"] = Stamp(_time.GetUtcNow());
+        _ciphers[index] = updated;
+        return Apply(id);
+    }
+
+    public Task<string> CreateFolderAsync(string name)
+    {
+        var id = NewId("folder");
+        _folders.Add((id, name));
+        Apply();
+        return Task.FromResult(id);
+    }
+
+    public Task RenameFoldersAsync(IReadOnlyDictionary<string, string> names)
+    {
+        for (var i = 0; i < _folders.Count; i++)
+        {
+            if (names.TryGetValue(_folders[i].Id, out var name)) _folders[i] = (_folders[i].Id, name);
+        }
+
+        return Apply();
+    }
+
+    public Task DeleteFolderAsync(string id)
+    {
+        _folders.RemoveAll(folder => folder.Id == id);
+        var moved = _ciphers.Where(cipher => cipher["folderId"]?.GetValue<string>() == id).ToList();
+        foreach (var cipher in moved) cipher["folderId"] = null;
+        return Apply([.. moved.Select(Id)]);
+    }
+
+    public Task TrashAsync(string id) => Stamped([id], "deletedDate", _time.GetUtcNow());
+
+    public Task RestoreAsync(string id) => Stamped([id], "deletedDate", null);
+
+    public Task ArchiveAsync(string id) => Stamped([id], "archivedDate", _time.GetUtcNow());
+
+    public Task UnarchiveAsync(string id) => Stamped([id], "archivedDate", null);
+
+    public Task DeleteForeverAsync(string id) => DeleteForeverAsync([id]);
+
+    public Task MoveAsync(IReadOnlyList<string> ids, string? folderId)
+    {
+        foreach (var id in ids) _ciphers[Index(id)]["folderId"] = folderId;
+        return Apply([.. ids]);
+    }
+
+    public Task TrashAsync(IReadOnlyList<string> ids) => Stamped(ids, "deletedDate", _time.GetUtcNow());
+
+    public Task RestoreAsync(IReadOnlyList<string> ids) => Stamped(ids, "deletedDate", null);
+
+    public Task ArchiveAsync(IReadOnlyList<string> ids) => Stamped(ids, "archivedDate", _time.GetUtcNow());
+
+    public Task DeleteForeverAsync(IReadOnlyList<string> ids)
+    {
+        foreach (var id in ids) _ciphers.RemoveAt(Index(id));
+        return Apply([.. ids]);
+    }
+
+    public Task ShareAsync(string id, string organizationId, IReadOnlyList<string> collectionIds) =>
+        Task.FromException(new SessionException(SessionError.NotAllowed));
+
+    public Task SetCollectionsAsync(string id, IReadOnlyList<string> collectionIds) =>
+        Task.FromException(new SessionException(SessionError.NotAllowed));
+
+    public Task LeaveOrganizationAsync(string id) => Task.FromException(new SessionException(SessionError.NotAllowed));
+
+    public Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment) =>
+        _files.TryGetValue(attachment.Id, out var contents)
+            ? Task.FromResult(contents.ToArray())
+            : Task.FromException<byte[]>(new SessionException(SessionError.NotAllowed));
+
+    public Task AddAttachmentAsync(string itemId, string name, byte[] contents)
+    {
+        Attach(itemId, name, contents);
+        return Apply(itemId);
+    }
+
+    public Task DeleteAttachmentAsync(string itemId, string attachmentId)
+    {
+        var cipher = Cipher(itemId);
+        if (cipher["attachments"] is JsonArray attachments)
+        {
+            foreach (var entry in attachments.Where(entry => entry?["id"]?.GetValue<string>() == attachmentId).ToList())
+            {
+                attachments.Remove(entry);
+            }
+        }
+
+        _files.Remove(attachmentId);
+        cipher["revisionDate"] = Stamp(_time.GetUtcNow());
+        return Apply(itemId);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _key.Dispose();
+        Items = [];
+        return ValueTask.CompletedTask;
+    }
+
+    static string Id(JsonObject cipher) => cipher["id"]!.GetValue<string>();
+
+    static byte[] Bytes(JsonObject cipher) => Encoding.UTF8.GetBytes(cipher.ToJsonString());
+
+    static string Stamp(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    string NewId(string kind) => string.Create(CultureInfo.InvariantCulture, $"new-{kind}-{_next++}");
+
+    int Index(string id)
+    {
+        var index = _ciphers.FindIndex(cipher => Id(cipher) == id);
+        return index >= 0 ? index : throw new SessionException(SessionError.NotAllowed);
+    }
+
+    JsonObject Cipher(string id) => _ciphers[Index(id)];
+
+    void Seed(string id, CipherKind kind, DateTimeOffset at, CipherEdit edit)
+    {
+        var cipher = JsonNode.Parse(CipherEditor.NewCipher(kind, edit, _key, at))!.AsObject();
+        cipher["id"] = id;
+        cipher["revisionDate"] = Stamp(at);
+        cipher["creationDate"] = Stamp(at.AddDays(-30));
+        _ciphers.Add(cipher);
+    }
+
+    void Attach(string itemId, string name, byte[] contents)
+    {
+        var sealedFile = SealedAttachment.Seal(name, contents, _key);
+        var id = NewId("file");
+        var cipher = Cipher(itemId);
+        if (cipher["attachments"] is not JsonArray attachments) cipher["attachments"] = attachments = [];
+        attachments.Add((JsonNode)new JsonObject
+        {
+            ["id"] = id,
+            ["fileName"] = sealedFile.FileName,
+            ["key"] = sealedFile.Key,
+            ["size"] = contents.Length.ToString(CultureInfo.InvariantCulture),
+        });
+        _files[id] = contents.ToArray();
+        cipher["revisionDate"] = Stamp(_time.GetUtcNow());
+    }
+
+    Task Stamped(IReadOnlyList<string> ids, string field, DateTimeOffset? at)
+    {
+        foreach (var id in ids)
+        {
+            var cipher = Cipher(id);
+            cipher[field] = at is { } time ? Stamp(time) : null;
+            cipher["revisionDate"] = Stamp(_time.GetUtcNow());
+        }
+
+        return Apply([.. ids]);
+    }
+
+    Task Apply(params string[] changed)
+    {
+        Load(changed);
+        Changed?.Invoke();
+        return Task.CompletedTask;
+    }
+
+    /// <param name="changed">The items to decrypt again, or null for all of them.</param>
+    void Load(string[]? changed)
+    {
+        var payload = new JsonObject
+        {
+            ["profile"] = new JsonObject { ["id"] = Account.Id, ["email"] = Account.Email, ["key"] = "2.a|b|c" },
+            ["ciphers"] = new JsonArray([.. _ciphers.Select(cipher => cipher.DeepClone())]),
+            ["folders"] = new JsonArray([.. _folders.Select(folder => (JsonNode)new JsonObject
+            {
+                ["id"] = folder.Id,
+                ["name"] = EncString.Encrypt(Encoding.UTF8.GetBytes(folder.Name), _key).ToString(),
+            })]),
+        };
+        var unchanged = changed is null
+            ? null
+            : Items.Where(item => !changed.Contains(item.Id)).ToDictionary(item => item.Id, StringComparer.Ordinal);
+        using var vault = VaultDecoder.Decode(Encoding.UTF8.GetBytes(payload.ToJsonString()), _key, Account.Id, unchanged);
+        Items = vault.Items;
+        Folders = vault.Folders;
+    }
 }

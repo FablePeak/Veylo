@@ -1,0 +1,271 @@
+using AwAUI.Platform;
+using AwAUI.UI;
+using Veylo.Services;
+using Veylo.State;
+using Veylo.Vault;
+using Veylo.Vault.Tests;
+
+namespace Veylo.Tests;
+
+/// <summary>Copying out of the vault, and asking for the master password again, through the real page.</summary>
+public sealed class CopyPageTests : IDisposable
+{
+    const string Master = "made-up master password";
+
+    readonly FakeVaultSource _source = new();
+    readonly ManualTime _time = new();
+    readonly FakeClipboard _clipboard = new();
+    PageHost? _page;
+
+    public void Dispose() => _page?.Dispose();
+
+    PageHost Open(IClipboardAccess? clipboard = null)
+    {
+        var app = new AppModel(new AppServices
+        {
+            DemoSources = [_source],
+            Time = _time,
+            Clipboard = clipboard ?? _clipboard,
+            CheckMasterPassword = (_, password) => password == Master,
+            SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+        });
+        app.Start();
+        return _page = new PageHost(app);
+    }
+
+    VaultItem Login(string name = "Mail", bool reprompt = false) => _source.Add(new VaultItem
+    {
+        Id = name.ToLowerInvariant(),
+        AccountId = _source.Account.Id,
+        Kind = ItemKind.Login,
+        Name = name,
+        Username = "someone@example.com",
+        Password = "made-up-" + name,
+        Reprompt = reprompt,
+    });
+
+    static Element Button(PageHost page, string label) =>
+        page.All().First(element => element.GetAttribute("aria-label") == label && element.Tag == "button");
+
+    void Pass(PageHost page, TimeSpan time)
+    {
+        _time.Advance(time);
+        page.Settle();
+    }
+
+    [Fact]
+    public void A_copy_is_cleared_after_thirty_seconds()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+
+        page.Click(Button(page, "Copy Password"));
+
+        Assert.Equal("made-up-Mail", _clipboard.Text);
+        Assert.True(_clipboard.Concealed);
+        Assert.Contains("Copied: Password · clears in 30 s", page.Text);
+        Pass(page, TimeSpan.FromSeconds(29));
+        Assert.Equal("made-up-Mail", _clipboard.Text);
+        Pass(page, TimeSpan.FromSeconds(1));
+        Assert.Null(_clipboard.Text);
+        Assert.False(page.Has("clear-clipboard"));
+    }
+
+    [Fact]
+    public void What_was_copied_since_is_left_alone()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy Password"));
+
+        _clipboard.CopyElsewhere("a shopping list");
+        Pass(page, TimeSpan.FromSeconds(30));
+
+        Assert.Equal("a shopping list", _clipboard.Text);
+    }
+
+    [Fact]
+    public void The_same_text_written_back_by_another_program_is_still_cleared()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy Password"));
+
+        _clipboard.CopyElsewhere("made-up-Mail");
+        Pass(page, TimeSpan.FromSeconds(30));
+
+        Assert.Null(_clipboard.Text);
+    }
+
+    [Fact]
+    public void A_copy_can_be_cleared_at_once()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy User name"));
+
+        page.Click("clear-clipboard");
+
+        Assert.Null(_clipboard.Text);
+        Assert.False(page.Has("clear-clipboard"));
+    }
+
+    [Fact]
+    public void Never_keeps_the_copy()
+    {
+        Login();
+        var page = Open();
+        page.App.SetClipboardSeconds(0);
+        page.Select("Mail");
+
+        page.Click(Button(page, "Copy Password"));
+        Pass(page, TimeSpan.FromHours(1));
+
+        Assert.Equal("made-up-Mail", _clipboard.Text);
+        Assert.False(page.Has("clear-clipboard"));
+    }
+
+    [Fact]
+    public void Closing_the_app_clears_a_copy_still_waiting()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy Password"));
+
+        page.Dispose();
+        _page = null;
+
+        Assert.Null(_clipboard.Text);
+    }
+
+    [Fact]
+    public async Task The_platform_clipboard_keeps_a_copy_out_of_clipboard_history()
+    {
+        Login();
+        var page = Open();
+        var platform = new PlatformClipboardAccess(page.Window.Clipboard);
+
+        Assert.True(await platform.WriteSecretAsync("made up"));
+
+        Assert.Equal("made up", page.Platform.HeadlessClipboard.Text);
+        Assert.Contains(PlatformClipboardAccess.ExcludeFromHistory, page.Platform.HeadlessClipboard.CustomData.Keys);
+    }
+
+    [Fact]
+    public void Copying_with_the_keyboard_goes_the_same_way()
+    {
+        Login();
+        var page = Open();
+        page.Type("vault-search", "Mai");
+
+        page.Window.TypeKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        page.Window.TypeKey(PhysicalKey.KeyC, KeyModifiers.Control);
+        page.Settle();
+
+        Assert.Equal("Mai", _clipboard.Text);
+        Assert.True(_clipboard.Concealed);
+        Pass(page, TimeSpan.FromSeconds(30));
+        Assert.Null(_clipboard.Text);
+    }
+
+    [Fact]
+    public void A_protected_item_asks_for_the_master_password_before_a_copy()
+    {
+        Login("Bank", reprompt: true);
+        var page = Open();
+        page.Select("Bank");
+
+        page.Click(Button(page, "Copy Password"));
+
+        Assert.Contains("“Bank” asks for your master password.", page.Text);
+        Assert.Null(_clipboard.Text);
+
+        page.Type("dialog-password", "a wrong one");
+        page.Click("dialog-ok");
+        page.WaitFor(() => page.Text.Contains("Wrong master password.", StringComparison.Ordinal));
+        Assert.Null(_clipboard.Text);
+
+        page.Type("dialog-password", Master);
+        page.Click("dialog-ok");
+        page.WaitFor(() => _clipboard.Text == "made-up-Bank");
+        Assert.False(page.Has("dialog"));
+    }
+
+    [Fact]
+    public void The_master_password_covers_an_item_for_a_minute()
+    {
+        Login("Bank", reprompt: true);
+        var page = Open();
+        page.Select("Bank");
+        page.Click(Button(page, "Copy Password"));
+        page.Type("dialog-password", Master);
+        page.Click("dialog-ok");
+        page.WaitFor(() => _clipboard.Text is not null);
+
+        Pass(page, TimeSpan.FromSeconds(59));
+        page.Click(Button(page, "Copy User name"));
+        Assert.Equal("someone@example.com", _clipboard.Text);
+
+        Pass(page, TimeSpan.FromSeconds(2));
+        page.Click(Button(page, "Copy Password"));
+        Assert.True(page.Has("dialog-password"));
+    }
+
+    [Theory]
+    [InlineData("Reveal Password")]
+    [InlineData("edit")]
+    [InlineData("clone")]
+    public void A_protected_item_asks_before_it_shows_its_secrets(string command)
+    {
+        Login("Bank", reprompt: true);
+        var page = Open();
+        page.Select("Bank");
+
+        if (command is "edit" or "clone") page.Click(command);
+        else page.Click(Button(page, command));
+
+        Assert.True(page.Has("dialog-password"));
+        Assert.False(page.Has("editor"));
+        Assert.DoesNotContain("made-up-Bank", page.Text);
+        page.Click("dialog-cancel");
+        Assert.False(page.Has("dialog"));
+        Assert.DoesNotContain("made-up-Bank", page.Text);
+    }
+
+    [Fact]
+    public void A_protected_items_attachment_asks_before_it_is_saved()
+    {
+        _source.Add(new VaultItem
+        {
+            Id = "bank",
+            AccountId = _source.Account.Id,
+            Kind = ItemKind.Login,
+            Name = "Bank",
+            Reprompt = true,
+            Attachments = [new VaultAttachment("a1", "codes.txt", 4, "4 bytes", null, null)],
+        });
+        var page = Open();
+        page.Select("Bank");
+
+        page.Click(Button(page, "Save… codes.txt"));
+
+        Assert.True(page.Has("dialog-password"));
+    }
+
+    [Fact]
+    public void An_ordinary_item_asks_nothing()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+
+        page.Click(Button(page, "Reveal Password"));
+
+        Assert.Contains("made-up-Mail", page.Text);
+    }
+}

@@ -1,0 +1,56 @@
+<div class="codes" id="codes">
+    @if (Rows.Count == 0)
+    {
+        <text class="hint">@T.NoCodes</text>
+    }
+    else
+    {
+        <ItemsRepeater ItemsSource="@Rows" ItemHeight="52" ItemKey="KeyOf" ItemTemplate="Row"
+                       Style="flex: 1; min-height: 0;" />
+    }
+</div>
+
+@code {
+    List<VaultItem> _rows = [];
+    int _drawn = -1;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    /// <summary>The vault view model's revision: the list is made again when it changes.</summary>
+    public int Revision { get; set; }
+
+    List<VaultItem> Rows
+    {
+        get
+        {
+            if (_drawn == Revision) return _rows;
+            _drawn = Revision;
+            var names = StringComparer.Create(T.Culture, ignoreCase: true);
+            // Favorites stay on top.
+            return _rows = [.. Vault.View.Cast<VaultItem>().OrderByDescending(item => item.Favorite).ThenBy(item => item.Name, names)];
+        }
+    }
+
+    static object KeyOf(object? item) => item is VaultItem vault ? (vault.AccountId, vault.Id) : "";
+
+    Node Row(object? item) => new CodeRow
+    {
+        App = App,
+        Actions = Actions,
+        Vault = Vault,
+        Item = (VaultItem)item!,
+        T = T,
+    };
+}
+
+<style global>
+    .codes { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; padding: 0 4px; }
+    .code-row { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px; border-bottom: 1px solid var(--aw-border); }
+    .code-names { display: flex; flex-direction: column; width: 260px; min-width: 0; }
+    .code-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .code-value { font-family: Consolas, monospace; font-size: 20px; flex-shrink: 0; }
+    .code-seconds { width: 34px; flex-shrink: 0; text-align: right; }
+</style>

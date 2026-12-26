@@ -19,6 +19,25 @@ public sealed class AppServices
 
     public IconStore? Icons { get; set; }
 
+    /// <summary>Where attachments the user opens are decrypted to; null when they cannot be opened.</summary>
+    public TempAttachments? Attachments { get; init; }
+
+    public ISshLauncher? Ssh { get; init; }
+
+    /// <summary>Looks at the screen for a QR code; null where that is not possible.</summary>
+    public IScreenCapture? Screen { get; init; }
+
+    /// <summary>Reads the page a browser has open; null where that is not possible.</summary>
+    public IOpenPageReader? OpenPage { get; init; }
+
+    public IClipboardAccess? Clipboard { get; set; }
+
+    /// <summary>Null when there is no PIN unlock.</summary>
+    public PinStore? Pins { get; init; }
+
+    /// <summary>Whether this is the account's master password; null checks the saved account.</summary>
+    public Func<string, string, bool>? CheckMasterPassword { get; init; }
+
     public CultureInfo SystemCulture { get; init; } = CultureInfo.CurrentUICulture;
 
     /// <summary>The vaults the demo starts with.</summary>

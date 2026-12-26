@@ -1,0 +1,363 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Veylo.Crypto;
+using Veylo.Sessions;
+using Veylo.State;
+using Veylo.Vault;
+using Veylo.Vault.Tests;
+using Veylo.ViewModels;
+
+namespace Veylo.Tests;
+
+/// <summary>The timeout, locking and the PIN, with a saved account and its saved vault. The server answers nothing.</summary>
+public sealed class ProtectionPageTests : IDisposable
+{
+    readonly TemporaryFolder _folder = new();
+    readonly MemorySecretStore _secrets = new();
+    readonly ManualTime _time = new();
+    readonly FakeClipboard _clipboard = new();
+    readonly AccountStore _store;
+    readonly FakeServer _server = new(_ => new Reply(200, "{}"));
+    readonly SavedAccount _account = TestAccounts.Saved();
+    PageHost? _page;
+
+    public ProtectionPageTests()
+    {
+        _store = new AccountStore(_folder.Path, _secrets);
+        _store.Save(_account);
+        using var key = TestCrypto.Key();
+        var bank = SampleVault.Login(key, "c2", "Bank", "made-up-bank");
+        bank["reprompt"] = 1;
+        _store.SaveCache(SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Mail", "made-up-mail"), bank]), _account.Id);
+    }
+
+    public void Dispose()
+    {
+        _page?.Dispose();
+        _folder.Dispose();
+    }
+
+    AppModel Model() => new(new AppServices
+    {
+        Sessions = new SessionServices
+        {
+            Store = _store,
+            MakeClient = (environment, headers) => new VaultClient(environment, "device", null, _server),
+            Time = _time,
+        },
+        Time = _time,
+        Settings = new SettingsStore(_folder.Path),
+        Clipboard = _clipboard,
+        Pins = new PinStore(_folder.Path, new FakeProtector()),
+        SystemCulture = CultureInfo.GetCultureInfo("en-US"),
+    });
+
+    PageHost Open()
+    {
+        var app = Model();
+        app.Start();
+        return _page = new PageHost(app);
+    }
+
+    PageHost Unlocked()
+    {
+        var page = Open();
+        Unlock(page);
+        return page;
+    }
+
+    static void Unlock(PageHost page)
+    {
+        page.Type("unlock-password", SampleVault.Password);
+        page.Click("unlock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Vault && page.Rows().Length == 2);
+    }
+
+    static void Lock(PageHost page)
+    {
+        page.Click("lock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+    }
+
+    void Pass(PageHost page, TimeSpan time)
+    {
+        _time.Advance(time);
+        page.Settle();
+    }
+
+    [Fact]
+    public void The_vault_locks_after_fifteen_minutes_without_activity()
+    {
+        var page = Unlocked();
+
+        Pass(page, TimeSpan.FromMinutes(15));
+        Assert.IsType<AppPhase.Vault>(page.App.Phase);
+        Pass(page, TimeSpan.FromSeconds(15));
+
+        Assert.IsType<AppPhase.Locked>(page.App.Phase);
+        Assert.Empty(page.App.Sources);
+    }
+
+    [Fact]
+    public void Activity_puts_the_timeout_off()
+    {
+        var page = Unlocked();
+
+        Pass(page, TimeSpan.FromMinutes(10));
+        page.App.NoteActivity();
+        Pass(page, TimeSpan.FromMinutes(10));
+        Assert.IsType<AppPhase.Vault>(page.App.Phase);
+
+        Pass(page, TimeSpan.FromMinutes(6));
+        Assert.IsType<AppPhase.Locked>(page.App.Phase);
+    }
+
+    [Fact]
+    public void Never_means_never()
+    {
+        var page = Unlocked();
+        page.App.SetAutoLockMinutes(0);
+
+        Pass(page, TimeSpan.FromDays(3));
+
+        Assert.IsType<AppPhase.Vault>(page.App.Phase);
+    }
+
+    [Fact]
+    public void An_accounts_own_time_wins_over_the_apps()
+    {
+        var page = Unlocked();
+        page.App.SetAccountTimeouts(_account.Id, 1, null);
+
+        Pass(page, TimeSpan.FromSeconds(75));
+
+        Assert.IsType<AppPhase.Locked>(page.App.Phase);
+        Assert.Equal(1, _store.Load(_account.Id)!.AutoLockMinutes);
+    }
+
+    [Fact]
+    public void Logging_out_on_timeout_removes_the_account()
+    {
+        var page = Unlocked();
+        page.App.SetTimeoutAction(TimeoutAction.LogOut);
+
+        Pass(page, TimeSpan.FromMinutes(16));
+        page.WaitFor(() => page.App.Phase is AppPhase.Login);
+
+        Assert.Empty(_store.Accounts());
+    }
+
+    [Fact]
+    public void The_settings_of_the_timeout_are_kept()
+    {
+        var page = Open();
+        page.App.SetAutoLockMinutes(5);
+        page.App.SetLockOnSleep(false);
+        page.App.SetClipboardSeconds(120);
+        page.App.SetHideFromCapture(true);
+
+        var saved = new SettingsStore(_folder.Path).Load();
+
+        Assert.Equal((5, false, 120, true),
+            (saved.AutoLockMinutes, saved.LockOnSleep, saved.ClipboardSeconds, saved.HideFromCapture));
+    }
+
+    [Fact]
+    public void Going_to_sleep_locks_the_vault()
+    {
+        var page = Unlocked();
+
+        _ = page.App.SystemSuspendedAsync();
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        Assert.Empty(page.App.Sources);
+    }
+
+    [Fact]
+    public void Going_to_sleep_can_leave_the_vault_open()
+    {
+        var page = Unlocked();
+        page.App.SetLockOnSleep(false);
+
+        _ = page.App.SystemSuspendedAsync();
+        page.Settle();
+
+        Assert.IsType<AppPhase.Vault>(page.App.Phase);
+    }
+
+    [Fact]
+    public void Nothing_of_the_vault_is_left_on_the_page_after_a_lock()
+    {
+        var page = Unlocked();
+        page.Select("Mail");
+        page.Click(Button(page, "Reveal Password"));
+        Assert.Contains("made-up-mail", page.Text);
+        page.Select("Bank");
+        page.Click(Button(page, "Copy Password"));
+        Assert.True(page.Has("dialog"));
+
+        _ = page.App.LockAsync();
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        Assert.False(page.Has("dialog"));
+        Assert.DoesNotContain("Bank", page.Text);
+        Assert.DoesNotContain("Mail", page.Text);
+        Assert.DoesNotContain("made-up-mail", page.Text);
+    }
+
+    static AwAUI.UI.Element Button(PageHost page, string label) =>
+        page.All().First(element => element.GetAttribute("aria-label") == label && element.Tag == "button");
+
+    [Fact]
+    public async Task No_view_model_holds_an_item_after_a_lock()
+    {
+        await using var app = Model();
+        app.Start();
+        Assert.True(await app.UnlockAsync(_account.Id, SampleVault.Password));
+        using var vault = new VaultViewModel(app);
+        using var detail = new DetailViewModel(app, vault);
+        using var actions = new VaultActions(app, vault);
+        var mail = vault.Find(_account.Id, "c1")!;
+        vault.Selected = mail;
+        vault.SearchText = "Mail";
+        detail.ToggleReveal(detail.Fields.First(field => field.Secret));
+        actions.OpenEditor(new EditorMode.Edit(mail));
+        await actions.ToggleFavoriteAsync(mail);
+        actions.AskTrash([mail]);
+
+        await app.LockAsync();
+
+        Assert.Empty(vault.View);
+        Assert.Empty(vault.Selection);
+        Assert.Null(vault.Find(_account.Id, "c1"));
+        Assert.Equal("", vault.SearchText);
+        Assert.Null(detail.Item);
+        Assert.Empty(detail.Fields);
+        Assert.Null(actions.Editor);
+        Assert.Null(actions.Dialog);
+        Assert.Null(actions.Toast);
+        Assert.Null(actions.Error);
+        Assert.False(actions.CanUndo);
+    }
+
+    [Fact]
+    public void A_protected_item_of_a_saved_account_takes_its_master_password()
+    {
+        var page = Unlocked();
+        page.Select("Bank");
+        page.Click(Button(page, "Copy Password"));
+        Assert.Null(_clipboard.Text);
+
+        page.Type("dialog-password", SampleVault.Password);
+        page.Click("dialog-ok");
+        page.WaitFor(() => _clipboard.Text == "made-up-bank");
+    }
+
+    [Fact]
+    public void A_lock_forgets_that_the_master_password_was_given()
+    {
+        var page = Unlocked();
+        page.Select("Bank");
+        page.Click(Button(page, "Copy Password"));
+        page.Type("dialog-password", SampleVault.Password);
+        page.Click("dialog-ok");
+        page.WaitFor(() => _clipboard.Text is not null);
+
+        _ = page.App.LockAsync();
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+        Unlock(page);
+        page.Select("Bank");
+        page.Click(Button(page, "Copy Password"));
+
+        Assert.True(page.Has("dialog-password"));
+    }
+
+    void SetPin(PageHost page, string pin, bool keepAfterRestart = false)
+    {
+        page.Click("settings");
+        page.Click("pin-" + _account.Id);
+        page.Type("new-pin", pin);
+        page.Type("pin-again", pin);
+        if (keepAfterRestart) page.Click("pin-after-restart");
+        page.Click("set-pin");
+        page.WaitFor(() => !page.Has("new-pin"));
+        page.Click("settings-done");
+    }
+
+    void EnterPin(PageHost page, string pin, Func<bool> then)
+    {
+        page.Type("unlock-pin", pin);
+        page.Click("unlock");
+        page.WaitFor(then);
+    }
+
+    [Fact]
+    public void A_pin_set_in_settings_opens_the_vault()
+    {
+        var page = Unlocked();
+        SetPin(page, "2580");
+        Lock(page);
+        Assert.False(page.Has("unlock-password"));
+
+        EnterPin(page, "2580", () => page.App.Phase is AppPhase.Vault && page.Rows().Length == 2);
+
+        Assert.False(File.Exists(Path.Combine(_folder.Path, "Accounts", _account.Id, "pin.json")));
+    }
+
+    [Fact]
+    public void A_persistent_pin_is_there_after_a_restart()
+    {
+        var first = Unlocked();
+        SetPin(first, "2580", keepAfterRestart: true);
+        first.Dispose();
+
+        var page = Open();
+
+        Assert.True(page.Has("unlock-pin"));
+        EnterPin(page, "2580", () => page.App.Phase is AppPhase.Vault);
+    }
+
+    [Fact]
+    public void Wrong_pins_are_counted_and_the_fifth_turns_the_pin_off()
+    {
+        var page = Unlocked();
+        SetPin(page, "2580");
+        Lock(page);
+
+        for (var left = 4; left >= 1; left--)
+        {
+            var message = left == 1 ? "Wrong PIN. 1 try left." : $"Wrong PIN. {left} tries left.";
+            EnterPin(page, "0000", () => page.Text.Contains(message, StringComparison.Ordinal));
+        }
+
+        EnterPin(page, "0000", () => page.Has("unlock-password"));
+
+        Assert.Contains("Too many wrong PINs", page.Text);
+        Assert.False(page.Has("unlock-pin"));
+        Assert.False(page.Has("unlock-method"));
+    }
+
+    [Fact]
+    public void The_master_password_can_be_used_instead_of_the_pin()
+    {
+        var page = Unlocked();
+        SetPin(page, "2580");
+        Lock(page);
+
+        page.Click("unlock-method");
+
+        Unlock(page);
+    }
+
+    [Fact]
+    public void Logging_out_forgets_the_pin()
+    {
+        var page = Unlocked();
+        SetPin(page, "2580");
+
+        _ = page.App.LogOutAsync(_account.Id);
+        page.WaitFor(() => page.App.Phase is AppPhase.Login);
+
+        Assert.False(page.App.IsPinEnabled(_account.Id));
+    }
+}

@@ -7,7 +7,7 @@ namespace Veylo.Text;
 /// Every text the app shows. A language is a sealed subclass, so a missing text is a compile error.
 /// Not translated: names and values stored in the vault, and messages the server sends.
 /// </summary>
-public abstract class AppText
+public abstract partial class AppText
 {
     /// <summary>For dates and numbers on screen. Data on the wire and on disk stays invariant.</summary>
     public abstract CultureInfo Culture { get; }

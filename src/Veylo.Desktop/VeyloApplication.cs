@@ -6,6 +6,7 @@ using Veylo.Icons;
 using Veylo.Services;
 using Veylo.Sessions;
 using Veylo.State;
+using Veylo.Tray;
 using Veylo.Vault;
 
 namespace Veylo.Desktop;
@@ -13,13 +14,48 @@ namespace Veylo.Desktop;
 /// <summary>Builds the app's services and its window. With <c>--demo</c> nothing goes to the network or the disk.</summary>
 sealed class VeyloApplication : Application
 {
+    AppModel? _model;
+    TempAttachments? _attachments;
+    WindowGuard? _guard;
+    QuickAccess? _quickAccess;
+
     protected override Node? CreateMainView()
     {
         var demo = System.Environment.GetCommandLineArgs().Contains("--demo");
-        var model = new AppModel(demo ? DemoServices() : Services());
+        var attachments = new TempAttachments(Path.Combine(Path.GetTempPath(), "Veylo", "Attachments"));
+        // Copies left by a run that did not end by locking.
+        attachments.Clear();
+        var model = new AppModel(demo ? DemoServices(attachments) : Services(attachments));
         model.Start();
         if (!demo) _ = LoadIconsAsync(model);
+        _model = model;
+        _attachments = attachments;
         return new RootPage { App = model };
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        base.OnFrameworkInitializationCompleted();
+        if (_model is not { } model || WindowManager is not { } windows || !OperatingSystem.IsWindows()) return;
+        _guard = new WindowGuard(model, windows);
+        if (Lifetime is DesktopApplicationLifetime { MainWindow: { } main } desktop)
+        {
+            // The palette and the tray panel do not keep the program alive; the main window does, also while hidden.
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            _quickAccess = new QuickAccess(model, this, main, () => desktop.Shutdown(0), new ForegroundWindow());
+            // Starting Veylo again while it is hidden brings the window back.
+            if (Platform.Get<IAppActivationService>() is { } activation) activation.Activated += _ => _quickAccess.ShowMain();
+        }
+    }
+
+    public override void OnExit(int exitCode)
+    {
+        // Gives the shortcuts and the tray icon back to Windows.
+        _quickAccess?.Dispose();
+        // The clipboard answers at once on Windows, so this is done before the process ends.
+        _ = _model?.ClearClipboardAsync();
+        _attachments?.Clear();
+        base.OnExit(exitCode);
     }
 
     protected override void ConfigureMainWindow(WindowOptions options)
@@ -28,12 +64,24 @@ sealed class VeyloApplication : Application
         options.Size = new Size(1240, 820);
     }
 
-    static AppServices DemoServices() => new() { DemoSources = [new SampleVaultSource(TimeProvider.System)] };
+    AppServices DemoServices(TempAttachments attachments) => new()
+    {
+        DemoSources = [new SampleVaultSource(TimeProvider.System)],
+        Attachments = attachments,
+        Ssh = new SshLauncher(),
+        Screen = Screen(),
+        OpenPage = PageReader(),
+    };
+
+    static BrowserPageReader? PageReader() => OperatingSystem.IsWindows() ? new BrowserPageReader() : null;
+
+    ScreenCapture? Screen() =>
+        OperatingSystem.IsWindows() ? new ScreenCapture(() => (Lifetime as DesktopApplicationLifetime)?.MainWindow) : null;
 
     static string DataFolder =>
         Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Veylo");
 
-    AppServices Services()
+    AppServices Services(TempAttachments attachments)
     {
         var settings = new SettingsStore(DataFolder);
         var saved = settings.Load();
@@ -47,7 +95,17 @@ sealed class VeyloApplication : Application
                 environment, token, Connection.Headers(headers), trust.ValidationCallback),
         };
         var sso = OperatingSystem.IsWindows() ? new ProtocolSsoBrowser(Platform, DataFolder) : null;
-        return new AppServices { Sessions = sessions, Settings = settings, Sso = sso };
+        return new AppServices
+        {
+            Sessions = sessions,
+            Settings = settings,
+            Sso = sso,
+            Attachments = attachments,
+            Ssh = new SshLauncher(),
+            Screen = Screen(),
+            OpenPage = PageReader(),
+            Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, new DpapiProtector()) : null,
+        };
     }
 
     /// <summary>The icon cache needs a key from the Credential Manager, so icons start a moment after the window.</summary>

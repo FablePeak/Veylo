@@ -1,0 +1,50 @@
+<div class="code-row">
+    @{ _ = Tick; }
+    <Button AriaLabel="@($"{(Item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)}: {Item.Name}")"
+            IsEnabled="@(Actions.Blocked([Item]) is null)" @onclick="ToggleFavorite">@(Item.Favorite ? "★" : "☆")</Button>
+    <div class="code-names">
+        <text class="code-name">@Item.Name</text>
+        <text class="hint">@(Item.Username ?? "")</text>
+    </div>
+    @if (Item.Totp is { } totp)
+    {
+        var now = App.Services.Time.GetUtcNow();
+        var seconds = totp.SecondsRemaining(now);
+        <text class="code-value">@totp.DisplayCode(now)</text>
+        <text class="@(seconds <= 5 ? "warning code-seconds" : "hint code-seconds")">@($"{seconds} s")</text>
+        <Button AriaLabel="@($"{T.CopyNamed(T.OneTimeCode)}: {Item.Name}")" @onclick="Copy">@T.Copy</Button>
+    }
+    <Button AriaLabel="@($"{T.OpenInVault}: {Item.Name}")" @onclick="Open">@T.OpenInVault</Button>
+</div>
+
+@code {
+    ITimer? _timer;
+    [State] int _tick;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public VaultItem Item { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    protected override void OnMount()
+    {
+        if (SynchronizationContext.Current is not { } ui) return;
+        var second = TimeSpan.FromSeconds(1);
+        _timer = App.Services.Time.CreateTimer(_ => ui.Post(_ => Tick++, null), null, second, second);
+    }
+
+    protected override void OnUnmount() => _timer?.Dispose();
+
+    // The code of the moment it is copied, which may be after the master password was typed.
+    void Copy() => Actions.Guard(Item, () =>
+        _ = Actions.CopyAsync(Item.Totp!.Code(App.Services.Time.GetUtcNow()), T.OneTimeCode));
+
+    void ToggleFavorite() => _ = Actions.ToggleFavoriteAsync(Item);
+
+    void Open()
+    {
+        Vault.Filter = new VaultFilter.AllItems();
+        Vault.Selected = Item;
+    }
+}

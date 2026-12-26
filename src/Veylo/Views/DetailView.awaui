@@ -1,5 +1,7 @@
+@using AwAUI.Platform
+
 <div class="detail" id="detail">
-    @{ _ = Revision.State.Value; _ = Tick; }
+    @{ _ = Revision.State.Value; _ = Changes.State.Value; _ = Tick; }
     @if (Detail.Item is not { } item)
     {
         <text class="hint">@T.NothingSelected</text>
@@ -7,6 +9,53 @@
     else
     {
         <text class="title">@item.Name</text>
+        <div class="actions" id="item-actions">
+            @if (item.IsDeleted)
+            {
+                <Button Id="restore" IsEnabled="@Writable" @onclick="() => Restore(item)">@T.Restore</Button>
+                <Button Id="delete-forever" IsEnabled="@Writable" @onclick="() => Actions.AskDeleteForever([item])">@T.DeleteForever</Button>
+            }
+            else
+            {
+                <Button Id="edit" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Edit(item))">@T.Edit</Button>
+                <Button Id="clone" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Copy(item))">@T.Clone</Button>
+                <Button Id="favorite" IsEnabled="@Writable" @onclick="() => ToggleFavorite(item)">@(item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)</Button>
+                @if (item.IsArchived)
+                {
+                    <Button Id="unarchive" IsEnabled="@Writable" @onclick="() => Unarchive(item)">@T.Unarchive</Button>
+                }
+                else
+                {
+                    <Button Id="archive" IsEnabled="@Writable" @onclick="() => Archive(item)">@T.ArchiveItem</Button>
+                }
+                @if (item.OrganizationId is null)
+                {
+                    <DropDownButton MenuAriaLabel="@T.MoveToFolder" IsEnabled="@Writable">
+                        @T.MoveToFolder
+                        <Items>
+                            <MenuFlyoutItem OnClick="@(_ => Move(item, null))">@T.NoFolder</MenuFlyoutItem>
+                            @foreach (var folder in Folders(item))
+                            {
+                                <MenuFlyoutItem @key="folder.Id" OnClick="@(_ => Move(item, folder.Name))">@folder.Name</MenuFlyoutItem>
+                            }
+                        </Items>
+                    </DropDownButton>
+                    @if (Organizations(item).Count > 0)
+                    {
+                        <Button Id="share" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Share([item]))">@T.MoveToOrganization</Button>
+                    }
+                }
+                else if (Organizations(item).Any(o => o.Id == item.OrganizationId))
+                {
+                    <Button Id="collections" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Collections(item))">@T.CollectionsCommand</Button>
+                }
+                <Button Id="trash" IsEnabled="@Writable" @onclick="() => Actions.AskTrash([item])">@T.MoveToTrash</Button>
+            }
+        </div>
+        @if (Actions.Blocked([item]) is { } blocked)
+        {
+            <text class="hint">@blocked</text>
+        }
         @if (Detail.OneTimeCode() is { } otp)
         {
             <text class="label">@T.OneTimeCode</text>
@@ -17,7 +66,7 @@
                 <text class="hint">@T.SecondsLeft(otp.Seconds)</text>
                 <div class="spacer"></div>
                 <Button Id="copy-code" AriaLabel="@T.CopyNamed(T.OneTimeCode)"
-                        @onclick="() => Copy(otp.Code, T.OneTimeCode)">@T.Copy</Button>
+                        @onclick="() => CopyCode(item)">@T.Copy</Button>
             </div>
         }
 
@@ -29,20 +78,32 @@
                     <text class="@(row.Monospaced ? "value mono" : "value")">@Detail.Shown(row)</text>
                     @if (row.Secret)
                     {
-                        <Button AriaLabel="@RevealName(row)" @onclick="() => Detail.ToggleReveal(row)">@(Detail.IsRevealed(row) ? T.Hide : T.Reveal)</Button>
+                        <Button AriaLabel="@RevealName(row)" @onclick="() => Reveal(item, row)">@(Detail.IsRevealed(row) ? T.Hide : T.Reveal)</Button>
+                        <Button AriaLabel="@($"{T.LargeType}: {T.Field(row.Name)}")" @onclick="() => ShowLarge(item, row)">@T.LargeType</Button>
                     }
                     @if (Link(row) is { } link)
                     {
-                        <Button AriaLabel="@T.OpenNamed(T.Field(row.Name))" @onclick="() => Open(link)">@T.Open</Button>
+                        @if (link.Scheme == "ssh")
+                        {
+                            <Button AriaLabel="@T.ConnectSsh" @onclick="() => Actions.ConnectSsh(row.Value)">@T.ConnectSsh</Button>
+                        }
+                        else
+                        {
+                            <Button AriaLabel="@T.OpenNamed(T.Field(row.Name))" @onclick="() => Open(link)">@T.Open</Button>
+                        }
                     }
-                    <Button AriaLabel="@T.CopyNamed(T.Field(row.Name))" @onclick="() => Copy(row.Value, T.Field(row.Name))">@T.Copy</Button>
+                    <Button AriaLabel="@T.CopyNamed(T.Field(row.Name))" @onclick="() => Copy(item, row.Value, T.Field(row.Name))">@T.Copy</Button>
                 </div>
             </div>
         }
 
         @if (item.Notes is { Length: > 0 } notes)
         {
-            <text class="label">@T.Notes</text>
+            <div class="row">
+                <text class="label">@T.Notes</text>
+                <div class="spacer"></div>
+                <Button Id="copy-notes" AriaLabel="@T.CopyNamed(T.Notes)" @onclick="() => Copy(item, notes, T.Notes)">@T.Copy</Button>
+            </div>
             <text class="notes">@notes</text>
         }
         @if (item.HasPasskey)
@@ -54,7 +115,15 @@
             <text class="label">@T.Attachments</text>
             @foreach (var attachment in item.Attachments)
             {
-                <text @key="attachment.Id">@attachment.FileName</text>
+                <div @key="attachment.Id" class="row">
+                    <text class="value">@attachment.FileName</text>
+                    <text class="hint">@attachment.SizeName</text>
+                    @if (App.Services.Attachments is not null && TempAttachments.CanOpen(attachment.FileName))
+                    {
+                        <Button AriaLabel="@T.OpenNamed(attachment.FileName)" @onclick="() => OpenFile(item, attachment)">@T.Open</Button>
+                    }
+                    <Button AriaLabel="@($"{T.SaveAs} {attachment.FileName}")" @onclick="() => SaveFile(item, attachment)">@T.SaveAs</Button>
+                </div>
             }
         }
 
@@ -74,25 +143,72 @@
         {
             <text class="hint">@T.Archived(Date(archived))</text>
         }
-        @if (CopiedName.Length > 0)
-        {
-            <text class="hint">@T.Copied(CopiedName)</text>
-        }
+
     }
 </div>
 
 @code {
     ObservableStateAdapter<int>? _revision;
+    ObservableStateAdapter<int>? _changes;
     ITimer? _timer;
     [State] int _tick;
-    [State] string _copiedName = "";
+
 
     public AppModel App { get; set; } = null!;
     public DetailViewModel Detail { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
     public AppText T { get; set; } = null!;
 
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Detail, nameof(Detail.Revision), vm => vm.Revision);
+
+    ObservableStateAdapter<int> Changes =>
+        _changes ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
+
+    bool Writable => Detail.Item is { } item && !Actions.Busy && Actions.Blocked([item]) is null;
+
+    IVaultSource? Source(VaultItem item) => App.Sources.FirstOrDefault(source => source.Account.Id == item.AccountId);
+
+    IReadOnlyList<Grouping> Folders(VaultItem item) => Source(item)?.Folders ?? [];
+
+    IReadOnlyList<Grouping> Organizations(VaultItem item) => Source(item)?.Organizations ?? [];
+
+    void ToggleFavorite(VaultItem item) => _ = Actions.ToggleFavoriteAsync(item);
+    void Restore(VaultItem item) => _ = Actions.RestoreAsync([item]);
+    void Archive(VaultItem item) => _ = Actions.ArchiveAsync([item]);
+    void Unarchive(VaultItem item) => _ = Actions.UnarchiveAsync([item]);
+    void Move(VaultItem item, string? path) => _ = Actions.MoveAsync([item], path);
+
+    void OpenFile(VaultItem item, VaultAttachment attachment) =>
+        Actions.Guard(item, () => _ = OpenFileAsync(item, attachment));
+
+    async Task OpenFileAsync(VaultItem item, VaultAttachment attachment)
+    {
+        if (await Actions.OpenableCopyAsync(item, attachment) is not { } path) return;
+        if (await Platform.Files.TryGetFileFromPathAsync(path) is not { } file || !await Platform.Launcher.LaunchFileAsync(file))
+        {
+            Actions.Fail(T.CouldNotReadFile(attachment.FileName));
+        }
+    }
+
+    void SaveFile(VaultItem item, VaultAttachment attachment) =>
+        Actions.Guard(item, () => _ = SaveFileAsync(item, attachment));
+
+    async Task SaveFileAsync(VaultItem item, VaultAttachment attachment)
+    {
+        var picked = await Platform.Files.PickSaveFileAsync(new FilePickerOptions
+        {
+            Title = T.SaveAs,
+            SuggestedFileName = TempAttachments.SafeName(attachment.FileName),
+        });
+        if (!picked.IsOk || picked.Value is not { } file) return;
+        await Actions.SaveAttachmentAsync(item, attachment, async contents =>
+        {
+            await using var stream = await file.OpenWriteAsync();
+            stream.SetLength(0);
+            await stream.WriteAsync(contents);
+        });
+    }
 
     protected override void OnMount()
     {
@@ -107,6 +223,7 @@
     {
         _timer?.Dispose();
         _revision?.Dispose();
+        _changes?.Dispose();
     }
 
     string Date(DateTimeOffset date) => date.ToLocalTime().ToString("g", T.Culture);
@@ -119,18 +236,29 @@
 
     void Open(Uri link) => _ = Platform.Launcher.LaunchUriAsync(link);
 
-    void Copy(string value, string name)
+    void ShowLarge(VaultItem item, ItemField row) =>
+        Actions.Guard(item, () => Actions.Ask(new VaultDialog.LargeType(row.Value)));
+
+    void Copy(VaultItem item, string value, string name) =>
+        Actions.Guard(item, () => _ = Actions.CopyAsync(value, name));
+
+    // The code of the moment it is copied, which may be after the master password was typed.
+    void CopyCode(VaultItem item) => Actions.Guard(item, () =>
+        _ = Actions.CopyAsync(item.Totp!.Code(App.Services.Time.GetUtcNow()), T.OneTimeCode));
+
+    void Reveal(VaultItem item, ItemField row)
     {
-        _ = Platform.Clipboard.SetTextAsync(value);
-        CopiedName = name;
+        if (row.Secret && Detail.IsRevealed(row)) Detail.ToggleReveal(row);
+        else Actions.Guard(item, () => Detail.ToggleReveal(row));
     }
 }
 
 <style>
-    .detail { display: flex; flex-direction: column; gap: 4px; width: 320px; flex-shrink: 0; overflow-y: auto; }
+    .detail { display: flex; flex-direction: column; gap: 4px; width: 320px; flex-shrink: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
     .field { display: flex; flex-direction: column; gap: 2px; }
     .value { flex: 1; min-width: 0; }
     .mono { font-family: monospace; }
     .code { font-family: monospace; font-size: 20px; }
     .notes { white-space: pre-wrap; }
+    .actions { display: flex; flex-wrap: wrap; gap: 4px; }
 </style>

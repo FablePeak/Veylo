@@ -1,0 +1,297 @@
+<div class="overlay">
+    @{ _ = Revision.State.Value; _ = Picks; }
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@Title</text>
+            @switch (Dialog)
+            {
+                case VaultDialog.Confirm confirm:
+                    <text class="notes">@confirm.Message</text>
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@(IsDiscard ? T.KeepEditing : T.Cancel)</Button>
+                        <Button Id="dialog-ok" IsAccent="true" @onclick="Confirm">@confirm.Button</Button>
+                    </div>
+                    break;
+                case VaultDialog.Reprompt reprompt:
+                    <text class="hint">@T.AsksForMasterPassword(reprompt.Item.Name)</text>
+                    <text class="label">@T.MasterPassword</text>
+                    <TextBox Id="dialog-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password"
+                             TextChanged="SetPassword" OnSubmit="@(_ => Unlock())" />
+                    @if (Wrong)
+                    {
+                        <text class="warning">@T.WrongMasterPassword</text>
+                    }
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                        <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(Password.Length > 0 && !Checking)"
+                                @onclick="Unlock">@T.Continue</Button>
+                    </div>
+                    break;
+                case VaultDialog.NewFolder:
+                    @if (App.Sources.Count > 1)
+                    {
+                        <text class="label">@T.Account</text>
+                        <ComboBox Id="dialog-account" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                                  SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount"
+                                  Placeholder="@T.ChooseAccount" />
+                    }
+                    <text class="label">@T.ParentFolder</text>
+                    <ComboBox Id="dialog-parent" AriaLabel="@T.ParentFolder" ItemsSource="@Parents"
+                              SelectedIndex="@ParentIndex" SelectedIndexChanged="ChooseParent" />
+                    <text class="label">@T.FolderName</text>
+                    <TextBox Id="dialog-name" AriaLabel="@T.FolderName" Text="@FolderName" TextChanged="SetName" />
+                    <text class="hint">@T.NestHint</text>
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                        <Button Id="dialog-ok" IsAccent="true" IsEnabled="@CanCreate" @onclick="CreateFolder">@T.Create</Button>
+                    </div>
+                    break;
+                case VaultDialog.RenameFolder rename:
+                    <text class="hint">@rename.Path</text>
+                    <text class="label">@T.FolderName</text>
+                    <TextBox Id="dialog-name" AriaLabel="@T.FolderName" Text="@FolderName" TextChanged="SetName" />
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                        <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(FolderName.Trim().Length > 0)"
+                                @onclick="RenameFolder">@T.Rename</Button>
+                    </div>
+                    break;
+                case VaultDialog.Share share:
+                    <text class="notes">@T.ShareExplanation(share.Items.Count)</text>
+                    <text class="label">@T.Organization</text>
+                    <ComboBox Id="dialog-organization" AriaLabel="@T.Organization" ItemsSource="@OrganizationNames"
+                              SelectedIndex="@OrganizationIndex" SelectedIndexChanged="ChooseOrganization" />
+                    @if (Organization is { } organization)
+                    {
+                        <text class="label">@T.Collections</text>
+                        @foreach (var collection in organization.Children.Where(c => c.CanWrite))
+                        {
+                            <CheckBox @key="collection.Id" IsChecked="@_chosen.Contains(collection.Id)"
+                                      IsCheckedChanged="@(v => Choose(collection.Id, v == true))">@collection.Name</CheckBox>
+                        }
+                        @if (!organization.Children.Any(c => c.CanWrite))
+                        {
+                            <text class="hint">@T.NoWritableCollections</text>
+                        }
+                    }
+                    <text class="hint">@T.MovingIsOneWay</text>
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                        <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(Organization is not null && _chosen.Count > 0)"
+                                @onclick="() => Share(share)">@T.Move</Button>
+                    </div>
+                    break;
+                case VaultDialog.LargeType large:
+                    <LargeTypeView Value="@large.Value" T="@T" />
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" IsAccent="true" @onclick="Actions.CloseDialog">@T.Close</Button>
+                    </div>
+                    break;
+                case VaultDialog.Collections collections:
+                    <text class="notes">@T.WhoCanSee(ItemOrganization(collections.Item)?.Name ?? "")</text>
+                    @foreach (var collection in ItemOrganization(collections.Item)?.Children.Where(c => c.CanWrite) ?? [])
+                    {
+                        <CheckBox @key="collection.Id" IsChecked="@_chosen.Contains(collection.Id)"
+                                  IsCheckedChanged="@(v => Choose(collection.Id, v == true))">@collection.Name</CheckBox>
+                    }
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                        <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(_chosen.Count > 0)"
+                                @onclick="() => SaveCollections(collections.Item)">@T.Save</Button>
+                    </div>
+                    break;
+            }
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    readonly HashSet<string> _chosen = [with(comparer: StringComparer.Ordinal)];
+    string? _account;
+    string? _organization;
+    [State] string _folderName = "";
+    [State] int _parentIndex;
+    [State] int _picks;
+    [State] string _password = "";
+    [State] bool _wrong;
+    [State] bool _checking;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public VaultDialog Dialog { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
+
+    protected override void OnMount()
+    {
+        switch (Dialog)
+        {
+            case VaultDialog.NewFolder:
+                _account = Vault.AccountId ?? (App.Sources.Count == 1 ? App.Sources[0].Account.Id : null);
+                ParentIndex = Vault.Filter is VaultFilter.InFolder folder ? Parents.ToList().IndexOf(folder.Path) : 0;
+                if (ParentIndex < 0) ParentIndex = 0;
+                break;
+            case VaultDialog.RenameFolder rename:
+                FolderName = rename.Path[(rename.Path.LastIndexOf('/') + 1)..];
+                break;
+            case VaultDialog.Share:
+                if (Organizations.Count == 1) PickOrganization(Organizations[0].Id);
+                break;
+            case VaultDialog.Collections collections:
+                _chosen.UnionWith(collections.Item.CollectionIds);
+                Picks++;
+                break;
+        }
+    }
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    bool IsDiscard => Dialog is VaultDialog.Confirm confirm && confirm.Title == T.DiscardTitle;
+
+    string Title => Dialog switch
+    {
+        VaultDialog.Confirm confirm => confirm.Title,
+        VaultDialog.NewFolder => T.NewFolder,
+        VaultDialog.RenameFolder => T.RenameFolder,
+        VaultDialog.Share => T.MoveToOrganizationTitle,
+        VaultDialog.Collections => T.Collections,
+        VaultDialog.Reprompt => T.ConfirmItsYou,
+        VaultDialog.LargeType => T.Label(FieldLabel.Password),
+    };
+
+    void SetPassword(string value)
+    {
+        Password = value;
+        Wrong = false;
+    }
+
+    void Unlock() => _ = UnlockAsync();
+
+    async Task UnlockAsync()
+    {
+        if (Checking || Password.Length == 0) return;
+        Checking = true;
+        var right = await Actions.ConfirmRepromptAsync(Password);
+        Checking = false;
+        if (right) return;
+        Password = "";
+        Wrong = true;
+    }
+
+    IReadOnlyList<string> AccountNames => [.. App.Sources.Select(s => s.Account.Email)];
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < App.Sources.Count; i++)
+            {
+                if (App.Sources[i].Account.Id == _account) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    IVaultSource? Account => App.Sources.FirstOrDefault(s => s.Account.Id == _account);
+
+    IReadOnlyList<string> Parents =>
+        [T.TopLevel, .. FolderScope.UniqueSortedNames(Account?.Folders ?? [])];
+
+    bool CanCreate => Account is { CanWrite: true } && FolderName.Trim().Trim('/').Length > 0;
+
+    IReadOnlyList<Grouping> Organizations =>
+        Dialog is VaultDialog.Share { Items: [var first, ..] }
+            ? App.Sources.FirstOrDefault(s => s.Account.Id == first.AccountId)?.Organizations ?? []
+            : [];
+
+    IReadOnlyList<string> OrganizationNames => [.. Organizations.Select(o => o.Name)];
+
+    Grouping? Organization => Organizations.FirstOrDefault(o => o.Id == _organization);
+
+    int OrganizationIndex
+    {
+        get
+        {
+            for (var i = 0; i < Organizations.Count; i++)
+            {
+                if (Organizations[i].Id == _organization) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    Grouping? ItemOrganization(VaultItem item) =>
+        App.Sources.FirstOrDefault(s => s.Account.Id == item.AccountId)?
+            .Organizations.FirstOrDefault(o => o.Id == item.OrganizationId);
+
+    void SetName(string value) => FolderName = value;
+
+    void ChooseAccount(int index)
+    {
+        if (index < 0 || index >= App.Sources.Count) return;
+        _account = App.Sources[index].Account.Id;
+        ParentIndex = 0;
+        Picks++;
+    }
+
+    void ChooseParent(int index)
+    {
+        if (index >= 0) ParentIndex = index;
+    }
+
+    void ChooseOrganization(int index)
+    {
+        if (index >= 0 && index != OrganizationIndex) PickOrganization(Organizations[index].Id);
+    }
+
+    void PickOrganization(string id)
+    {
+        _organization = id;
+        _chosen.Clear();
+        if (Organization?.Children.SoleWritableCollection() is { } only) _chosen.Add(only);
+        Picks++;
+    }
+
+    void Choose(string id, bool chosen)
+    {
+        if (chosen ? _chosen.Add(id) : _chosen.Remove(id)) Picks++;
+    }
+
+    void Confirm() => _ = Actions.ConfirmAsync();
+
+    void CreateFolder()
+    {
+        if (!CanCreate) return;
+        var parent = ParentIndex > 0 && ParentIndex < Parents.Count ? Parents[ParentIndex] + "/" : "";
+        _ = Actions.CreateFolderAsync(_account!, parent + FolderName.Trim().Trim('/'));
+    }
+
+    void RenameFolder()
+    {
+        if (Dialog is VaultDialog.RenameFolder rename) _ = Actions.RenameFolderAsync(rename.Path, FolderName);
+    }
+
+    void Share(VaultDialog.Share share) => _ = Actions.ShareAsync(share.Items, _organization!, [.. _chosen]);
+
+    void SaveCollections(VaultItem item) => _ = Actions.SetCollectionsAsync(item, [.. _chosen]);
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.Key != "Escape" || e.DefaultPrevented) return;
+        e.PreventDefault();
+        Actions.CloseDialog();
+    }
+}

@@ -1,0 +1,639 @@
+using AwAUI.Mvvm;
+using Veylo.Services;
+using Veylo.Sessions;
+using Veylo.State;
+using Veylo.Text;
+using Veylo.Vault;
+
+namespace Veylo.ViewModels;
+
+/// <summary>A question or a small form over the vault.</summary>
+public closed record VaultDialog
+{
+    private VaultDialog()
+    {
+    }
+
+    public sealed record Confirm(string Title, string Message, string Button, Func<Task> Action) : VaultDialog;
+
+    /// <summary>The master password, asked for again before <see cref="Then"/>.</summary>
+    public sealed record Reprompt(VaultItem Item, Action Then) : VaultDialog;
+
+    public sealed record NewFolder : VaultDialog;
+
+    public sealed record RenameFolder(string Path) : VaultDialog;
+
+    /// <summary>Items of one account on their way into an organization.</summary>
+    public sealed record Share(IReadOnlyList<VaultItem> Items) : VaultDialog;
+
+    public sealed record Collections(VaultItem Item) : VaultDialog;
+
+    /// <summary>A secret, large enough to read across the room or type by hand.</summary>
+    public sealed record LargeType(string Value) : VaultDialog
+    {
+        protected override bool PrintMembers(System.Text.StringBuilder builder) => false;
+    }
+}
+
+/// <summary>A short word on what just happened, with a way back when there is one.</summary>
+public sealed record Toast(string Message, bool CanUndo);
+
+/// <summary>
+/// Everything that changes the vault from the list and the detail pane: items, folders, organizations and
+/// attachments, with their questions, the one level of undo and the editor.
+/// </summary>
+public sealed class VaultActions : ObservableObject, IDisposable
+{
+    static readonly TimeSpan ToastTime = TimeSpan.FromSeconds(2.2);
+    static readonly TimeSpan UndoToastTime = TimeSpan.FromSeconds(5);
+
+    readonly AppModel _app;
+    readonly VaultViewModel _vault;
+    readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    HashSet<string> _accounts;
+    Func<Task>? _undo;
+    ITimer? _toastTimer;
+
+    public VaultActions(AppModel app, VaultViewModel vault)
+    {
+        _app = app;
+        _vault = vault;
+        _accounts = OpenAccounts();
+        app.SourcesChanged += OnSourcesChanged;
+        app.ClipboardChanged += Touch;
+    }
+
+    public int Revision { get; private set; }
+
+    public EditorViewModel? Editor { get; private set; }
+
+    public VaultDialog? Dialog { get; private set; }
+
+    public Toast? Toast { get; private set; }
+
+    public string? Error { get; private set; }
+
+    /// <summary>True when the error is that something changed elsewhere, which a sync brings in.</summary>
+    public bool CanReload { get; private set; }
+
+    public bool Busy { get; private set; }
+
+    public bool CanUndo => _undo is not null;
+
+    AppText Text => _app.Text;
+
+    IVaultSource? Source(string accountId) => _app.Sources.FirstOrDefault(source => source.Account.Id == accountId);
+
+    /// <summary>Why these items cannot be changed now, or null when they can.</summary>
+    public string? Blocked(IEnumerable<VaultItem> items) =>
+        items.Select(item => Source(item.AccountId)).Any(source => source is not { CanWrite: true })
+            ? Text.ChangesNeedConnection
+            : null;
+
+    /// <summary>Why nothing can be changed now, or null when at least one account can be.</summary>
+    public string? Blocked() => _app.Sources.Any(source => source.CanWrite) ? null : Text.ChangesNeedConnection;
+
+    // The editor
+
+    public void OpenEditor(EditorMode mode, string? folderPath = null)
+    {
+        // A copy or an edit of an item that asks for the master password shows its secrets.
+        var shown = mode switch
+        {
+            EditorMode.Edit edit => edit.Item,
+            EditorMode.Copy copy => copy.Item,
+            EditorMode.Create => null,
+        };
+        if (shown is null) ShowEditor(mode, folderPath);
+        else Guard(shown, () => ShowEditor(mode, folderPath));
+    }
+
+    void ShowEditor(EditorMode mode, string? folderPath)
+    {
+        var accountId = _vault.AccountId;
+        Editor = new EditorViewModel(_app, mode, accountId, folderPath);
+        Editor.PropertyChanged += OnEditorChanged;
+        ClearError();
+        Touch();
+    }
+
+    /// <summary>Closes the editor, asking first when that would lose what was typed.</summary>
+    public void CancelEditor()
+    {
+        if (Editor is not { } editor) return;
+        if (!editor.IsDirty)
+        {
+            CloseEditor();
+            return;
+        }
+
+        Ask(new VaultDialog.Confirm(Text.DiscardTitle, Text.DiscardMessage, Text.DiscardChanges, () =>
+        {
+            CloseEditor();
+            return Task.CompletedTask;
+        }));
+    }
+
+    public async Task SaveEditorAsync()
+    {
+        if (Editor is not { } editor) return;
+        var created = editor.Original is null;
+        if (!await editor.SaveAsync() || Editor != editor)
+        {
+            Touch();
+            return;
+        }
+
+        var (account, id) = (editor.AccountId, editor.SavedId);
+        CloseEditor();
+        if (_vault.Find(account!, id!) is { } saved) _vault.Selected = saved;
+        if (editor.AttachmentProblem is { } problem) Fail(problem);
+        Say(created ? Text.ItemCreated : Text.ItemSaved);
+    }
+
+    /// <summary>Closes the editor and syncs, after a save that found the item changed elsewhere.</summary>
+    public async Task ReloadEditorAsync()
+    {
+        if (Editor is not { Source: { } source }) return;
+        CloseEditor();
+        await TryAsync(source.RefreshAsync);
+    }
+
+    void CloseEditor()
+    {
+        if (Editor is { } editor) editor.PropertyChanged -= OnEditorChanged;
+        Editor = null;
+        Touch();
+    }
+
+    // Dialogs
+
+    public void Ask(VaultDialog dialog)
+    {
+        Dialog = dialog;
+        Touch();
+    }
+
+    public void CloseDialog()
+    {
+        Dialog = null;
+        Touch();
+    }
+
+    // Secrets
+
+    /// <summary>Does it now, or after the master password when the item asks for that.</summary>
+    public void Guard(VaultItem item, Action action)
+    {
+        if (_app.NeedsConfirmation(item)) Ask(new VaultDialog.Reprompt(item, action));
+        else action();
+    }
+
+    /// <returns>False when the password is wrong.</returns>
+    public async Task<bool> ConfirmRepromptAsync(string password)
+    {
+        if (Dialog is not VaultDialog.Reprompt reprompt) return true;
+        if (!await _app.ConfirmAsync(reprompt.Item, password)) return false;
+
+        // A lock or a cancel meanwhile drops the question, and with it the action.
+        if (Dialog != reprompt) return true;
+        CloseDialog();
+        reprompt.Then();
+        return true;
+    }
+
+    public async Task CopyAsync(string value, string name)
+    {
+        if (!await _app.CopyAsync(value))
+        {
+            Fail(Text.CouldNotCopy);
+            return;
+        }
+
+        Say(_app.ClipboardSeconds > 0 ? Text.CopiedClears(name, _app.ClipboardSeconds) : Text.Copied(name));
+    }
+
+    public async Task ClearClipboardAsync()
+    {
+        await _app.ClearClipboardAsync();
+        Say(Text.ClipboardCleared);
+    }
+
+    /// <summary>Closes the question, then does what it asked about.</summary>
+    public async Task ConfirmAsync()
+    {
+        if (Dialog is not VaultDialog.Confirm confirm) return;
+        CloseDialog();
+        await confirm.Action();
+    }
+
+    // Items
+
+    public async Task ToggleFavoriteAsync(VaultItem item)
+    {
+        if (Source(item.AccountId) is not { } source) return;
+        var favorite = !item.Favorite;
+        if (await TryAsync(() => source.UpdateAsync(item.Id, new CipherEdit { Favorite = favorite })))
+        {
+            Say(favorite ? Text.AddedToFavorites : Text.RemovedFromFavorites);
+        }
+    }
+
+    public void AskTrash(IReadOnlyList<VaultItem> items) =>
+        Ask(new VaultDialog.Confirm(
+            Text.TrashTitle(items.Count), Text.TrashMessage, Text.MoveToTrash, () => TrashAsync(items)));
+
+    public async Task TrashAsync(IReadOnlyList<VaultItem> items)
+    {
+        var done = await PerAccountAsync(items, (source, ids) => source.TrashAsync(ids));
+        if (done.Count > 0)
+        {
+            Say(Text.MovedToTrash(done.Count), () => PerAccountAsync(done, (source, ids) => source.RestoreAsync(ids)));
+        }
+    }
+
+    public async Task RestoreAsync(IReadOnlyList<VaultItem> items)
+    {
+        var done = await PerAccountAsync(items, (source, ids) => source.RestoreAsync(ids));
+        if (done.Count > 0) Say(Text.RestoredItems(done.Count));
+    }
+
+    public void AskDeleteForever(IReadOnlyList<VaultItem> items) =>
+        Ask(new VaultDialog.Confirm(
+            Text.DeleteTitle(items.Count), Text.CantUndo, Text.DeleteForever, () => DeleteForeverAsync(items)));
+
+    public async Task DeleteForeverAsync(IReadOnlyList<VaultItem> items)
+    {
+        var done = await PerAccountAsync(items, (source, ids) => source.DeleteForeverAsync(ids));
+        if (done.Count > 0) Say(Text.DeletedItems(done.Count));
+    }
+
+    public async Task ArchiveAsync(IReadOnlyList<VaultItem> items)
+    {
+        var done = await PerAccountAsync(items, (source, ids) => source.ArchiveAsync(ids), archiving: true);
+        if (done.Count > 0)
+        {
+            Say(Text.ArchivedItems(done.Count), () => UnarchiveQuietlyAsync(done));
+        }
+    }
+
+    public async Task UnarchiveAsync(IReadOnlyList<VaultItem> items)
+    {
+        var done = await UnarchiveQuietlyAsync(items);
+        if (done.Count > 0) Say(Text.UnarchivedItems(done.Count));
+    }
+
+    /// <summary>
+    /// Moves the items into the folder of that path, or out of any folder. A folder belongs to one account: items of an
+    /// account without it stay, and so do items of an organization, as upstream does.
+    /// </summary>
+    public async Task MoveAsync(IReadOnlyList<VaultItem> items, string? path)
+    {
+        var moving = items
+            .Where(item => item.OrganizationId is null && !item.IsDeleted)
+            .Where(item => path is null ? item.FolderId is not null : item.FolderName != path)
+            .ToList();
+        var without = moving.Where(item => path is not null && FolderId(item.AccountId, path) is null).ToList();
+        moving = [.. moving.Except(without)];
+
+        var done = await PerAccountAsync(
+            moving, (source, ids) => source.MoveAsync(ids, path is null ? null : FolderId(source.Account.Id, path)));
+        if (without.Count > 0) Fail(Text.SomeNotChanged(without.Count, Text.FolderNotInAccount));
+        if (done.Count > 0) Say(Text.MovedItems(done.Count), () => MoveBackAsync(done));
+    }
+
+    public async Task ShareAsync(IReadOnlyList<VaultItem> items, string organizationId, IReadOnlyList<string> collections)
+    {
+        if (Dialog is VaultDialog.Share) CloseDialog();
+        var name = items.Count > 0
+            ? Source(items[0].AccountId)?.Organizations.FirstOrDefault(o => o.Id == organizationId)?.Name ?? ""
+            : "";
+        var done = await OneByOneAsync(items, (source, item) => source.ShareAsync(item.Id, organizationId, collections));
+        if (done.Count > 0) Say(Text.SharedItems(done.Count, name));
+    }
+
+    public async Task SetCollectionsAsync(VaultItem item, IReadOnlyList<string> collections)
+    {
+        CloseDialog();
+        if (Source(item.AccountId) is not { } source) return;
+        if (await TryAsync(() => source.SetCollectionsAsync(item.Id, collections))) Say(Text.CollectionsUpdated);
+    }
+
+    public async Task UndoAsync()
+    {
+        if (_undo is not { } undo) return;
+        _undo = null;
+        Dismiss();
+        await undo();
+    }
+
+    // Folders and organizations
+
+    public async Task CreateFolderAsync(string accountId, string name)
+    {
+        name = name.Trim().Trim('/');
+        if (name.Length == 0 || Source(accountId) is not { } source) return;
+        CloseDialog();
+        if (await TryAsync(() => source.CreateFolderAsync(name))) Say(Text.FolderCreated);
+    }
+
+    /// <summary>Renames a folder and every folder below it, in each account that has them.</summary>
+    public async Task RenameFolderAsync(string path, string newName)
+    {
+        newName = newName.Trim();
+        if (newName.Length == 0) return;
+        if (newName.Contains('/'))
+        {
+            Fail(Text.FolderNameWithoutSlash);
+            return;
+        }
+
+        CloseDialog();
+        var parent = path.LastIndexOf('/');
+        var renamed = parent < 0 ? newName : path[..(parent + 1)] + newName;
+        if (renamed == path) return;
+
+        var all = true;
+        foreach (var source in _app.Sources.ToList())
+        {
+            var names = source.Folders
+                .Where(folder => folder.Name == path || folder.Name.StartsWith(path + "/", StringComparison.Ordinal))
+                .ToDictionary(folder => folder.Id, folder => renamed + folder.Name[path.Length..], StringComparer.Ordinal);
+            if (names.Count > 0) all &= await TryAsync(() => source.RenameFoldersAsync(names), keepError: !all);
+        }
+
+        if (_vault.Filter is VaultFilter.InFolder folder && folder.Path == path) _vault.Filter = new VaultFilter.InFolder(renamed);
+        if (all) Say(Text.FolderRenamed);
+    }
+
+    public void AskDeleteFolder(string path) =>
+        Ask(new VaultDialog.Confirm(
+            Text.DeleteFolderTitle(path), Text.DeleteFolderMessage, Text.DeleteFolder, () => DeleteFolderAsync(path)));
+
+    async Task DeleteFolderAsync(string path)
+    {
+        var all = true;
+        var any = false;
+        foreach (var source in _app.Sources.ToList())
+        {
+            foreach (var folder in source.Folders.Where(folder => folder.Name == path).ToList())
+            {
+                any = true;
+                all &= await TryAsync(() => source.DeleteFolderAsync(folder.Id), keepError: !all);
+            }
+        }
+
+        if (any && all) Say(Text.FolderDeleted);
+        if (_vault.Filter is VaultFilter.InFolder filter && filter.Path == path) _vault.Filter = new VaultFilter.AllItems();
+    }
+
+    public void AskLeave(Grouping organization) =>
+        Ask(new VaultDialog.Confirm(
+            Text.LeaveTitle(organization.Name), Text.LeaveMessage, Text.LeaveOrganization, async () =>
+            {
+                if (Source(organization.AccountId ?? "") is not { } source) return;
+                if (await TryAsync(() => source.LeaveOrganizationAsync(organization.Id)))
+                {
+                    _vault.Filter = new VaultFilter.AllItems();
+                    Say(Text.LeftOrganization(organization.Name));
+                }
+            }));
+
+    // Attachments and SSH
+
+    /// <summary>A decrypted copy to open, or null. Only documents and pictures are opened.</summary>
+    public async Task<string?> OpenableCopyAsync(VaultItem item, VaultAttachment attachment)
+    {
+        if (_app.Services.Attachments is not { } copies || Source(item.AccountId) is not { } source) return null;
+        if (!TempAttachments.CanOpen(attachment.FileName))
+        {
+            Fail(Text.CanOnlyBeSaved);
+            return null;
+        }
+
+        string? path = null;
+        await TryAsync(async () =>
+            path = await copies.WriteAsync(attachment.FileName, await source.AttachmentContentsAsync(item.Id, attachment)));
+        return path;
+    }
+
+    /// <summary>Writes the attachment to the file the user chose.</summary>
+    public async Task SaveAttachmentAsync(VaultItem item, VaultAttachment attachment, Func<byte[], Task> write)
+    {
+        if (Source(item.AccountId) is not { } source) return;
+        if (await TryAsync(async () => await write(await source.AttachmentContentsAsync(item.Id, attachment))))
+        {
+            Say(Text.SavedFile(attachment.FileName));
+        }
+    }
+
+    public void ConnectSsh(string address)
+    {
+        if (SshCommand.Arguments(address) is not { } arguments) return;
+        if (_app.Services.Ssh?.Start(arguments) != true) Fail(Text.NoSshClient);
+    }
+
+    // Messages
+
+    public void Fail(string message)
+    {
+        Error = message;
+        CanReload = false;
+        Touch();
+    }
+
+    public void ClearError()
+    {
+        Error = null;
+        CanReload = false;
+        Touch();
+    }
+
+    public async Task ReloadAsync()
+    {
+        ClearError();
+        await TryAsync(() => SyncBatch.RunAsync(_app.Sources.ToList(), source => source.RefreshAsync()));
+    }
+
+    /// <summary>Drops everything that holds vault contents, as a lock requires.</summary>
+    public void Clear()
+    {
+        if (Editor is { } editor) editor.PropertyChanged -= OnEditorChanged;
+        Editor = null;
+        Dialog = null;
+        _undo = null;
+        Error = null;
+        CanReload = false;
+        Dismiss();
+    }
+
+    public void Dispose()
+    {
+        _app.SourcesChanged -= OnSourcesChanged;
+        _app.ClipboardChanged -= Touch;
+        _toastTimer?.Dispose();
+    }
+
+    void Say(string message, Func<Task>? undo = null)
+    {
+        _undo = undo;
+        Toast = new Toast(message, undo is not null);
+        _toastTimer?.Dispose();
+        var shown = Toast;
+        _toastTimer = _app.Services.Time.CreateTimer(
+            _ => Post(() =>
+            {
+                if (ReferenceEquals(Toast, shown)) Dismiss();
+            }),
+            null, undo is null ? ToastTime : UndoToastTime, Timeout.InfiniteTimeSpan);
+        Touch();
+    }
+
+    void Dismiss()
+    {
+        Toast = null;
+        _toastTimer?.Dispose();
+        _toastTimer = null;
+        Touch();
+    }
+
+    void Post(Action action)
+    {
+        if (_ui is null) action();
+        else _ui.Post(_ => action(), null);
+    }
+
+    string? FolderId(string accountId, string path) =>
+        Source(accountId)?.Folders.FirstOrDefault(folder => folder.Name == path)?.Id;
+
+    async Task MoveBackAsync(IReadOnlyList<VaultItem> moved)
+    {
+        // The items as they were before the move still name their old folders.
+        foreach (var folder in moved.GroupBy(item => (item.AccountId, item.FolderId)))
+        {
+            await PerAccountAsync([.. folder], (source, ids) => source.MoveAsync(ids, folder.Key.FolderId));
+        }
+    }
+
+    Task<List<VaultItem>> UnarchiveQuietlyAsync(IReadOnlyList<VaultItem> items) =>
+        OneByOneAsync(items, (source, item) => source.UnarchiveAsync(item.Id), archiving: true);
+
+    /// <summary>One request per account; an account that fails does not stop the others.</summary>
+    /// <returns>The items that were changed.</returns>
+    async Task<List<VaultItem>> PerAccountAsync(
+        IReadOnlyList<VaultItem> items, Func<IVaultSource, IReadOnlyList<string>, Task> change, bool archiving = false)
+    {
+        List<VaultItem> done = [];
+        var failed = 0;
+        Exception? failure = null;
+        Start();
+        foreach (var account in items.GroupBy(item => item.AccountId).ToList())
+        {
+            if (Source(account.Key) is not { } source) continue;
+            try
+            {
+                await change(source, [.. account.Select(item => item.Id)]);
+                done.AddRange(account);
+            }
+            catch (Exception error)
+            {
+                failed += account.Count();
+                failure = error;
+            }
+        }
+
+        Finish(items.Count, failed, failure, archiving);
+        return done;
+    }
+
+    /// <summary>One request per item, for what the server only does that way.</summary>
+    async Task<List<VaultItem>> OneByOneAsync(
+        IReadOnlyList<VaultItem> items, Func<IVaultSource, VaultItem, Task> change, bool archiving = false)
+    {
+        List<VaultItem> done = [];
+        var failed = 0;
+        Exception? failure = null;
+        Start();
+        foreach (var item in items)
+        {
+            if (Source(item.AccountId) is not { } source) continue;
+            try
+            {
+                await change(source, item);
+                done.Add(item);
+            }
+            catch (Exception error)
+            {
+                failed++;
+                failure = error;
+            }
+        }
+
+        Finish(items.Count, failed, failure, archiving);
+        return done;
+    }
+
+    async Task<bool> TryAsync(Func<Task> change, bool keepError = false)
+    {
+        if (!keepError) Start();
+        try
+        {
+            await change();
+            return true;
+        }
+        catch (Exception error)
+        {
+            Error = Text.Failure(error);
+            CanReload = error is ApiException { Error.IsRevisionConflict: true };
+            return false;
+        }
+        finally
+        {
+            Busy = false;
+            Touch();
+        }
+    }
+
+    void Start()
+    {
+        Busy = true;
+        Error = null;
+        CanReload = false;
+        Touch();
+    }
+
+    void Finish(int asked, int failed, Exception? failure, bool archiving)
+    {
+        Busy = false;
+        if (failure is not null)
+        {
+            // A server without the archive answers as if there were no such address.
+            var reason = archiving && failure is ApiException { Error: ApiError.Http { Status: 404 or 405 } }
+                ? Text.ArchiveNotSupported
+                : Text.Failure(failure);
+            Error = asked == 1 ? reason : Text.SomeNotChanged(failed, reason);
+            CanReload = failure is ApiException { Error.IsRevisionConflict: true };
+        }
+
+        Touch();
+    }
+
+    HashSet<string> OpenAccounts() => [.. _app.Sources.Select(source => source.Account.Id)];
+
+    void OnSourcesChanged()
+    {
+        var open = OpenAccounts();
+        // An account was closed: nothing that came from it stays here.
+        if (!_accounts.IsSubsetOf(open)) Clear();
+        _accounts = open;
+        Touch();
+    }
+
+    void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => Touch();
+
+    void Touch()
+    {
+        Revision++;
+        RaisePropertyChanged(nameof(Revision));
+    }
+}

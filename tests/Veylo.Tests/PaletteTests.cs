@@ -1,0 +1,401 @@
+using AwAUI.Platform;
+using AwAUI.Render;
+using AwAUI.UI;
+using Veylo.State;
+using Veylo.Vault;
+using Veylo.Vault.Tests;
+using Veylo.ViewModels;
+using Veylo.Views;
+
+namespace Veylo.Tests;
+
+/// <summary>The palette and the tray panel.</summary>
+public sealed class PaletteTests : IDisposable
+{
+    readonly FakeVaultSource _source = new();
+    readonly TemporaryFolder _folder = new();
+    readonly FakeClipboard _clipboard = new();
+    readonly List<Action<Shell>> _requests = [];
+    AppModel? _app;
+    PageHost? _page;
+    int _shown;
+
+    public PaletteTests()
+    {
+        Add("GitHub", "alex", "made-up password one", favorite: true, code: true);
+        Add("Gitea", "sam", "made-up password two");
+        Add("Bank", "alex", "made-up password three", reprompt: true);
+    }
+
+    public void Dispose()
+    {
+        _page?.Dispose();
+        _folder.Dispose();
+    }
+
+    void Add(string name, string user, string password, bool favorite = false, bool code = false, bool reprompt = false) =>
+        _source.Add(new VaultItem
+        {
+            Id = "id-" + name,
+            AccountId = _source.Account.Id,
+            Name = name,
+            Username = user,
+            Password = password,
+            Uri = $"https://{name.ToLowerInvariant()}.example.test",
+            Uris = [$"https://{name.ToLowerInvariant()}.example.test"],
+            Favorite = favorite,
+            Totp = code ? Veylo.Crypto.Totp.Parse("JBSWY3DPEHPK3PXP") : null,
+            Reprompt = reprompt,
+        });
+
+    AppModel Model(string language = "en-US")
+    {
+        var app = new AppModel(new AppServices
+        {
+            DemoSources = [_source],
+            Time = new ManualTime(),
+            Settings = new SettingsStore(_folder.Path),
+            SystemCulture = System.Globalization.CultureInfo.GetCultureInfo(language),
+            Clipboard = _clipboard,
+        });
+        app.Start();
+        app.Requested += _requests.Add;
+        app.ShowRequested += () => _shown++;
+        return _app = app;
+    }
+
+    static string[] Names(PaletteViewModel palette) =>
+        [.. palette.Entries.OfType<PaletteEntry.Item>().Select(e => e.Value.Name)];
+
+    static string[] CommandIds(PaletteViewModel palette) =>
+        [.. palette.Entries.OfType<PaletteEntry.Command>().Select(e => e.Value.Id)];
+
+    [Theory]
+    [InlineData("en-US", "thung rac")]
+    [InlineData("en-US", "Thùng rác")]
+    [InlineData("vi-VN", "trash")]
+    public void A_command_is_found_in_both_languages_with_or_without_accents(string language, string query)
+    {
+        var palette = new PaletteViewModel(Model(language)) { Query = query };
+
+        Assert.Contains("go-trash", CommandIds(palette));
+    }
+
+    [Fact]
+    public void Nothing_typed_lists_recent_items_then_favorites()
+    {
+        var app = Model();
+        app.NoteUsed("id-Gitea");
+
+        var palette = new PaletteViewModel(app);
+
+        Assert.Equal(["Gitea", "GitHub"], Names(palette));
+        Assert.Contains("new-Login", CommandIds(palette));
+    }
+
+    [Fact]
+    public void From_another_program_Enter_copies_the_password_and_returns_there()
+    {
+        var app = Model();
+        var palette = new PaletteViewModel(app, fromOtherApp: true) { Query = "github" };
+        bool? returned = null;
+        palette.Closed += returnFocus => returned = returnFocus;
+
+        palette.Run();
+
+        Assert.Equal("made-up password one", _clipboard.Text);
+        Assert.True(returned);
+        Assert.Equal("", palette.Query);
+        Assert.Equal(["id-GitHub"], app.RecentItems);
+    }
+
+    [Fact]
+    public void In_the_app_Enter_shows_the_item_in_the_vault()
+    {
+        var palette = new PaletteViewModel(Model()) { Query = "github" };
+
+        palette.Run();
+
+        Assert.Null(_clipboard.Text);
+        Assert.Equal(1, _shown);
+        Assert.Single(_requests);
+    }
+
+    [Theory]
+    [InlineData(KeyModifiers.Control, "made-up password one")]
+    [InlineData(KeyModifiers.Control | KeyModifiers.Shift, "alex")]
+    public void Keys_choose_what_is_copied(KeyModifiers modifiers, string copied)
+    {
+        var palette = new PaletteViewModel(Model()) { Query = "github" };
+
+        palette.Run(modifiers: modifiers);
+
+        Assert.Equal(copied, _clipboard.Text);
+    }
+
+    [Fact]
+    public void An_item_that_asks_for_the_master_password_is_not_copied_from_the_palette()
+    {
+        var palette = new PaletteViewModel(Model(), fromOtherApp: true) { Query = "bank" };
+
+        palette.Run();
+
+        Assert.Null(_clipboard.Text);
+        Assert.Equal(1, _shown);
+        Assert.Single(_requests);
+    }
+
+    [Fact]
+    public void Only_ids_of_recent_items_are_saved_and_at_most_twelve()
+    {
+        var app = Model();
+
+        for (var i = 0; i < 20; i++) app.NoteUsed("id-" + i);
+        app.NoteUsed("id-GitHub");
+        new PaletteViewModel(app, fromOtherApp: true) { Query = "github" }.Run();
+
+        Assert.Equal(12, app.RecentItems.Count);
+        Assert.Equal("id-GitHub", app.RecentItems[0]);
+        var saved = File.ReadAllText(Directory.GetFiles(_folder.Path, "*.json").Single());
+        Assert.Contains("id-GitHub", saved);
+        Assert.DoesNotContain("made-up password", saved);
+        Assert.DoesNotContain("alex", saved);
+    }
+
+    [Fact]
+    public void A_new_password_can_be_asked_for_by_length()
+    {
+        var palette = new PaletteViewModel(Model()) { Query = "gen 24" };
+
+        var generated = Assert.IsType<PaletteEntry.Generated>(palette.Entries[0]);
+        Assert.Equal(24, generated.Value.Length);
+        palette.Run();
+
+        Assert.Equal(generated.Value, _clipboard.Text);
+    }
+
+    [Fact]
+    public void A_name_nothing_has_offers_a_new_login()
+    {
+        var palette = new PaletteViewModel(Model()) { Query = "www.newsite.test" };
+
+        var command = Assert.IsType<PaletteEntry.Command>(palette.Entries.Last());
+
+        Assert.Equal("New login “newsite.test”", command.Value.Title(_app!.Text));
+    }
+
+    [Fact]
+    public void The_keyboard_alone_chooses_runs_and_closes()
+    {
+        var app = Model();
+        var palette = new PaletteViewModel(app);
+        List<bool> closed = [];
+        palette.Closed += closed.Add;
+        var page = _page = new PageHost(app, new PaletteView { App = app, Palette = palette, T = app.Text });
+
+        page.Type("palette-search", "git");
+        Assert.Equal(["GitHub", "Gitea"], Names(palette).Order(StringComparer.Ordinal));
+        var first = palette.Highlighted;
+        page.Window.TypeKey(PhysicalKey.ArrowDown);
+        page.Settle();
+        Assert.NotEqual(first, palette.Highlighted);
+
+        page.Window.TypeKey(PhysicalKey.Tab);
+        page.Settle();
+        Assert.NotNull(palette.ActionsFor);
+        Assert.Contains("Copy Password", page.Text);
+
+        page.Window.TypeKey(PhysicalKey.Escape);
+        page.Settle();
+        Assert.Null(palette.ActionsFor);
+        Assert.Empty(closed);
+
+        page.Window.TypeKey(PhysicalKey.Enter, KeyModifiers.Control);
+        page.Settle();
+        Assert.StartsWith("made-up password", _clipboard.Text);
+        Assert.Equal([true], closed);
+    }
+
+    [Fact]
+    public void Large_type_shows_each_character_and_escape_leaves_it()
+    {
+        var app = Model();
+        var palette = new PaletteViewModel(app) { Query = "gitea" };
+        var page = _page = new PageHost(app, new PaletteView { App = app, Palette = palette, T = app.Text });
+        Assert.True(palette.OpenActions());
+        var large = palette.Entries.OfType<PaletteEntry.Command>().Single(e => e.Value.Id == "large-type");
+
+        palette.Run(large);
+        page.Settle();
+
+        Assert.True(page.Has("large-type"));
+        Assert.Contains(page.All(), e => e.GetAttribute("aria-label") == "Character 1: m");
+        palette.Back();
+        page.Settle();
+        Assert.False(page.Has("large-type"));
+    }
+
+    [Fact]
+    public void The_tray_panel_copies_from_favorites_and_codes()
+    {
+        var app = Model();
+        var tray = new TrayViewModel(app);
+        var closed = 0;
+        tray.Closed += () => closed++;
+        var page = _page = new PageHost(app, new TrayPanelView { App = app, Tray = tray, T = app.Text, OpenPalette = () => { } });
+
+        Assert.Equal(["GitHub"], tray.Items.Select(i => i.Name));
+        tray.CopyPassword(tray.Items[0]);
+        Assert.Equal("made-up password one", _clipboard.Text);
+
+        page.Click("tray-codes");
+        tray.CopyCode(tray.Items[0]);
+        Assert.Matches("^[0-9]{6}$", _clipboard.Text);
+        Assert.Equal(2, closed);
+    }
+
+    PageHost Open(AppModel app) => _page = new PageHost(app);
+
+    [Fact]
+    public void The_codes_page_lists_the_items_with_a_one_time_code()
+    {
+        var page = Open(Model());
+
+        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "One-time codes"));
+
+        Assert.True(page.Has("codes"));
+        Assert.Contains("GitHub", page.ById("codes").TextContent);
+        Assert.DoesNotContain("Gitea", page.ById("codes").TextContent);
+        Assert.Matches("[0-9]{3} [0-9]{3}", page.ById("codes").TextContent);
+    }
+
+    [Fact]
+    public void The_palette_has_a_button_and_Ctrl_K()
+    {
+        var app = Model();
+        var asked = 0;
+        app.PaletteRequested += () => asked++;
+        var page = Open(app);
+
+        page.Click("palette-button");
+        page.Window.TypeKey(PhysicalKey.KeyK, KeyModifiers.Control);
+        page.Settle();
+
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public void A_shortcut_is_changed_by_pressing_it_and_can_be_turned_off()
+    {
+        var app = Model();
+        var page = Open(app);
+        page.Click("settings");
+        Assert.Equal("Ctrl+Shift+Space", app.HotKey(HotKeyAction.Palette));
+
+        page.Click("hotkey-Show");
+        page.Window.TypeKey(PhysicalKey.KeyV, KeyModifiers.Control | KeyModifiers.Alt);
+        page.Settle();
+        page.Click("hotkey-off-Palette");
+
+        Assert.Equal("Ctrl+Alt+V", app.HotKey(HotKeyAction.Show));
+        Assert.Equal("", app.HotKey(HotKeyAction.Palette));
+    }
+
+    [Fact]
+    public void A_shortcut_another_program_has_is_said_in_settings()
+    {
+        var app = Model();
+        var page = Open(app);
+        page.Click("settings");
+
+        app.ReportHotKeys(new HashSet<HotKeyAction> { HotKeyAction.Palette });
+        page.Settle();
+
+        Assert.Contains("another program uses it", page.Text);
+    }
+
+    [Fact]
+    public void A_request_from_the_palette_reaches_the_main_window()
+    {
+        var app = Model();
+        var page = Open(app);
+        var palette = new PaletteViewModel(app) { Query = "new login" };
+
+        palette.Run(palette.Entries.OfType<PaletteEntry.Command>().Single(e => e.Value.Id == "new-Login"));
+        page.Settle();
+
+        Assert.True(page.Has("editor-username"));
+    }
+
+    [Fact]
+    public void A_scanned_link_fills_the_code_and_the_empty_name_and_user()
+    {
+        var app = Model();
+        var editor = new EditorViewModel(app, new EditorMode.Create(ItemKind.Login), _source.Account.Id);
+        const string Link = "otpauth://totp/Example:alex?secret=JBSWY3DPEHPK3PXP";
+
+        editor.UseScanned(Link);
+
+        Assert.Equal((Link, "Example", "alex"), (editor.Totp, editor.Name, editor.Username));
+    }
+
+    [Fact]
+    public void The_logins_of_the_open_page_come_first()
+    {
+        var palette = new PaletteViewModel(Model(), fromOtherApp: true);
+
+        palette.ShowOpenPage(new Uri("https://gitea.example.test/user/login"));
+
+        Assert.Equal("Logins for gitea.example.test", palette.Sections[0].Title);
+        // The items' own hosts share the base domain, so all three match; none is listed twice.
+        Assert.Equal(3, Names(palette).Length);
+        Assert.Equal(3, Names(palette).Distinct().Count());
+        palette.Reset();
+        Assert.DoesNotContain(palette.Sections, s => s.Title.StartsWith("Logins for", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Matching_the_open_page_is_off_until_turned_on()
+    {
+        var app = Model();
+        Assert.False(app.MatchOpenPage);
+
+        app.SetMatchOpenPage(true);
+
+        Assert.True(new SettingsStore(_folder.Path).Load().MatchOpenPage);
+    }
+
+    [Fact]
+    public void A_new_login_made_over_a_browser_is_for_its_page()
+    {
+        var app = Model();
+        var page = Open(app);
+        var palette = new PaletteViewModel(app, fromOtherApp: true);
+        palette.ShowOpenPage(new Uri("https://www.newsite.test/join"));
+        palette.Query = "> new login";
+
+        palette.Run(palette.Entries.OfType<PaletteEntry.Command>().Single(e => e.Value.Id == "new-Login"));
+        page.Settle();
+
+        Assert.Equal("newsite.test", ((AwAUI.UI.InputElement)page.ById("editor-name")).Value);
+        Assert.Equal("https://www.newsite.test/join", ((AwAUI.UI.InputElement)page.ById("editor-website-1")).Value);
+    }
+
+    [Fact]
+    public void A_read_only_vault_offers_nothing_that_changes_it()
+    {
+        _source.CanWrite = false;
+        var palette = new PaletteViewModel(Model()) { Query = "github" };
+        var commands = palette.Commands().Select(c => c.Id).ToList();
+
+        Assert.DoesNotContain(commands, id => id.StartsWith("new-", StringComparison.Ordinal));
+        Assert.Contains("copy-new-password", commands);
+        palette.OpenActions();
+        var actions = palette.Entries.OfType<PaletteEntry.Command>().Select(e => e.Value.Id).ToList();
+        Assert.Contains("show-item", actions);
+        Assert.DoesNotContain("edit", actions);
+        Assert.DoesNotContain("favorite", actions);
+        Assert.DoesNotContain("trash", actions);
+    }
+}
+

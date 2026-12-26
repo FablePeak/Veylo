@@ -21,7 +21,7 @@ public sealed record SignIn(
 }
 
 /// <summary>The accounts, their open vaults and the screen the app is on. Views redraw on <see cref="Revision"/>.</summary>
-public sealed class AppModel : ObservableObject, IAsyncDisposable
+public sealed partial class AppModel : ObservableObject, IAsyncDisposable
 {
     readonly AppServices _services;
     readonly List<IVaultSource> _sources = [];
@@ -44,6 +44,8 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
     public string? Language => _settings.Language;
 
     public bool ShowWebsiteIcons => _settings.WebsiteIcons;
+
+    public bool NewItemSiteOnly => _settings.NewItemSiteOnly;
 
     public AppPhase Phase { get; private set; } = new AppPhase.Login();
 
@@ -97,6 +99,13 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
         Touch();
     }
 
+    public void SetNewItemSiteOnly(bool siteOnly)
+    {
+        _settings = _settings with { NewItemSiteOnly = siteOnly };
+        SaveSettings();
+        Touch();
+    }
+
     public VaultClient MakeClient(ServerEnvironment environment) =>
         (_services.Sessions ?? throw new InvalidOperationException("The demo makes no requests."))
         .MakeClient(environment, []);
@@ -141,6 +150,7 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
 
         Add(session);
         ReadAccounts();
+        NoteActivity();
         Show(new AppPhase.Vault());
         SourcesChanged?.Invoke();
         _ = verifyFirst && signIn.RefreshToken is null ? Task.CompletedTask : session.ResumeAsync();
@@ -155,31 +165,52 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
         var key = await Task.Run(() => sessions.Store.Unlock(accountId, password));
         if (key is null) return false;
 
-        var session = new AccountSession(account, key, sessions);
+        Open(account, key);
+        return true;
+    }
+
+    /// <summary>Opens the saved vault of an account whose key was recovered. The session takes the key.</summary>
+    void Open(SavedAccount account, SymmetricKeyPair key)
+    {
+        // Two ways in at once: the first one stands.
+        if (IsUnlocked(account.Id))
+        {
+            key.Dispose();
+            return;
+        }
+
+        var session = new AccountSession(account, key, _services.Sessions!);
         session.OpenCache();
         Add(session);
+        NoteActivity();
         Show(new AppPhase.Vault());
         SourcesChanged?.Invoke();
         _ = session.ResumeAsync();
-        return true;
     }
 
     /// <summary>Locks one account, or all of them.</summary>
     public async Task LockAsync(string? accountId = null)
     {
         // The demo has no password to unlock with.
-        if (IsDemo) return;
+        if (IsDemo || _sources.Count == 0) return;
 
-        foreach (var id in _sources.Select(source => source.Account.Id).ToList())
-        {
-            if (accountId is null || id == accountId) await CloseAsync(id);
-        }
+        // Every vault leaves the screen at once; a slow live connection does not hold the others back.
+        List<Task> closing =
+        [
+            .. _sources.Select(source => source.Account.Id).Where(id => accountId is null || id == accountId)
+                .ToList().Select(CloseAsync),
+        ];
 
+        _confirmed.Clear();
         // Icons in memory tell which sites a locked vault has.
         _services.Icons?.ClearMemory();
+        // Copies of attachments that were opened are not encrypted.
+        _services.Attachments?.Clear();
         if (_sources.Count == 0) Show(new AppPhase.Locked());
         else Touch();
         SourcesChanged?.Invoke();
+        Locked?.Invoke();
+        await Task.WhenAll(closing);
     }
 
     public async Task LogOutAsync(string accountId)
@@ -187,14 +218,18 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
         if (IsDemo) return;
 
         await CloseAsync(accountId);
+        _services.Pins?.Disable(accountId);
         await _services.Sessions!.Store.EraseAsync(accountId);
+        _confirmed.Clear();
         // Cached icons tell which sites the account had.
         _services.Icons?.Clear();
+        _services.Attachments?.Clear();
         ReadAccounts();
         if (Accounts.Count == 0) Show(new AppPhase.Login());
         else if (_sources.Count == 0) Show(new AppPhase.Locked());
         else Touch();
         SourcesChanged?.Invoke();
+        Locked?.Invoke();
     }
 
     /// <summary>Leaves the sign-in screen for where the user came from.</summary>
@@ -206,6 +241,10 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _watch?.Dispose();
+        _watch = null;
+        // A value waiting to be cleared does not outlive the app.
+        await ClearClipboardAsync();
         foreach (var source in _sources.ToList())
         {
             source.Changed -= OnSourceChanged;
@@ -213,6 +252,7 @@ public sealed class AppModel : ObservableObject, IAsyncDisposable
         }
 
         _sources.Clear();
+        _services.Attachments?.Clear();
     }
 
     void Add(IVaultSource source)

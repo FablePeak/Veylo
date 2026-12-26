@@ -1,0 +1,124 @@
+@using Veylo.Tray
+<FocusScope Trapped="true" Loop="true">
+    <div class="tray-panel" id="tray-panel" role="dialog" aria-label="@T.AppName" tabindex="-1" @onkeydown="OnKey">
+        @{ _ = Revision.State.Value; _ = Tick; }
+        @if (!Tray.Unlocked)
+        {
+            <text class="hint">@T.LockedTitle</text>
+            <Button Id="tray-unlock" IsAccent="true" @onclick="Tray.OpenMainWindow">@T.UnlockVeylo</Button>
+        }
+        else
+        {
+            <Button Id="tray-search" @onclick="OpenPalette">@T.SearchAndCommands</Button>
+            <div class="row">
+                <Button Id="tray-favorites" IsAccent="@(Tray.Tab == TrayTab.Favorites)" @onclick="() => Tray.Show(TrayTab.Favorites)">@T.Favorites</Button>
+                <Button Id="tray-codes" IsAccent="@(Tray.Tab == TrayTab.Codes)" @onclick="() => Tray.Show(TrayTab.Codes)">@T.OneTimeCodes</Button>
+                <Button Id="tray-recent" IsAccent="@(Tray.Tab == TrayTab.Recent)" @onclick="() => Tray.Show(TrayTab.Recent)">@T.Recent</Button>
+            </div>
+            <div class="tray-items">
+                @foreach (var item in Tray.Items)
+                {
+                    <div @key="@($"{Tray.Tab}-{item.AccountId}-{item.Id}")" class="tray-item">
+                        <div class="tray-names">
+                            <text class="tray-name">@item.Name</text>
+                            @if (Tray.Tab == TrayTab.Codes && Tray.Code(item) is { } code)
+                            {
+                                <text class="tray-code">@($"{code.Shown}   {code.Seconds} s")</text>
+                            }
+                            else
+                            {
+                                <text class="hint">@(item.Username ?? VaultViewModel.KindName(item.Kind, T))</text>
+                            }
+                        </div>
+                        @if (Tray.Tab == TrayTab.Codes)
+                        {
+                            <Button AriaLabel="@($"{T.CopyNamed(T.OneTimeCode)}: {item.Name}")" @onclick="() => Tray.CopyCode(item)">@T.Copy</Button>
+                        }
+                        else
+                        {
+                            @if (item.Username is { Length: > 0 })
+                            {
+                                <Button AriaLabel="@($"{T.CopyNamed(T.Label(FieldLabel.Username))}: {item.Name}")" @onclick="() => Tray.CopyUsername(item)">@T.Label(FieldLabel.Username)</Button>
+                            }
+                            @if (item.Password is { Length: > 0 })
+                            {
+                                <Button AriaLabel="@($"{T.CopyNamed(T.Label(FieldLabel.Password))}: {item.Name}")" @onclick="() => Tray.CopyPassword(item)">@T.Label(FieldLabel.Password)</Button>
+                            }
+                        }
+                    </div>
+                }
+                @if (Tray.Items.Count == 0)
+                {
+                    <text class="hint">@T.NothingHere</text>
+                }
+            </div>
+            <div class="tray-generator">
+                <text class="label">@T.GeneratedPassword</text>
+                <text class="tray-password">@Tray.Password</text>
+                <div class="row">
+                    <Button Id="tray-regenerate" @onclick="Tray.Regenerate">@T.Generate</Button>
+                    <Button Id="tray-copy-password" AriaLabel="@T.CopyNewPassword" @onclick="Tray.CopyNewPassword">@T.Copy</Button>
+                </div>
+            </div>
+        }
+        <div class="row tray-bottom">
+            <Button Id="tray-open" @onclick="Tray.OpenMainWindow">@T.ShowVeylo</Button>
+            <div class="spacer"></div>
+            @if (Tray.Unlocked && !App.IsDemo)
+            {
+                <Button Id="tray-lock" @onclick="Tray.LockAll">@T.Lock</Button>
+            }
+        </div>
+    </div>
+</FocusScope>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    ITimer? _timer;
+    [State] int _tick;
+
+    public AppModel App { get; set; } = null!;
+    public TrayViewModel Tray { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OpenPalette { get; set; } = null!;
+
+    // Created on first use: the first render runs before OnMount.
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Tray, nameof(Tray.Revision), t => t.Revision);
+
+    protected override void OnMount()
+    {
+        if (Root is { } root) PageSetup.Apply(root, Platform, App);
+        if (SynchronizationContext.Current is not { } ui) return;
+        var second = TimeSpan.FromSeconds(1);
+        _timer = App.Services.Time.CreateTimer(
+            _ => ui.Post(_ => { if (Tray.Tab == TrayTab.Codes) Tick++; }, null), null, second, second);
+    }
+
+    protected override void OnUnmount()
+    {
+        _timer?.Dispose();
+        _revision?.Dispose();
+    }
+
+    void OnKey(KeyEvent e)
+    {
+        App.NoteActivity();
+        if (e.Key != "Escape") return;
+        Tray.Close();
+        e.PreventDefault();
+    }
+}
+
+<style global>
+    .tray-panel { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 10px; background: var(--aw-surface);
+                  border: 1px solid var(--aw-border); }
+    .tray-items { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+    .tray-item { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .tray-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .tray-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tray-code { font-family: Consolas, monospace; }
+    .tray-generator { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; border-top: 1px solid var(--aw-border); padding-top: 6px; }
+    .tray-password { font-family: Consolas, monospace; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tray-bottom { flex-shrink: 0; }
+</style>

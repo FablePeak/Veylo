@@ -33,6 +33,12 @@ public sealed record SavedAccount
     /// <summary>The key of the avatar's tint, chosen in Settings; null is automatic.</summary>
     public string? BadgeColor { get; init; }
 
+    /// <summary>This account's own minutes of inactivity before it times out; null follows the app, 0 is never.</summary>
+    public int? AutoLockMinutes { get; init; }
+
+    /// <summary>What happens then; null follows the app.</summary>
+    public TimeoutAction? TimeoutAction { get; init; }
+
     /// <summary>The first 8 bytes, in hex, of SHA-256 over "server|email".</summary>
     public static string MakeId(ServerEnvironment environment, string email)
     {

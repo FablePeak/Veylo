@@ -74,7 +74,14 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
     {
         if (Load(account.Id) is { } existing)
         {
-            account = account with { AddedAt = existing.AddedAt, BadgeLabel = existing.BadgeLabel, BadgeColor = existing.BadgeColor };
+            account = account with
+            {
+                AddedAt = existing.AddedAt,
+                BadgeLabel = existing.BadgeLabel,
+                BadgeColor = existing.BadgeColor,
+                AutoLockMinutes = existing.AutoLockMinutes,
+                TimeoutAction = existing.TimeoutAction,
+            };
         }
 
         Write(account);
@@ -90,6 +97,15 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         if (Load(id) is { } account)
         {
             Write(account with { BadgeLabel = label, BadgeColor = color });
+        }
+    }
+
+    /// <summary>Sets this account's own timeout; null follows the app's setting.</summary>
+    public void SetTimeouts(string id, int? minutes, TimeoutAction? action)
+    {
+        if (Load(id) is { } account)
+        {
+            Write(account with { AutoLockMinutes = minutes, TimeoutAction = action });
         }
     }
 
@@ -198,7 +214,7 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
     private static string HeadersKey(string id) => "headers." + id;
 
     /// <summary>An id as <see cref="SavedAccount.MakeId"/> writes it, so that it can never name another path.</summary>
-    private static bool IsId(string id) => id.Length == 16 && id.All(char.IsAsciiHexDigitLower);
+    internal static bool IsId(string id) => id.Length == 16 && id.All(char.IsAsciiHexDigitLower);
 
     private string Folder(string id)
     {
@@ -250,7 +266,9 @@ internal sealed record AccountFile(
     string ProtectedUserKey,
     DateTimeOffset AddedAt,
     string? BadgeLabel,
-    string? BadgeColor)
+    string? BadgeColor,
+    int? AutoLockMinutes = null,
+    string? TimeoutAction = null)
 {
     public static AccountFile From(SavedAccount account)
     {
@@ -268,7 +286,8 @@ internal sealed record AccountFile(
         };
         return new AccountFile(
             account.Email, server, url, custom, type, iterations, memory, parallelism, account.PasswordSalt,
-            account.ProtectedUserKey, account.AddedAt, account.BadgeLabel, account.BadgeColor);
+            account.ProtectedUserKey, account.AddedAt, account.BadgeLabel, account.BadgeColor,
+            account.AutoLockMinutes, account.TimeoutAction?.ToString());
     }
 
     /// <summary>Null when the file does not describe an account.</summary>
@@ -304,6 +323,8 @@ internal sealed record AccountFile(
             AddedAt = AddedAt,
             BadgeLabel = BadgeLabel,
             BadgeColor = BadgeColor,
+            AutoLockMinutes = AutoLockMinutes,
+            TimeoutAction = Enum.TryParse<TimeoutAction>(TimeoutAction, out var action) ? action : null,
         };
     }
 }
@@ -324,4 +345,5 @@ internal sealed record CustomUrlsFile(string? Base, string? WebVault, string? Ap
 [JsonSerializable(typeof(AccountFile))]
 [JsonSerializable(typeof(CustomHeader[]))]
 [JsonSerializable(typeof(SettingsFile))]
+[JsonSerializable(typeof(PinFile))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;

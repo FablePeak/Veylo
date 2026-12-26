@@ -2,6 +2,13 @@ using System.Text.Json;
 
 namespace Veylo.Vault;
 
+/// <summary>What happens to an account after the inactivity time.</summary>
+public enum TimeoutAction
+{
+    Lock,
+    LogOut,
+}
+
 /// <summary>Settings of the app as a whole, in <c>settings.json</c>. Nothing secret.</summary>
 public sealed record AppSettings
 {
@@ -15,6 +22,48 @@ public sealed record AppSettings
     public string? Language { get; init; }
 
     public bool WebsiteIcons { get; init; } = true;
+
+    /// <summary>A new login keeps only the site of its website, without the path.</summary>
+    public bool NewItemSiteOnly { get; init; }
+
+    /// <summary>Minutes without activity before an account times out; 0 is never.</summary>
+    public int AutoLockMinutes { get; init; } = 15;
+
+    public TimeoutAction TimeoutAction { get; init; } = TimeoutAction.Lock;
+
+    /// <summary>Lock when the computer sleeps or the screen locks.</summary>
+    public bool LockOnSleep { get; init; } = true;
+
+    /// <summary>Seconds a copied value stays on the clipboard; 0 is until something else is copied.</summary>
+    public int ClipboardSeconds { get; init; } = 30;
+
+    /// <summary>Leaves the app's windows out of screenshots and screen sharing.</summary>
+    public bool HideFromCapture { get; init; }
+
+    public SearchFilters Filters { get; init; } = new();
+
+    /// <summary>The vault the list is narrowed to: "personal", an organization's id, or null for every vault.</summary>
+    public string? SearchVault { get; init; }
+
+    /// <summary>The ids of the items used last from the palette, newest first. Never names or secrets.</summary>
+    public IReadOnlyList<string> RecentItems { get; init; } = [];
+
+    /// <summary>Closing the main window leaves the app in the notification area.</summary>
+    public bool KeepInTray { get; init; }
+
+    /// <summary>Lists the logins of the page open in the browser. Off until the user turns it on.</summary>
+    public bool MatchOpenPage { get; init; }
+
+    public const string DefaultPaletteHotKey = "Ctrl+Shift+Space";
+
+    /// <summary>The system-wide shortcuts, such as "Ctrl+Shift+Space"; empty is off.</summary>
+    public string PaletteHotKey { get; init; } = DefaultPaletteHotKey;
+
+    public string ShowHotKey { get; init; } = "";
+
+    public string GenerateHotKey { get; init; } = "";
+
+    public string LockHotKey { get; init; } = "";
 }
 
 /// <summary>Reads and writes <see cref="AppSettings"/> in the data folder.</summary>
@@ -44,6 +93,21 @@ public sealed class SettingsStore(string dataFolder)
             TrustedCertificates = file?.TrustedCertificates ?? [],
             Language = file?.Language,
             WebsiteIcons = file?.WebsiteIcons ?? true,
+            NewItemSiteOnly = file?.NewItemSiteOnly ?? false,
+            AutoLockMinutes = file?.AutoLockMinutes is >= 0 and var minutes ? minutes : 15,
+            TimeoutAction = file?.LogOutOnTimeout == true ? TimeoutAction.LogOut : TimeoutAction.Lock,
+            LockOnSleep = file?.LockOnSleep ?? true,
+            ClipboardSeconds = file?.ClipboardSeconds is >= 0 and var seconds ? seconds : 30,
+            HideFromCapture = file?.HideFromCapture ?? false,
+            Filters = file?.Filters ?? new(),
+            SearchVault = file?.SearchVault,
+            RecentItems = file?.RecentItems ?? [],
+            KeepInTray = file?.KeepInTray ?? false,
+            MatchOpenPage = file?.MatchOpenPage ?? false,
+            PaletteHotKey = file?.PaletteHotKey ?? AppSettings.DefaultPaletteHotKey,
+            ShowHotKey = file?.ShowHotKey ?? "",
+            GenerateHotKey = file?.GenerateHotKey ?? "",
+            LockHotKey = file?.LockHotKey ?? "",
         };
         if (file?.DeviceIdentifier is null)
         {
@@ -57,7 +121,11 @@ public sealed class SettingsStore(string dataFolder)
     public bool Save(AppSettings settings)
     {
         var file = new SettingsFile(
-            settings.DeviceIdentifier, [.. settings.TrustedCertificates], settings.Language, settings.WebsiteIcons);
+            settings.DeviceIdentifier, [.. settings.TrustedCertificates], settings.Language, settings.WebsiteIcons,
+            settings.NewItemSiteOnly, settings.AutoLockMinutes, settings.TimeoutAction == TimeoutAction.LogOut,
+            settings.LockOnSleep, settings.ClipboardSeconds, settings.HideFromCapture,
+            settings.Filters, settings.SearchVault, [.. settings.RecentItems], settings.KeepInTray, settings.MatchOpenPage,
+            settings.PaletteHotKey, settings.ShowHotKey, settings.GenerateHotKey, settings.LockHotKey);
         try
         {
             Directory.CreateDirectory(dataFolder);
@@ -71,4 +139,9 @@ public sealed class SettingsStore(string dataFolder)
     }
 }
 
-internal sealed record SettingsFile(string? DeviceIdentifier, byte[][]? TrustedCertificates, string? Language, bool? WebsiteIcons);
+internal sealed record SettingsFile(
+    string? DeviceIdentifier, byte[][]? TrustedCertificates, string? Language, bool? WebsiteIcons,
+    bool? NewItemSiteOnly = null, int? AutoLockMinutes = null, bool? LogOutOnTimeout = null, bool? LockOnSleep = null,
+    int? ClipboardSeconds = null, bool? HideFromCapture = null, SearchFilters? Filters = null, string? SearchVault = null,
+    string[]? RecentItems = null, bool? KeepInTray = null, bool? MatchOpenPage = null, string? PaletteHotKey = null, string? ShowHotKey = null,
+    string? GenerateHotKey = null, string? LockHotKey = null);

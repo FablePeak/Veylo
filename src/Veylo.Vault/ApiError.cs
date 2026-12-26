@@ -81,6 +81,13 @@ public closed record ApiError
     /// </summary>
     public bool IsExpiredVerification =>
         this is Http { Message: { } message } && message.Contains("decode verification token", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The server refused an edit because the item changed since this client read it. There is no code for this, only
+    /// the message: both Bitwarden's and Vaultwarden's say the copy is "out of date".
+    /// </summary>
+    public bool IsRevisionConflict =>
+        this is Http { Status: 400, Message: { } message } && message.Contains("out of date", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A failed call, carrying its <see cref="ApiError"/>.</summary>

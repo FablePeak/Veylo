@@ -32,9 +32,9 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
 
     public IReadOnlyList<VaultItem> Items => Entries;
 
-    public IReadOnlyList<Grouping> Folders { get; init; } = [];
+    public IReadOnlyList<Grouping> Folders { get; set; } = [];
 
-    public IReadOnlyList<Grouping> Organizations => [];
+    public IReadOnlyList<Grouping> Organizations { get; set; } = [];
 
     public int HiddenCount => 0;
 
@@ -50,6 +50,23 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
     public Exception? Failure { get; init; }
 
     public event Action? Changed;
+
+    public bool CanWrite { get; set; } = true;
+
+    /// <summary>What every change fails with, or null when changes work.</summary>
+    public Exception? WriteFailure { get; set; }
+
+    /// <summary>Items whose change fails, for the requests made one item at a time.</summary>
+    public HashSet<string> FailingIds { get; } = [];
+
+    /// <summary>The changes asked for, in order, such as "trash a,b".</summary>
+    public List<string> Calls { get; } = [];
+
+    public List<(CipherKind Kind, CipherEdit Edit, string? Organization, IReadOnlyList<string>? Collections)> Created { get; } = [];
+
+    public List<(string Id, CipherEdit Edit)> Updated { get; } = [];
+
+    public Dictionary<string, byte[]> Files { get; } = [];
 
     public VaultItem Add(string name, string id, string? password = null) =>
         Add(new VaultItem
@@ -78,5 +95,201 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
     }
 
+    public Task<string> CreateAsync(
+        CipherKind kind, CipherEdit edit, string? organizationId = null, IReadOnlyList<string>? collectionIds = null)
+    {
+        if (WriteFailure is { } failure) return Task.FromException<string>(failure);
+        Created.Add((kind, edit, organizationId, collectionIds));
+        var id = "created-" + Created.Count;
+        Entries.Add(new VaultItem
+        {
+            Id = id,
+            AccountId = Account.Id,
+            Kind = (ItemKind)kind,
+            Name = edit.Name ?? "",
+            FolderId = edit.Folder?.Id,
+            OrganizationId = organizationId,
+            CollectionIds = collectionIds ?? [],
+        });
+        Change();
+        return Task.FromResult(id);
+    }
+
+    public Task UpdateAsync(string id, CipherEdit edit)
+    {
+        if (Refused(id) is { } refused) return refused;
+        Updated.Add((id, edit));
+        return Edit([id], item => item with
+        {
+            Name = edit.Name ?? item.Name,
+            Favorite = edit.Favorite ?? item.Favorite,
+        });
+    }
+
+    public Task<string> CreateFolderAsync(string name)
+    {
+        Calls.Add("create-folder " + name);
+        var id = "folder-" + Calls.Count;
+        Folders = [.. Folders, new Grouping(id, name) { AccountId = Account.Id, CanWrite = true }];
+        Change();
+        return Task.FromResult(id);
+    }
+
+    public Task RenameFoldersAsync(IReadOnlyDictionary<string, string> names)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        Calls.Add("rename-folders " + string.Join(",", names.OrderBy(n => n.Key).Select(n => n.Key + "=" + n.Value)));
+        Folders = [.. Folders.Select(f => names.TryGetValue(f.Id, out var name) ? f with { Name = name } : f)];
+        Change();
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteFolderAsync(string id)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        Calls.Add("delete-folder " + id);
+        Folders = [.. Folders.Where(f => f.Id != id)];
+        Change();
+        return Task.CompletedTask;
+    }
+
+    public Task TrashAsync(string id) => TrashAsync([id]);
+
+    public Task RestoreAsync(string id) => RestoreAsync([id]);
+
+    public Task ArchiveAsync(string id) => ArchiveAsync([id]);
+
+    public Task UnarchiveAsync(string id)
+    {
+        if (Refused(id) is { } refused) return refused;
+        Calls.Add("unarchive " + id);
+        return Edit([id], item => item with { Archived = null });
+    }
+
+    public Task DeleteForeverAsync(string id) => DeleteForeverAsync([id]);
+
+    public Task MoveAsync(IReadOnlyList<string> ids, string? folderId) => Bulk(
+        "move " + (folderId ?? "none"), ids,
+        item => item with { FolderId = folderId, FolderName = Folders.FirstOrDefault(f => f.Id == folderId)?.Name });
+
+    public Task TrashAsync(IReadOnlyList<string> ids) =>
+        Bulk("trash", ids, item => item with { IsDeleted = true });
+
+    public Task RestoreAsync(IReadOnlyList<string> ids) =>
+        Bulk("restore", ids, item => item with { IsDeleted = false });
+
+    public Task ArchiveAsync(IReadOnlyList<string> ids) =>
+        Bulk("archive", ids, item => item with { Archived = DateTimeOffset.UnixEpoch });
+
+    public Task DeleteForeverAsync(IReadOnlyList<string> ids)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        Calls.Add("delete " + string.Join(",", ids));
+        Entries.RemoveAll(item => ids.Contains(item.Id));
+        Change();
+        return Task.CompletedTask;
+    }
+
+    public Task ShareAsync(string id, string organizationId, IReadOnlyList<string> collectionIds)
+    {
+        if (Refused(id) is { } refused) return refused;
+        Calls.Add($"share {id} {organizationId} {string.Join(",", collectionIds)}");
+        return Edit([id], item => item with { OrganizationId = organizationId, CollectionIds = collectionIds });
+    }
+
+    public Task SetCollectionsAsync(string id, IReadOnlyList<string> collectionIds)
+    {
+        if (Refused(id) is { } refused) return refused;
+        Calls.Add($"collections {id} {string.Join(",", collectionIds)}");
+        return Edit([id], item => item with { CollectionIds = collectionIds });
+    }
+
+    public Task LeaveOrganizationAsync(string id)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        Calls.Add("leave " + id);
+        Organizations = [.. Organizations.Where(o => o.Id != id)];
+        Change();
+        return Task.CompletedTask;
+    }
+
+    public Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment) =>
+        Task.FromResult(Files[attachment.Id]);
+
+    public Task AddAttachmentAsync(string itemId, string name, byte[] contents)
+    {
+        if (Refused(itemId) is { } refused) return refused;
+        Calls.Add($"add-file {itemId} {name}");
+        var id = "file-" + Calls.Count;
+        Files[id] = contents;
+        return Edit([itemId], item => item with
+        {
+            Attachments = [.. item.Attachments, new VaultAttachment(id, name, contents.Length, null, null, null)],
+        });
+    }
+
+    public Task DeleteAttachmentAsync(string itemId, string attachmentId)
+    {
+        if (Refused(itemId) is { } refused) return refused;
+        Calls.Add($"delete-file {itemId} {attachmentId}");
+        return Edit([itemId], item => item with
+        {
+            Attachments = [.. item.Attachments.Where(a => a.Id != attachmentId)],
+        });
+    }
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    Task? Refused(string id) =>
+        WriteFailure is { } failure ? Task.FromException(failure)
+        : FailingIds.Contains(id) ? Task.FromException(new SessionException(SessionError.NotAllowed))
+        : null;
+
+    Task Bulk(string name, IReadOnlyList<string> ids, Func<VaultItem, VaultItem> change)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        Calls.Add(name + " " + string.Join(",", ids));
+        return Edit(ids, change);
+    }
+
+    Task Edit(IReadOnlyList<string> ids, Func<VaultItem, VaultItem> change)
+    {
+        for (var i = 0; i < Entries.Count; i++)
+        {
+            if (ids.Contains(Entries[i].Id)) Entries[i] = change(Entries[i]);
+        }
+
+        Change();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>A clipboard in memory that says whether what it holds was kept out of clipboard history.</summary>
+sealed class FakeClipboard : IClipboardAccess
+{
+    public string? Text { get; set; }
+
+    public bool Concealed { get; private set; }
+
+    public Task<bool> WriteSecretAsync(string text)
+    {
+        Text = text;
+        Concealed = true;
+        return Task.FromResult(true);
+    }
+
+    public Task<string?> ReadTextAsync() => Task.FromResult(Text);
+
+    public Task ClearAsync()
+    {
+        Text = null;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Another program puts its own text there.</summary>
+    public void CopyElsewhere(string text)
+    {
+        Text = text;
+        Concealed = false;
+    }
 }

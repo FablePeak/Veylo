@@ -1,3 +1,4 @@
+@using Veylo.Tray
 <div class="centered">
     @{ _ = Revision.State.Value; }
     <div class="card">
@@ -14,26 +15,151 @@
         </CheckBox>
         <text class="hint">@T.WebsiteIconsHelp</text>
 
+        <CheckBox Id="site-only" IsChecked="@App.NewItemSiteOnly" IsCheckedChanged="@(v => App.SetNewItemSiteOnly(v == true))">
+            @T.NewItemSiteOnly
+        </CheckBox>
+
+        <text class="title section">@T.Security</text>
+
+        <text class="label">@T.LockAfterInactivity</text>
+        <ComboBox Id="lock-after" AriaLabel="@T.LockAfterInactivity" ItemsSource="@Times"
+                  SelectedIndex="@Array.IndexOf(Minutes, App.AutoLockMinutes)" SelectedIndexChanged="ChooseMinutes" />
+        <text class="label">@T.WhenTimedOut</text>
+        <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" IsEnabled="@(App.AutoLockMinutes > 0)"
+                  SelectedIndex="@((int)App.TimeoutAction)" SelectedIndexChanged="ChooseAction" />
+        <CheckBox Id="lock-on-sleep" IsChecked="@App.LockOnSleep" IsCheckedChanged="@(v => App.SetLockOnSleep(v == true))">
+            @T.LockOnSleep
+        </CheckBox>
+
+        <text class="label">@T.ClearCopiedAfter</text>
+        <ComboBox Id="clear-after" AriaLabel="@T.ClearCopiedAfter" ItemsSource="@ClipboardTimes"
+                  SelectedIndex="@Array.IndexOf(ClipboardSeconds, App.ClipboardSeconds)" SelectedIndexChanged="ChooseSeconds" />
+        <text class="hint">@T.ClipboardHelp</text>
+
+        <CheckBox Id="hide-capture" IsChecked="@App.HideFromCapture"
+                  IsCheckedChanged="@(v => App.SetHideFromCapture(v == true))">
+            @T.HideFromCapture
+        </CheckBox>
+        <text class="hint">@T.HideFromCaptureHelp</text>
+
         @if (!App.IsDemo)
         {
             @foreach (var account in App.Accounts)
             {
-                <div @key="account.Id" class="account">
-                <div class="row">
-                    <text>@account.Email</text>
-                    <div class="spacer"></div>
-                    <Button AriaLabel="@T.LogOutQuestion(account.Email)" @onclick="() => Leaving = account.Id">@T.LogOut</Button>
-                </div>
-                @if (Leaving == account.Id)
-                {
-                    <text class="hint">@T.LogOutExplanation</text>
+                <div @key="account.Id" class="group account">
                     <div class="row">
-                        <Button Id="confirm-log-out" @onclick="() => LogOut(account.Id)">@T.LogOut</Button>
-                        <Button @onclick="Stay">@T.Cancel</Button>
+                        <text class="label">@account.Email</text>
+                        <div class="spacer"></div>
+                        <Button AriaLabel="@T.LogOutQuestion(account.Email)" @onclick="() => Leaving = account.Id">@T.LogOut</Button>
                     </div>
-                }
+                    @if (Leaving == account.Id)
+                    {
+                        <text class="hint">@T.LogOutExplanation</text>
+                        <div class="row">
+                            <Button Id="confirm-log-out" @onclick="() => LogOut(account.Id)">@T.LogOut</Button>
+                            <Button @onclick="Stay">@T.Cancel</Button>
+                        </div>
+                    }
+
+                    <text class="hint">@T.LockAfterInactivity</text>
+                    <ComboBox Id="@("account-lock-after-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)"
+                              ItemsSource="@OwnTimes" SelectedIndex="@OwnMinutesIndex(account)"
+                              SelectedIndexChanged="@(index => ChooseOwnMinutes(account, index))" />
+                    <text class="hint">@T.WhenTimedOut</text>
+                    <ComboBox Id="@("account-timed-out-" + account.Id)" AriaLabel="@T.AccountWhenTimedOut(account.Email)"
+                              ItemsSource="@OwnActions" IsEnabled="@(App.AutoLockMinutesFor(account.Id) > 0)"
+                              SelectedIndex="@(account.TimeoutAction is { } own ? (int)own + 1 : 0)"
+                              SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
+
+                    @if (App.CanUsePin)
+                    {
+                        <CheckBox Id="@("pin-" + account.Id)" IsChecked="@(App.IsPinEnabled(account.Id) || PinFor == account.Id)"
+                                  IsEnabled="@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id))"
+                                  IsCheckedChanged="@(v => TogglePin(account.Id, v == true))">
+                            @T.UnlockWithPin
+                        </CheckBox>
+                        <text class="hint">@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id) ? T.PinHelp : T.UnlockOnceForPin)</text>
+                        @if (PinFor == account.Id)
+                        {
+                            <div class="group" role="group" aria-label="@T.SetPinFor(account.Email)">
+                                <text class="label">@T.Pin</text>
+                                <TextBox Id="new-pin" AriaLabel="@T.Pin" IsPassword="true" Text="@FirstPin"
+                                         TextChanged="@(v => FirstPin = v)" />
+                                <text class="label">@T.PinAgain</text>
+                                <TextBox Id="pin-again" AriaLabel="@T.PinAgain" IsPassword="true" Text="@SecondPin"
+                                         TextChanged="@(v => SecondPin = v)" OnSubmit="@(_ => SetPin(account.Id))" />
+                                <CheckBox Id="pin-after-restart" IsChecked="@AfterRestart"
+                                          IsCheckedChanged="@(v => AfterRestart = v == true)">@T.PinAfterRestart</CheckBox>
+                                @if (PinFailed)
+                                {
+                                    <text class="warning">@T.CouldNotSetPin</text>
+                                }
+                                else if (SecondPin.Length > 0 && FirstPin != SecondPin)
+                                {
+                                    <text class="warning">@T.PinMismatch</text>
+                                }
+                                else
+                                {
+                                    <text class="hint">@(FirstPin.Length < PinStore.MinimumLength ? T.PinMinimum : T.PinWarning)</text>
+                                }
+                                <div class="row">
+                                    <Button Id="set-pin" IsAccent="true" IsEnabled="@CanSetPin" @onclick="() => SetPin(account.Id)">@T.TurnOn</Button>
+                                    <Button Id="cancel-pin" @onclick="ClosePin">@T.Cancel</Button>
+                                    @if (SettingPin)
+                                    {
+                                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else if (App.IsPinEnabled(account.Id))
+                        {
+                            <CheckBox Id="@("pin-restart-" + account.Id)" IsChecked="@(!App.IsPinPersistent(account.Id))"
+                                      IsCheckedChanged="@(v => App.SetPinPersistent(account.Id, v != true))">
+                                @T.PinAfterRestart
+                            </CheckBox>
+                        }
+                    }
                 </div>
             }
+        }
+
+        <text class="title section">@T.Shortcuts</text>
+        <CheckBox Id="keep-in-tray" IsChecked="@App.KeepInTray" IsCheckedChanged="@(v => App.SetKeepInTray(v == true))">
+            @T.KeepInTray
+        </CheckBox>
+        <text class="hint">@T.KeepInTrayHelp</text>
+        @if (App.Services.OpenPage is not null)
+        {
+            <CheckBox Id="match-open-page" IsChecked="@App.MatchOpenPage" IsCheckedChanged="@(v => App.SetMatchOpenPage(v == true))">
+                @T.MatchOpenPage
+            </CheckBox>
+            <text class="hint">@T.MatchOpenPageHelp</text>
+        }
+        <div class="group" @onkeydown="Record">
+            @foreach (var action in HotKeyActions)
+            {
+                var keys = App.HotKey(action);
+                <div @key="action" class="row">
+                    <text class="grow">@Name(action)</text>
+                    <Button Id="@("hotkey-" + action)" AriaLabel="@T.RecordShortcut(Name(action))" @onclick="() => Recording = action">@(Recording == action ? T.PressShortcut : keys.Length == 0 ? T.ShortcutOff : keys)</Button>
+                    <Button Id="@("hotkey-off-" + action)" AriaLabel="@T.RemoveShortcut(Name(action))" IsEnabled="@(keys.Length > 0)"
+                            @onclick="() => Remove(action)">✕</Button>
+                </div>
+                @if (App.FailedHotKeys.Contains(action))
+                {
+                    <text @key="@("failed-" + action)" class="warning">@T.ShortcutTaken</text>
+                }
+            }
+        </div>
+
+        <text class="label">@T.KeyboardShortcuts</text>
+        @foreach (var (keys, what) in InAppShortcuts)
+        {
+            <div @key="keys" class="row">
+                <text class="hint grow">@what</text>
+                <text class="hint">@keys</text>
+            </div>
         }
 
         <div class="row">
@@ -43,8 +169,68 @@
 </div>
 
 @code {
+    static readonly int[] Minutes = [1, 5, 15, 30, 60, 0];
+    static readonly int[] ClipboardSeconds = [10, 30, 60, 120, 0];
+
     ObservableStateAdapter<int>? _revision;
     [State] string _leaving = "";
+    [State] string _pinFor = "";
+    [State] string _firstPin = "";
+    [State] string _secondPin = "";
+    [State] bool _afterRestart = true;
+    [State] bool _settingPin;
+    [State] bool _pinFailed;
+    [State] HotKeyAction? _recording;
+
+    static readonly HotKeyAction[] HotKeyActions = Enum.GetValues<HotKeyAction>();
+
+    string Name(HotKeyAction action) => action switch
+    {
+        HotKeyAction.Palette => T.ShortcutSearch,
+        HotKeyAction.Show => T.ShortcutShow,
+        HotKeyAction.Generate => T.ShortcutGenerate,
+        _ => T.ShortcutLock,
+    };
+
+    IReadOnlyList<(string Keys, string What)> InAppShortcuts =>
+    [
+        ("Ctrl+K", T.SearchAndCommands),
+        ("Tab", T.Actions),
+        ("Ctrl+Enter", T.CopyNamed(T.Label(FieldLabel.Password))),
+        ("Ctrl+Shift+C", T.CopyNamed(T.Label(FieldLabel.Username))),
+        ("Alt+Enter", T.CopyNamed(T.OneTimeCode)),
+        ("Shift+Enter", T.OpenWebsite),
+        ("type:card", T.Cards),
+        ("#Work, folder:Work", T.Folders),
+        ("is:favorite", T.Favorites),
+        ("has:otp", T.HasOneTimeCode),
+        ("has:passkey", T.HasPasskeyFilter),
+        ("is:weak", T.WeakOrReused),
+        ("vault:personal", T.MyVault),
+    ];
+
+    void Remove(HotKeyAction action)
+    {
+        Recording = null;
+        App.SetHotKey(action, "");
+    }
+
+    // The keys pressed while a shortcut is being changed go here and nowhere else.
+    void Record(KeyEvent e)
+    {
+        if (Recording is not { } action) return;
+        e.PreventDefault();
+        e.StopPropagation();
+        if (e.Key == "Escape")
+        {
+            Recording = null;
+        }
+        else if (!e.IsRepeat && HotKeyText.Format(e.PhysicalKey, e.Modifiers) is { } keys)
+        {
+            Recording = null;
+            App.SetHotKey(action, keys);
+        }
+    }
 
     public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
@@ -62,6 +248,24 @@
         _ => 0,
     };
 
+    string Time(int minutes) => minutes == 0 ? T.NeverTime : T.Minutes(minutes);
+
+    IReadOnlyList<string> Times => [.. Minutes.Select(Time)];
+
+    IReadOnlyList<string> Actions => [T.Lock, T.LogOut];
+
+    IReadOnlyList<string> ClipboardTimes => [.. ClipboardSeconds.Select(s => s == 0 ? T.NeverTime : T.Seconds(s))];
+
+    IReadOnlyList<string> OwnTimes => [T.DefaultChoice(Time(App.AutoLockMinutes)), .. Times];
+
+    IReadOnlyList<string> OwnActions =>
+        [T.DefaultChoice(Actions[(int)App.TimeoutAction]), .. Actions];
+
+    static int OwnMinutesIndex(SavedAccount account) =>
+        account.AutoLockMinutes is { } own ? Array.IndexOf(Minutes, own) + 1 : 0;
+
+    bool CanSetPin => !SettingPin && FirstPin.Length >= PinStore.MinimumLength && FirstPin == SecondPin;
+
     protected override void OnUnmount() => _revision?.Dispose();
 
     void Stay() => Leaving = "";
@@ -72,9 +276,73 @@
         App.SetLanguage(index switch { 1 => "en", 2 => "vi", _ => null });
     }
 
+    void ChooseMinutes(int index)
+    {
+        if (index >= 0 && Minutes[index] != App.AutoLockMinutes) App.SetAutoLockMinutes(Minutes[index]);
+    }
+
+    void ChooseAction(int index)
+    {
+        if (index >= 0 && index != (int)App.TimeoutAction) App.SetTimeoutAction((TimeoutAction)index);
+    }
+
+    void ChooseSeconds(int index)
+    {
+        if (index >= 0 && ClipboardSeconds[index] != App.ClipboardSeconds) App.SetClipboardSeconds(ClipboardSeconds[index]);
+    }
+
+    void ChooseOwnMinutes(SavedAccount account, int index)
+    {
+        if (index < 0 || index == OwnMinutesIndex(account)) return;
+        App.SetAccountTimeouts(account.Id, index == 0 ? null : Minutes[index - 1], account.TimeoutAction);
+    }
+
+    void ChooseOwnAction(SavedAccount account, int index)
+    {
+        TimeoutAction? action = index <= 0 ? null : (TimeoutAction)(index - 1);
+        if (index >= 0 && action != account.TimeoutAction)
+        {
+            App.SetAccountTimeouts(account.Id, account.AutoLockMinutes, action);
+        }
+    }
+
+    void TogglePin(string accountId, bool on)
+    {
+        ClosePin();
+        if (on && !App.IsPinEnabled(accountId)) PinFor = accountId;
+        else if (!on) App.DisablePin(accountId);
+    }
+
+    void ClosePin()
+    {
+        PinFor = "";
+        FirstPin = "";
+        SecondPin = "";
+        AfterRestart = true;
+        PinFailed = false;
+    }
+
+    void SetPin(string accountId) => _ = SetPinAsync(accountId);
+
+    async Task SetPinAsync(string accountId)
+    {
+        if (!CanSetPin) return;
+        SettingPin = true;
+        PinFailed = false;
+        var done = await App.SetPinAsync(accountId, FirstPin, persistent: !AfterRestart);
+        SettingPin = false;
+        if (done) ClosePin();
+        else PinFailed = true;
+    }
+
     void LogOut(string accountId)
     {
         Leaving = "";
         _ = App.LogOutAsync(accountId);
     }
 }
+
+<style>
+    .section { font-size: 16px; margin-top: 12px; }
+    .account { border-top: 1px solid var(--aw-border); padding-top: 8px; margin-top: 8px; }
+</style>

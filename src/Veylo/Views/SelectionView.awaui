@@ -1,0 +1,100 @@
+<div class="selection" id="selection">
+    @{ _ = Revision.State.Value; _ = Selected.State.Value; }
+    <text class="title">@T.SelectedCount(Items.Count)</text>
+    @if (Items.All(item => item.IsDeleted))
+    {
+        <Button Id="bulk-restore" IsEnabled="@Writable" @onclick="Restore">@T.Restore</Button>
+        <Button Id="bulk-delete" IsEnabled="@Writable" @onclick="() => Actions.AskDeleteForever(Items)">@T.DeleteForever</Button>
+    }
+    else
+    {
+        <DropDownButton Id="bulk-move" MenuAriaLabel="@T.MoveToFolder" IsEnabled="@Writable">
+            @T.MoveToFolder
+            <Items>
+                <MenuFlyoutItem OnClick="@(_ => Move(null))">@T.NoFolder</MenuFlyoutItem>
+                @foreach (var folder in Folders)
+                {
+                    <MenuFlyoutItem @key="folder" OnClick="@(_ => Move(folder))">@folder</MenuFlyoutItem>
+                }
+            </Items>
+        </DropDownButton>
+        @if (CanShare)
+        {
+            <Button Id="bulk-share" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Share(Items))">@T.MoveToOrganization</Button>
+        }
+        @if (Items.All(item => item.IsArchived))
+        {
+            <Button Id="bulk-unarchive" IsEnabled="@Writable" @onclick="Unarchive">@T.Unarchive</Button>
+        }
+        else
+        {
+            <Button Id="bulk-archive" IsEnabled="@Writable" @onclick="Archive">@T.ArchiveItem</Button>
+        }
+        <Button Id="bulk-trash" IsEnabled="@Writable" @onclick="() => Actions.AskTrash(Items)">@T.MoveToTrash</Button>
+    }
+    @if (Actions.Blocked(Items) is { } blocked)
+    {
+        <text class="hint">@blocked</text>
+    }
+    <Button Id="bulk-clear" @onclick="Clear">@T.ClearSelection</Button>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    ObservableStateAdapter<int>? _selected;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action Clear { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
+
+    ObservableStateAdapter<int> Selected =>
+        _selected ??= ObservableStateAdapter.For(Vault, nameof(Vault.Revision), v => v.Revision);
+
+    protected override void OnUnmount()
+    {
+        _revision?.Dispose();
+        _selected?.Dispose();
+    }
+
+    IReadOnlyList<VaultItem> Items => Vault.Selection;
+
+    bool Writable => !Actions.Busy && Actions.Blocked(Items) is null;
+
+    IEnumerable<IVaultSource> Sources =>
+        App.Sources.Where(source => Items.Any(item => item.AccountId == source.Account.Id));
+
+    // The folders every selected item's account has.
+    IReadOnlyList<string> Folders
+    {
+        get
+        {
+            var sources = Sources.ToList();
+            return sources.Count == 0
+                ? []
+                :
+                [
+                    .. FolderScope.UniqueSortedNames(sources[0].Folders)
+                        .Where(name => sources.All(source => source.Folders.Any(folder => folder.Name == name))),
+                ];
+        }
+    }
+
+    // One request goes to one organization, so the items must be personal and of one account that has one.
+    bool CanShare =>
+        Items.All(item => item.OrganizationId is null)
+        && Sources.Take(2).ToList() is [{ Organizations.Count: > 0 }];
+
+    void Restore() => _ = Actions.RestoreAsync(Items);
+    void Archive() => _ = Actions.ArchiveAsync(Items);
+    void Unarchive() => _ = Actions.UnarchiveAsync(Items);
+    void Move(string? path) => _ = Actions.MoveAsync(Items, path);
+}
+
+<style>
+    .selection { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 320px; flex-shrink: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+</style>

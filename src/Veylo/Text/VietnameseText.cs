@@ -7,7 +7,7 @@ namespace Veylo.Text;
 /// Vietnamese. Terms as approved in the glossary of Phase 6: see docs/plans/triwarden-port-progress.md.
 /// Master password, passkey, Send and Watchtower are not translated.
 /// </summary>
-public sealed class VietnameseText : AppText
+public sealed partial class VietnameseText : AppText
 {
     public override CultureInfo Culture { get; } = CultureInfo.GetCultureInfo("vi-VN");
 

@@ -1,0 +1,25 @@
+<div class="large-type" id="large-type">
+    @for (var i = 0; i < Value.Length; i++)
+    {
+        <div @key="i" class="large-cell" aria-label="@Named(i)">
+            <text class="@(char.IsLetter(Value[i]) ? "large-char" : char.IsDigit(Value[i]) ? "large-char digit" : "large-char symbol")">@Value[i].ToString()</text>
+            <text class="large-index">@((i + 1).ToString())</text>
+        </div>
+    }
+</div>
+
+@code {
+    public string Value { get; set; } = "";
+    public AppText T { get; set; } = null!;
+
+    string Named(int index) => $"{T.CharacterNumber(index + 1)}: {Value[index]}";
+}
+
+<style global>
+    .large-type { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; justify-content: center; max-height: 320px; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+    .large-cell { display: flex; flex-direction: column; align-items: center; width: 34px; padding: 4px 0; border-radius: 4px; background: var(--aw-control); }
+    .large-char { font-family: Consolas, monospace; font-size: 30px; }
+    .large-char.digit { color: var(--aw-accent); }
+    .large-char.symbol { color: var(--aw-warning); }
+    .large-index { font-size: 10px; opacity: 0.7; }
+</style>

@@ -24,6 +24,9 @@ public closed record VaultFilter
 
     public sealed record Archive : VaultFilter;
 
+    /// <summary>The items with a one-time code, shown with their codes instead of the list.</summary>
+    public sealed record Codes : VaultFilter;
+
     public sealed record Trash : VaultFilter;
 
     public bool Matches(VaultItem item)
@@ -42,6 +45,7 @@ public closed record VaultFilter
                 && (name == folder.Path || name.StartsWith(folder.Path + "/", StringComparison.Ordinal)),
             NoFolder => item.FolderId is null,
             InCollection collection => item.CollectionIds.Contains(collection.Id),
+            Codes => item.Totp is not null,
             Archive or Trash => false,
         };
     }
