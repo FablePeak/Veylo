@@ -46,6 +46,9 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
 
     public int Refreshes { get; private set; }
 
+    /// <summary>What a refresh fails with, or null when it works.</summary>
+    public Exception? Failure { get; init; }
+
     public event Action? Changed;
 
     public VaultItem Add(string name, string id, string? password = null) =>
@@ -72,7 +75,7 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
     {
         Refreshes++;
         Change();
-        return Task.CompletedTask;
+        return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

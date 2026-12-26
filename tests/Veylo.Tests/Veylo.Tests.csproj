@@ -13,6 +13,10 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <!-- The desktop program itself cannot be referenced: it is an executable with a window. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Veylo.Desktop\RegistryText.cs" Link="Desktop\RegistryText.cs" />
+  </ItemGroup>
   <!-- The made-up server, data and clock that the tests of the vault library use. -->
   <ItemGroup>
     <Compile Include="..\Veylo.Vault.Tests\FakeServer.cs" Link="Vault\FakeServer.cs" />

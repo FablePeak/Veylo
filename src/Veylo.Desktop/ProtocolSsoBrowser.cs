@@ -59,12 +59,12 @@ sealed class ProtocolSsoBrowser : ISsoBrowser
     {
         var existed = Registry.CurrentUser.OpenSubKey(SchemeKey) is { } scheme && Close(scheme);
         using var previous = Registry.CurrentUser.OpenSubKey(CommandKey);
-        var command = previous?.GetValue("") as string;
-        var delegated = previous?.GetValue("DelegateExecute") as string;
+        var command = RegistryText.Read(previous, "");
+        var delegated = RegistryText.Read(previous, "DelegateExecute");
 
         // Written first, so that a crash after this can still be undone.
         Directory.CreateDirectory(Path.GetDirectoryName(_backup)!);
-        File.WriteAllLines(_backup, [existed ? "1" : "0", command ?? "", delegated ?? ""]);
+        File.WriteAllLines(_backup, [existed ? "1" : "0", RegistryText.ToLine(command), RegistryText.ToLine(delegated)]);
 
         if (!existed)
         {
@@ -90,20 +90,22 @@ sealed class ProtocolSsoBrowser : ISsoBrowser
             if (current?.GetValue("") as string == Command)
             {
                 current.Close();
+                var command = RegistryText.FromLine(lines[1]);
+                var delegated = RegistryText.FromLine(lines[2]);
                 if (lines[0] == "0")
                 {
                     Registry.CurrentUser.DeleteSubKeyTree(SchemeKey, throwOnMissingSubKey: false);
                 }
-                else if (lines[1].Length == 0 && lines[2].Length == 0)
+                else if (command is null && delegated is null)
                 {
                     Registry.CurrentUser.DeleteSubKeyTree(CommandKey, throwOnMissingSubKey: false);
                 }
                 else
                 {
                     using var open = Registry.CurrentUser.CreateSubKey(CommandKey);
-                    if (lines[1].Length == 0) open.DeleteValue("", throwOnMissingValue: false);
-                    else open.SetValue("", lines[1]);
-                    if (lines[2].Length > 0) open.SetValue("DelegateExecute", lines[2]);
+                    if (command is { } text) text.Write(open, "");
+                    else open.DeleteValue("", throwOnMissingValue: false);
+                    delegated?.Write(open, "DelegateExecute");
                 }
             }
         }

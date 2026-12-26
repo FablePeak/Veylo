@@ -97,10 +97,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     IEnumerable<IVaultSource> Shown =>
         _app.Sources.Where(source => AccountId is null || source.Account.Id == AccountId);
 
-    public async Task SyncAsync()
-    {
-        foreach (var source in Shown.ToList()) await source.RefreshAsync();
-    }
+    /// <summary>Syncs the accounts in view. One that fails does not stop the ones after it.</summary>
+    public Task SyncAsync() => SyncBatch.RunAsync(Shown.ToList(), source => source.RefreshAsync());
 
     /// <summary>The sidebar tree. Its keys are filters; the group headings have a text key.</summary>
     public IReadOnlyList<TreeViewItem> Sidebar(AppText text)
