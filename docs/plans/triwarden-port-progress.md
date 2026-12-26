@@ -661,6 +661,19 @@ Found and fixed there: the palette offered "New login" for a vault that cannot b
 - `RootPage` answers the palette's requests and Ctrl+K; the set-up of a window's theme and clipboard moved to `Tray/PageSetup.cs`.
 - `PageHost` (tests) can show one component instead of the whole page.
 
+### New terms, not yet approved
+
+| English | Vietnamese |
+| --- | --- |
+| search and commands (the palette) | tìm và lệnh |
+| filters / clear filters | bộ lọc / xoá bộ lọc |
+| suggestions / recent | gợi ý / gần đây |
+| actions | thao tác |
+| keyboard shortcuts / system-wide shortcuts | phím tắt / phím tắt toàn hệ thống |
+| notification area | khay hệ thống |
+| large type | cỡ chữ lớn |
+| scan QR code | quét mã QR |
+
 ### Not verified
 
 - A QR code made by a real site or app, and reading one off the screen or the clipboard by hand.
