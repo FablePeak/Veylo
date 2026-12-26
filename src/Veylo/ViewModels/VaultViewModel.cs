@@ -20,7 +20,14 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
 
     readonly AppModel _app;
     readonly BulkObservableCollection<VaultItem> _items = [];
+    readonly Func<VaultItem, bool> _hasIssue;
     string _searchText = "";
+    string[] _words = [];
+    IReadOnlyList<SearchToken>? _suggestions;
+    IReadOnlyList<string>? _folderNames;
+    IReadOnlyList<Grouping>? _organizations;
+    (AppText Text, IReadOnlyList<TreeViewItem> Items)? _sidebar;
+    (int Active, int Archive, int Trash)? _totals;
     string? _accountId;
     VaultFilter _filter = new VaultFilter.AllItems();
     IReadOnlyList<VaultItem> _selection = [];
@@ -30,6 +37,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     public VaultViewModel(AppModel app)
     {
         _app = app;
+        _hasIssue = item => Watchtower.PasswordIssue(item, _app.Breaches) is not null;
         View = new CollectionView<VaultItem>(_items) { Filter = Matches };
         app.SourcesChanged += Reload;
         app.FiltersChanged += ApplyFilter;
@@ -81,7 +89,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         ApplyFilter();
     }
 
-    public IReadOnlyList<SearchToken> Suggestions =>
+    public IReadOnlyList<SearchToken> Suggestions => _suggestions ??=
         VaultSearch.Suggestions(_searchText, _app.Filters, FolderNames, Organizations);
 
     /// <summary>Puts the suggested filter on and takes the half-typed word out of the text.</summary>
@@ -106,10 +114,19 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
 
     public void ClearFilters() => _app.SetFilters(new SearchFilters(), null);
 
-    public IReadOnlyList<string> FolderNames => FolderScope.UniqueSortedNames(
+    public IReadOnlyList<string> FolderNames => _folderNames ??= FolderScope.UniqueSortedNames(
         FolderScope.Visible([.. _app.Sources.SelectMany(source => source.Folders)], AccountId));
 
-    public IReadOnlyList<Grouping> Organizations => [.. Shown.SelectMany(source => source.Organizations)];
+    public IReadOnlyList<Grouping> Organizations => _organizations ??= [.. Shown.SelectMany(source => source.Organizations)];
+
+    void InvalidateScope()
+    {
+        _report = null;
+        _folderNames = null;
+        _organizations = null;
+        _sidebar = null;
+        _totals = null;
+    }
 
     /// <summary>The account the list is narrowed to, or null for all vaults.</summary>
     public string? AccountId
@@ -119,7 +136,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         {
             if (_accountId == value) return;
             _accountId = value;
-            _report = null;
+            InvalidateScope();
             ApplyFilter();
         }
     }
@@ -178,9 +195,24 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     {
         get
         {
-            VaultFilter all = Filter is VaultFilter.Trash or VaultFilter.Archive ? Filter : new VaultFilter.AllItems();
-            return _items.Count(item => (AccountId is null || item.AccountId == AccountId) && all.Matches(item));
+            var totals = _totals ??= CountItems();
+            return Filter is VaultFilter.Trash ? totals.Trash
+                : Filter is VaultFilter.Archive ? totals.Archive : totals.Active;
         }
+    }
+
+    (int Active, int Archive, int Trash) CountItems()
+    {
+        var (active, archive, trash) = (0, 0, 0);
+        foreach (var item in _items)
+        {
+            if (AccountId is not null && AccountId != item.AccountId) continue;
+            if (item.IsDeleted) trash++;
+            else if (item.IsArchived) archive++;
+            else active++;
+        }
+
+        return (active, archive, trash);
     }
 
     public int HiddenCount => Shown.Sum(source => source.HiddenCount);
@@ -201,6 +233,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     /// <summary>The sidebar tree. Its keys are filters; the group headings have a text key.</summary>
     public IReadOnlyList<TreeViewItem> Sidebar(AppText text)
     {
+        if (_sidebar is { } cached && cached.Text == text) return cached.Items;
+
         List<TreeViewItem> entries =
         [
             Entry(new VaultFilter.AllItems(), text.AllItems),
@@ -225,8 +259,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             Entry(new VaultFilter.NoFolder(), text.NoFolder),
         ]));
 
-        var collections = Shown
-            .SelectMany(source => source.Organizations)
+        var collections = Organizations
             .Select(organization => new TreeViewItem("org:" + organization.Id, organization.Name,
                 [.. organization.Children.Select(c => Entry(new VaultFilter.InCollection(c.Id), c.Name))]))
             .ToList();
@@ -234,6 +267,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
 
         entries.Add(Entry(new VaultFilter.Archive(), text.Archive));
         entries.Add(Entry(new VaultFilter.Trash(), text.Trash));
+        _sidebar = (text, entries);
         return entries;
 
         static TreeViewItem Entry(VaultFilter filter, string header) => new(filter, header);
@@ -277,6 +311,12 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             _selectedSend = null;
         }
 
+        InvalidateScope();
+        ApplyFilter(reload: true);
+    }
+
+    void ReplaceItems()
+    {
         var selection = _selection;
         var names = StringComparer.Create(_app.Text.Culture, ignoreCase: true);
         _items.ReplaceAll(_app.Sources
@@ -284,11 +324,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             .Where(item => item.IsSupported)
             .OrderBy(item => item.Name, names));
 
-        _report = null;
-
         // The same items keep the selection, as the new objects the sync decoded.
         _selection = [.. selection.Select(item => Find(item.AccountId, item.Id)).OfType<VaultItem>()];
-        ApplyFilter();
     }
 
     bool Matches(VaultItem item)
@@ -296,14 +333,9 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         if (AccountId is not null && item.AccountId != AccountId) return false;
         if (!Filter.Matches(item)) return false;
         if (!VaultSearch.InVault(item, _app.SearchVault)) return false;
-        if (!_app.Filters.IsEmpty
-            && !_app.Filters.Matches(item, i => Watchtower.PasswordIssue(i, _app.Breaches) is not null))
-        {
-            return false;
-        }
+        if (!_app.Filters.Matches(item, _hasIssue)) return false;
 
-        var words = TextFold.Words(SearchText);
-        return words.Length == 0 || SearchableItem.Of(item).HasEvery(words);
+        return _words.Length == 0 || SearchableItem.Of(item).HasEvery(_words);
     }
 
     /// <summary>The findings of Watchtower over the accounts in view, worked out when they are first asked for.</summary>
@@ -320,10 +352,16 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         ApplyFilter();
     }
 
+    void ApplyFilter() => ApplyFilter(reload: false);
+
     /// <summary>Every change of a filter comes here, so that a hidden row does not stay selected.</summary>
-    void ApplyFilter()
+    void ApplyFilter(bool reload)
     {
-        View.Refresh();
+        _suggestions = null;
+        _words = TextFold.Words(SearchText);
+        // ReplaceAll already refreshes the view through its Reset notification.
+        if (reload) ReplaceItems();
+        else View.Refresh();
         if (!_selection.All(Matches)) _selection = [.. _selection.Where(Matches)];
         Touch();
     }

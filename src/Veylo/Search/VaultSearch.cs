@@ -30,18 +30,29 @@ public sealed class SearchableItem
     /// <summary>Whether every word is in the name, the username or a website, in any order.</summary>
     public bool HasEvery(IReadOnlyList<string> words)
     {
-        foreach (var word in words)
+        for (var i = 0; i < words.Count; i++)
         {
+            var word = words[i];
             if (!Name.Contains(word, StringComparison.Ordinal)
                 && !Username.Contains(word, StringComparison.Ordinal)
                 && !Host.Contains(word, StringComparison.Ordinal)
-                && !Websites.Any(site => site.Contains(word, StringComparison.Ordinal)))
+                && !WebsiteContains(word))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    bool WebsiteContains(string word)
+    {
+        for (var i = 0; i < Websites.Count; i++)
+        {
+            if (Websites[i].Contains(word, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
     }
 }
 

@@ -2,7 +2,7 @@
 <FocusScope Trapped="true" Loop="true">
     <div class="tray-panel" id="tray-panel" role="dialog" aria-label="@T.AppName" tabindex="-1" @onkeydown="OnKey">
         <SharedStyles />
-        @{ _ = Revision.State.Value; _ = Tick; }
+        @{ _ = Revision.State.Value; }
         @if (!Tray.Unlocked)
         {
             <text class="hint">@T.LockedTitle</text>
@@ -27,14 +27,15 @@
                 <Button Id="tray-recent" Class="@(Tray.Tab == TrayTab.Recent ? "on" : "")" @onclick="() => Tray.Show(TrayTab.Recent)">@T.Recent</Button>
             </div>
             <div class="tray-items">
-                @foreach (var item in Tray.Items)
+                @{ var items = Tray.Items; }
+                @foreach (var item in items)
                 {
                     <div @key="@($"{Tray.Tab}-{item.AccountId}-{item.Id}")" class="tray-item">
                         <div class="tray-names">
                             <text class="tray-name">@item.Name</text>
-                            @if (Tray.Tab == TrayTab.Codes && Tray.Code(item) is { } code)
+                            @if (Tray.Tab == TrayTab.Codes && item.Totp is { } totp)
                             {
-                                <text class="tray-code">@($"{code.Shown}   {code.Seconds} s")</text>
+                                <CodeCountdown App="@App" Code="@totp" T="@T" InTray="true" />
                             }
                             else
                             {
@@ -58,7 +59,7 @@
                         }
                     </div>
                 }
-                @if (Tray.Items.Count == 0)
+                @if (items.Count == 0)
                 {
                     <text class="hint">@T.NothingHere</text>
                 }
@@ -86,8 +87,6 @@
 @code {
     IDisposable? _pageSetup;
     ObservableStateAdapter<int>? _revision;
-    ITimer? _timer;
-    [State] int _tick;
 
     public AppModel App { get; set; } = null!;
     public TrayViewModel Tray { get; set; } = null!;
@@ -101,16 +100,11 @@
     protected override void OnMount()
     {
         if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
-        if (SynchronizationContext.Current is not { } ui) return;
-        var second = TimeSpan.FromSeconds(1);
-        _timer = App.Services.Time.CreateTimer(
-            _ => ui.Post(_ => { if (Tray.Tab == TrayTab.Codes) Tick++; }, null), null, second, second);
     }
 
     protected override void OnUnmount()
     {
         _pageSetup?.Dispose();
-        _timer?.Dispose();
         _revision?.Dispose();
     }
 

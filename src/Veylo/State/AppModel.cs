@@ -41,6 +41,29 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
 
     public AppServices Services => _services;
 
+    // All visible countdowns share one UI post per second. No wakeups without a code on screen.
+    ITimer? _codeTimer;
+    Action? _codeTick;
+
+    internal event Action CodeTick
+    {
+        add
+        {
+            _codeTick += value;
+            if (_codeTimer is not null || SynchronizationContext.Current is not { } ui) return;
+            var second = TimeSpan.FromSeconds(1);
+            _codeTimer = _services.Time.CreateTimer(
+                _ => ui.Post(_ => _codeTick?.Invoke(), null), null, second, second);
+        }
+        remove
+        {
+            _codeTick -= value;
+            if (_codeTick is not null) return;
+            _codeTimer?.Dispose();
+            _codeTimer = null;
+        }
+    }
+
     public bool IsDemo => _services.Sessions is null;
 
     public AppText Text { get; private set; }
@@ -279,6 +302,9 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _watch = null;
         _signInWatch?.Dispose();
         _signInWatch = null;
+        _codeTimer?.Dispose();
+        _codeTimer = null;
+        _codeTick = null;
         StopBrowser();
         // A value waiting to be cleared does not outlive the app.
         await ClearClipboardAsync(retries: 0);

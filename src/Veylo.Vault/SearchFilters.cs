@@ -75,8 +75,7 @@ public sealed record SearchFilters
     /// <param name="hasIssue">Whether an item's password is weak or reused.</param>
     public bool Matches(VaultItem item, Func<VaultItem, bool> hasIssue) =>
         (Type is null || item.Kind == Type)
-        && (Folder is null || item.FolderName == Folder
-            || item.FolderName?.StartsWith(Folder + "/", StringComparison.Ordinal) == true)
+        && (Folder is null || item.IsInFolder(Folder))
         && (!Favorites || item.Favorite)
         && (!HasCode || item.HasTotp)
         && (!HasPasskey || item.HasPasskey)

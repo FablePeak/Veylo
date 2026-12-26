@@ -44,6 +44,39 @@ public sealed class VaultCountTests : IDisposable
     (int Shown, int Total) Count => (_vault.View.Count, _vault.TotalCount);
 
     [Fact]
+    public void Reload_refreshes_the_search_once_and_drops_a_selection_that_no_longer_matches()
+    {
+        _vault.SearchText = "mail";
+        _vault.Selected = _vault.Find(_source.Account.Id, "1");
+        Assert.Equal((1, 2), Count);
+        var changes = 0;
+        _vault.View.CollectionChanged += (_, _) => changes++;
+        _source.Entries[0] = _source.Entries[0] with { Name = "Bank", Username = "alex" };
+        _source.Add("Mailbox", "6");
+        _source.Change();
+
+        Assert.Equal(1, changes);
+        Assert.Equal((1, 3), Count);
+        Assert.Null(_vault.Selected);
+        Assert.Equal("Mailbox", Assert.Single(_vault.View.Cast<VaultItem>()).Name);
+    }
+
+    [Fact]
+    public void Folder_suggestions_follow_the_account_and_changes_to_its_folders()
+    {
+        _source.Folders = [new Grouping("a", "Work") { AccountId = _source.Account.Id }];
+        _other.Folders = [new Grouping("b", "Home") { AccountId = _other.Account.Id }];
+        _source.Change();
+        _vault.SearchText = "folder:";
+        Assert.Equal(2, _vault.Suggestions.Count);
+        _vault.AccountId = _other.Account.Id;
+        Assert.Equal(new SearchToken.Folder("Home"), Assert.Single(_vault.Suggestions));
+        _other.Folders = [];
+        _other.Change();
+        Assert.Empty(_vault.Suggestions);
+    }
+
+    [Fact]
     public void All_items_counts_what_is_neither_archived_nor_in_the_trash() => Assert.Equal((2, 2), Count);
 
     [Fact]

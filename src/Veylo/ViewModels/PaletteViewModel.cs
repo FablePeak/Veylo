@@ -410,18 +410,19 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
     {
         var text = _app.Text;
         var names = StringComparer.Create(text.Culture, ignoreCase: true);
-        var live = Live.Where(query.Admits).ToList();
+        var live = Live.Where(query.Admits);
+        var matcher = new PaletteRank.Matcher(query.Text);
         var recents = _app.RecentItems;
 
         // The logins of the open page come first and are not listed again below.
         var onSite = 0;
         if (_page is { } page && !query.HasScope)
         {
-            var logins = _app.SiteLogins(page).Where(i => PaletteRank.Score(i, query.Text) is not null).Take(SiteLimit).ToList();
+            var logins = _app.SiteLogins(page).Where(i => matcher.Score(i) is not null).Take(SiteLimit).ToList();
             if (logins.Count > 0)
             {
                 sections.Add(new PaletteSection(text.LoginsFor(page.Host), [.. logins.Select(i => new PaletteEntry.Item(i))]));
-                live.RemoveAll(logins.Contains);
+                live = live.Where(item => !logins.Contains(item));
                 onSite = logins.Count;
             }
         }
@@ -429,30 +430,42 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         if (query.Text.Length == 0 && !query.HasScope)
         {
             // Nothing typed: what was used lately, then favorites.
-            var byId = live.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-            var recent = recents.Select(id => byId.GetValueOrDefault(id)).OfType<VaultItem>().ToList();
-            var picked = recent
-                .Concat(live.Where(i => i.Favorite && !recents.Contains(i.Id)).OrderBy(i => i.Name, names))
-                .Take(Math.Max(SuggestionLimit - onSite, 0)).ToList();
+            var slots = SuggestionLimit - onSite;
+            if (slots <= 0) return onSite;
+            Dictionary<string, VaultItem> byId = [with(comparer: StringComparer.Ordinal)];
+            if (recents.Count > 0)
+            {
+                foreach (var item in live)
+                {
+                    if (recents.Contains(item.Id)) byId.TryAdd(item.Id, item);
+                    if (byId.Count == recents.Count) break;
+                }
+            }
+
+            var picked = recents.Select(id => byId.GetValueOrDefault(id)).OfType<VaultItem>().Take(slots).ToList();
+            if (picked.Count < slots)
+            {
+                var favorites = live.Where(i => i.Favorite && !byId.ContainsKey(i.Id));
+                picked.AddRange(PaletteRank.Top(favorites, matcher, [], names, slots - picked.Count, boost: false).Items);
+            }
             if (picked.Count > 0)
             {
                 sections.Add(new PaletteSection(
-                    recent.Count > 0 ? text.RecentSection : text.SuggestionsSection,
+                    byId.Count > 0 ? text.RecentSection : text.SuggestionsSection,
                     [.. picked.Select(i => new PaletteEntry.Item(i))]));
             }
 
             return onSite + picked.Count;
         }
 
-        var ranked = query.Text.Length == 0
-            ? [.. live.OrderBy(i => i.Name, names)]
-            : PaletteRank.Rank(live, query.Text, recents, names);
-        List<PaletteEntry> entries = [.. ranked.Take(Math.Max(3, ResultLimit - onSite)).Select(i => new PaletteEntry.Item(i))];
-        if (ranked.Count > entries.Count && query.Text.Length > 0)
+        var (ranked, total) = PaletteRank.Top(live, matcher, recents, names,
+            Math.Max(3, ResultLimit - onSite), boost: query.Text.Length > 0);
+        List<PaletteEntry> entries = [.. ranked.Select(i => new PaletteEntry.Item(i))];
+        if (total > entries.Count && query.Text.Length > 0)
         {
             var term = query.Text;
             entries.Add(new PaletteEntry.Command(new PaletteCommand(
-                "show-all", t => t.ShowAllResults(ranked.Count), () => ToMainWindow(shell =>
+                "show-all", t => t.ShowAllResults(total), () => ToMainWindow(shell =>
                 {
                     shell.Vault.Filter = new VaultFilter.AllItems();
                     shell.Vault.SearchText = term;
@@ -460,7 +473,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         }
 
         if (entries.Count > 0) sections.Add(new PaletteSection(text.ItemsSection, entries));
-        return onSite + ranked.Count;
+        return onSite + total;
     }
 
     /// <summary>Whether every typed word is in the command's title in either language, or in its keywords.</summary>

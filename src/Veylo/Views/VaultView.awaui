@@ -5,6 +5,7 @@
 
 <div class="vault-shell" @onkeydown="OnKey">
     @{ _ = Revision.State.Value; _ = Changes.State.Value; }
+    @{ var chips = Vault.Chips; }
     <div class="vault-page">
         <div class="toolbar">
             <div class="toolbar-new">
@@ -40,7 +41,7 @@
                 </div>
                 <DropDownButton Id="filters" Class="quiet filters" MenuAriaLabel="@T.Filters">
                     <AppIcon Icon="IconName.ListFilter" />
-                    <text>@(Vault.Chips.Count > 0 ? $"{T.Filters} ({Vault.Chips.Count})" : T.Filters)</text>
+                    <text>@(chips.Count > 0 ? $"{T.Filters} ({chips.Count})" : T.Filters)</text>
                     <Items>
                         <MenuFlyoutItem @key="@("any-type")" OnClick="@(_ => SetFilters(App.Filters with { Type = null }))"><MenuCheck On="@(App.Filters.Type is null)" Text="@(T.AnyType)" /></MenuFlyoutItem>
                         @foreach (var kind in NewKinds)
@@ -94,10 +95,10 @@
             <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Side="Side.Bottom" Click="OnSettings" />
         </div>
 
-        @if (Vault.Chips.Count > 0 && !Vault.Filter.IsTool)
+        @if (chips.Count > 0 && !Vault.Filter.IsTool)
         {
             <div class="row chips" id="filter-chips">
-                @foreach (var chip in Vault.Chips)
+                @foreach (var chip in chips)
                 {
                     <Button @key="chip.Text" Class="chip" AriaLabel="@T.RemoveFilter(ChipName(chip))" @onclick="() => Vault.RemoveChip(chip)">
                         <text>@ChipName(chip)</text>
@@ -203,8 +204,8 @@
                     @if (Vault.View.Count == 0)
                     {
                         <div class="list-empty" id="list-empty">
-                            <text class="hint">@(Vault.Chips.Count > 0 || Vault.SearchText.Length > 0 ? T.NoResults : T.NothingHere)</text>
-                            @if (Vault.Chips.Count > 0)
+                            <text class="hint">@(chips.Count > 0 || Vault.SearchText.Length > 0 ? T.NoResults : T.NothingHere)</text>
+                            @if (chips.Count > 0)
                             {
                                 <Button Id="empty-clear-filters" @onclick="Vault.ClearFilters">@T.ClearFilters</Button>
                             }

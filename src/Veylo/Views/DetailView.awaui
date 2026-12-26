@@ -1,7 +1,7 @@
 @using AwAUI.Platform
 
 <div class="detail panel" id="detail">
-    @{ _ = Revision.State.Value; _ = Changes.State.Value; _ = Tick; }
+    @{ _ = Revision.State.Value; _ = Changes.State.Value; }
     @if (Detail.Item is not { } item)
     {
         <div class="record-empty">
@@ -83,25 +83,22 @@
             {
                 <text class="hint">@blocked</text>
             }
-            @if (Detail.OneTimeCode() is { } otp)
+            @if (item.Totp is { } totp)
             {
                 <div class="record-group">
                     <text class="label">@T.OneTimeCode</text>
                     <div class="row">
-                        <text class="code">@otp.Shown</text>
-                        <ProgressRing Value="@(100.0 * otp.Seconds / otp.Period)" Diameter="18" Thickness="2"
-                                      AriaLabel="@T.SecondsLeft(otp.Seconds)" />
-                        <text class="hint seconds">@T.SecondsLeft(otp.Seconds)</text>
+                        <CodeCountdown App="@App" Code="@totp" T="@T" />
                         <div class="spacer"></div>
                         <IconButton Id="copy-code" Icon="IconName.Copy" Label="@T.CopyNamed(T.OneTimeCode)" Click="@(() => CopyCode(item))" />
                     </div>
                 </div>
             }
 
-            @if (Detail.Fields.Count > 0)
+            @if (Detail.Fields is { Count: > 0 } fields)
             {
                 <div class="record-group">
-                    @foreach (var row in Detail.Fields)
+                    @foreach (var row in fields)
                     {
                         <div @key="row.Id" class="field">
                             <div class="field-body">
@@ -253,9 +250,6 @@
 @code {
     ObservableStateAdapter<int>? _revision;
     ObservableStateAdapter<int>? _changes;
-    ITimer? _timer;
-    [State] int _tick;
-
 
     public AppModel App { get; set; } = null!;
     public DetailViewModel Detail { get; set; } = null!;
@@ -325,18 +319,8 @@
         });
     }
 
-    protected override void OnMount()
-    {
-        // The countdown of a one-time code. Without a UI thread to post to, it stands still.
-        if (SynchronizationContext.Current is not { } ui) return;
-        var second = TimeSpan.FromSeconds(1);
-        _timer = App.Services.Time.CreateTimer(
-            _ => ui.Post(_ => { if (Detail.Item?.Totp is not null) Tick++; }, null), null, second, second);
-    }
-
     protected override void OnUnmount()
     {
-        _timer?.Dispose();
         _revision?.Dispose();
         _changes?.Dispose();
     }

@@ -82,6 +82,19 @@ public sealed class PaletteTests : IDisposable
     }
 
     [Fact]
+    public void A_late_exact_match_displaces_the_last_prefix_but_show_all_counts_every_match()
+    {
+        for (var i = 9; i >= 1; i--) Add($"Mail {i}", "alex", "sample");
+        Add("Mail", "alex", "sample");
+        var app = Model();
+        using var palette = new PaletteViewModel(app) { Query = "mail" };
+
+        Assert.Equal(["Mail", "Mail 1", "Mail 2", "Mail 3", "Mail 4", "Mail 5", "Mail 6"], Names(palette));
+        var more = Assert.Single(palette.Entries.OfType<PaletteEntry.Command>(), e => e.Value.Id == "show-all");
+        Assert.Equal(app.Text.ShowAllResults(10), more.Value.Title(app.Text));
+    }
+
+    [Fact]
     public void Nothing_typed_lists_recent_items_then_favorites()
     {
         var app = Model();
@@ -357,6 +370,33 @@ public sealed class PaletteTests : IDisposable
         page.Settle();
 
         Assert.True(page.Has("send-editor"));
+    }
+
+    [Fact]
+    public void Only_visible_codes_need_a_timer_and_they_share_it()
+    {
+        Add("Second", "alex", "sample", code: true);
+        var app = Model();
+        var clock = Assert.IsType<ManualTime>(app.Services.Time);
+        var page = Open(app);
+        var idle = clock.TimerCount;
+        page.Select("Gitea");
+        Assert.Equal(idle, clock.TimerCount);
+
+        page.Select("GitHub");
+        Assert.Equal(idle + 1, clock.TimerCount);
+        var code = _source.Entries.Single(item => item.Name == "GitHub").Totp!;
+        Assert.Contains(code.DisplayCode(clock.GetUtcNow()), page.ById("detail").TextContent);
+        clock.Advance(TimeSpan.FromSeconds(code.Period));
+        page.Settle();
+        Assert.Contains(code.DisplayCode(clock.GetUtcNow()), page.ById("detail").TextContent);
+
+        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "One-time codes"));
+        Assert.Equal(2, page.All().Count(e => e.HasClass("code-value")));
+        Assert.Equal(idle + 1, clock.TimerCount);
+        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "All items"));
+        page.Select("Gitea");
+        Assert.Equal(idle, clock.TimerCount);
     }
 
     [Fact]

@@ -75,6 +75,5 @@ public sealed record PaletteQuery
     public bool Admits(VaultItem item) =>
         (Kind is null || item.Kind == Kind)
         && (AccountId is null || item.AccountId == AccountId)
-        && (Folder is null || item.FolderName == Folder
-            || item.FolderName?.StartsWith(Folder + "/", StringComparison.Ordinal) == true);
+        && (Folder is null || item.IsInFolder(Folder));
 }

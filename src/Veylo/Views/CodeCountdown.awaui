@@ -1,0 +1,53 @@
+<div class="@(Compact ? "row compact-code" : "row")">
+    @{
+        _ = Tick;
+        var now = App.Services.Time.GetUtcNow();
+        var seconds = Code.SecondsRemaining(now);
+    }
+    @if (InTray)
+    {
+        <text class="tray-code">@($"{Code.DisplayCode(now)}   {seconds} s")</text>
+    }
+    else
+    {
+        <text class="@(Compact ? "code-value" : "code")">@Code.DisplayCode(now)</text>
+        <ProgressRing Value="@(100.0 * seconds / Code.Period)" Diameter="@(Compact ? 16 : 18)" Thickness="2"
+                      AriaLabel="@T.SecondsLeft(seconds)" />
+        @if (Compact)
+        {
+            <text class="@(seconds <= 5 ? "warning code-seconds" : "hint code-seconds")">@($"{seconds} s")</text>
+        }
+        else
+        {
+            <text class="hint seconds">@T.SecondsLeft(seconds)</text>
+        }
+    }
+</div>
+
+@code {
+    [State] int _tick;
+    AppModel? _watched;
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Totp Code { get; set; } = null!;
+    public bool Compact { get; set; }
+    public bool InTray { get; set; }
+
+    protected override void OnMount()
+    {
+        _watched = App;
+        _watched.CodeTick += UpdateTime;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_watched is not null) _watched.CodeTick -= UpdateTime;
+    }
+
+    void UpdateTime() => Tick++;
+}
+
+<style>
+    .row.compact-code { flex-shrink: 0; gap: 12px; }
+</style>

@@ -147,6 +147,11 @@ public sealed record VaultItem
     /// <summary>The decrypted folder name, such as "Work/Servers" (nested by "/").</summary>
     public string? FolderName { get; init; }
 
+    /// <summary>Matches a folder and its descendants without constructing a prefix for each item.</summary>
+    public bool IsInFolder(string path) => FolderName is { } name
+        && name.StartsWith(path, StringComparison.Ordinal)
+        && (name.Length == path.Length || name[path.Length] == '/');
+
     public bool IsDeleted { get; init; }
 
     /// <summary>When it went to the Trash.</summary>

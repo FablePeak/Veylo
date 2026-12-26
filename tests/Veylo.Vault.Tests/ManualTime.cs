@@ -14,6 +14,11 @@ internal sealed class ManualTime : TimeProvider
 
     public override long GetTimestamp() => _timestamp;
 
+    public int TimerCount
+    {
+        get { lock (_gate) return _timers.Count; }
+    }
+
     public void AdjustWallClock(TimeSpan by) => _now += by;
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)

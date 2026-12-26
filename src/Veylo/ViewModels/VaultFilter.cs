@@ -53,8 +53,7 @@ public closed record VaultFilter
             AllItems => true,
             Favorites => item.Favorite,
             OfKind kind => item.Kind == kind.Kind,
-            InFolder folder => item.FolderName is { } name
-                && (name == folder.Path || name.StartsWith(folder.Path + "/", StringComparison.Ordinal)),
+            InFolder folder => item.IsInFolder(folder.Path),
             NoFolder => item.FolderId is null,
             InCollection collection => item.CollectionIds.Contains(collection.Id),
             Codes => item.Totp is not null,

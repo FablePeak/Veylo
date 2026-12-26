@@ -1,5 +1,4 @@
 <div class="code-row">
-    @{ _ = Tick; }
     <IconButton Icon="IconName.Star" Filled="@Item.Favorite" On="@Item.Favorite"
                 Label="@($"{(Item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)}: {Item.Name}")"
                 IsDisabled="@(Actions.Blocked([Item]) is not null)" Click="ToggleFavorite" />
@@ -9,34 +8,18 @@
     </div>
     @if (Item.Totp is { } totp)
     {
-        var now = App.Services.Time.GetUtcNow();
-        var seconds = totp.SecondsRemaining(now);
-        <text class="code-value">@totp.DisplayCode(now)</text>
-        <ProgressRing Value="@(100.0 * seconds / totp.Period)" Diameter="16" Thickness="2" AriaLabel="@T.SecondsLeft(seconds)" />
-        <text class="@(seconds <= 5 ? "warning code-seconds" : "hint code-seconds")">@($"{seconds} s")</text>
+        <CodeCountdown App="@App" Code="@totp" T="@T" Compact="true" />
         <IconButton Icon="IconName.Copy" Label="@($"{T.CopyNamed(T.OneTimeCode)}: {Item.Name}")" Click="Copy" />
     }
     <IconButton Icon="IconName.ExternalLink" Label="@($"{T.OpenInVault}: {Item.Name}")" Click="Open" />
 </div>
 
 @code {
-    ITimer? _timer;
-    [State] int _tick;
-
     public AppModel App { get; set; } = null!;
     public VaultActions Actions { get; set; } = null!;
     public VaultViewModel Vault { get; set; } = null!;
     public VaultItem Item { get; set; } = null!;
     public AppText T { get; set; } = null!;
-
-    protected override void OnMount()
-    {
-        if (SynchronizationContext.Current is not { } ui) return;
-        var second = TimeSpan.FromSeconds(1);
-        _timer = App.Services.Time.CreateTimer(_ => ui.Post(_ => Tick++, null), null, second, second);
-    }
-
-    protected override void OnUnmount() => _timer?.Dispose();
 
     // The code of the moment it is copied, which may be after the master password was typed.
     void Copy() => Actions.Guard(Item, () =>

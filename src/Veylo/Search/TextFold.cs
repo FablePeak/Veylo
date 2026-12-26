@@ -8,6 +8,9 @@ public static class TextFold
 {
     public static string Fold(string text)
     {
+        // Most hosts and usernames already have their searchable form.
+        if (Ascii.IsValid(text)) return text.ToLowerInvariant();
+
         string decomposed;
         try
         {
