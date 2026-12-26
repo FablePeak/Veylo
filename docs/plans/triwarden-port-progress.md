@@ -989,7 +989,7 @@ With `--demo`: Settings, the first screen of Import, the Export dialog and its l
 
 ### New terms
 
-These await the approval of the user.
+The user approved these terms on 2026-12-26.
 
 | English | Vietnamese |
 | --- | --- |
@@ -1070,7 +1070,7 @@ Found and fixed there: the close button of the extension's cards had lost its st
 
 ### New terms
 
-These await the approval of the user.
+The user approved these terms on 2026-12-26.
 
 | English | Vietnamese |
 | --- | --- |
@@ -1221,7 +1221,7 @@ The four missing lines are: the page's logins in the tray panel; two-finger swip
 
 ### New terms
 
-These await the approval of the user.
+The user approved these terms on 2026-12-26.
 
 | English | Vietnamese |
 | --- | --- |
@@ -1239,7 +1239,6 @@ These await the approval of the user.
 - Accept or not the four missing lines.
 - Should a new login saved from the page's card also ask in the app? It would close the finding above at the cost of a second click.
 - A release does not carry the extension. Attach its zip to releases, or keep building it from source?
-- Approve the Vietnamese terms of this phase and of Phases 13 and 14.
 
 ### Not verified
 
