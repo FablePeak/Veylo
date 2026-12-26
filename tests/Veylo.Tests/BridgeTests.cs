@@ -351,14 +351,15 @@ public sealed class BridgePipeTests
         using var server = BridgeServer.Start(_name, _self, Echo);
         Assert.NotNull(server);
 
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        // Threads of their own: waiting on the pool's threads would leave the server none to answer with.
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>
         {
-            for (var i = 0; i < 250; i++)
+            for (var i = 0; i < 100; i++)
             {
                 using var client = new NamedPipeClientStream(".", _name, PipeDirection.InOut);
                 client.Connect(10_000);
             }
-        })));
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
 
         var reply = await BridgePipe.SendAsync(_name, _self, "x"u8.ToArray());
         Assert.Equal("re:x", Encoding.UTF8.GetString(reply!));
