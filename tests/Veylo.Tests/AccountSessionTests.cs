@@ -90,7 +90,7 @@ public sealed class AccountSessionTests : IDisposable
         [.. server.Requests.Skip(from).Select(request => request.Url.AbsolutePath)];
 
     [Fact]
-    public async Task The_saved_vault_opens_without_a_network()
+    public void The_saved_vault_opens_without_a_network() => UiThread.Run(async () =>
     {
         Assert.True(_store.SaveCache(Payload(), _account.Id));
         var (session, server) = Open();
@@ -100,10 +100,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal("Mail", Assert.Single(session.Items).Name);
         Assert.Empty(server.Requests);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task Resuming_syncs_saves_the_payload_and_keeps_the_rotated_token()
+    public void Resuming_syncs_saves_the_payload_and_keeps_the_rotated_token() => UiThread.Run(async () =>
     {
         var (session, _) = await Resumed();
 
@@ -113,10 +113,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal(Payload(), _store.LoadCache(_account.Id));
         Assert.Equal("ROTATED", await _store.RefreshTokenAsync(_account.Id));
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task An_expired_sign_in_keeps_the_saved_vault()
+    public void An_expired_sign_in_keeps_the_saved_vault() => UiThread.Run(async () =>
     {
         _store.SaveCache(Payload(), _account.Id);
         await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
@@ -129,10 +129,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal(SyncProblem.SignInExpired, session.Problem);
         Assert.Single(session.Items);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task One_expired_account_does_not_block_another()
+    public void One_expired_account_does_not_block_another() => UiThread.Run(async () =>
     {
         var other = TestAccounts.Saved("other@example.com");
         _store.Save(other);
@@ -150,10 +150,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Contains("/api/sync", Paths(secondServer, requests));
         await first.DisposeAsync();
         await second.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task Only_the_named_items_are_fetched()
+    public void Only_the_named_items_are_fetched() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var kept = session.Items[0];
@@ -169,10 +169,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal("c2", Assert.Single(session.Items).Id);
         Assert.Equal("c2", Assert.Single(VaultDecoder.Decode(_store.LoadCache(_account.Id)!, TestCrypto.Key()).Items).Id);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task More_than_twenty_items_are_a_full_sync()
+    public void More_than_twenty_items_are_a_full_sync() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var requests = server.Requests.Count;
@@ -181,10 +181,10 @@ public sealed class AccountSessionTests : IDisposable
 
         Assert.Equal(["/api/accounts/revision-date", "/api/sync"], Paths(server, requests));
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task Changes_are_gathered_for_800_milliseconds()
+    public void Changes_are_gathered_for_800_milliseconds() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         _ciphers.Add(SampleVault.Login(TestCrypto.Key(), "c2", "Second"));
@@ -204,7 +204,7 @@ public sealed class AccountSessionTests : IDisposable
             Paths(server, requests).Order(StringComparer.Ordinal));
         Assert.Equal(3, session.Items.Count);
         await session.DisposeAsync();
-    }
+    });
 
     /// <summary>Lets the periodic timer fire, and waits for the check it schedules.</summary>
     private async Task TickAsync(AccountSession session)
@@ -222,7 +222,7 @@ public sealed class AccountSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task The_timer_syncs_only_when_the_revision_moved()
+    public void The_timer_syncs_only_when_the_revision_moved() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var requests = server.Requests.Count;
@@ -235,10 +235,10 @@ public sealed class AccountSessionTests : IDisposable
         await TickAsync(session);
         Assert.Contains("/api/sync", Paths(server, requests));
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_refused_access_token_is_renewed_and_the_work_tried_once_more()
+    public void A_refused_access_token_is_renewed_and_the_work_tried_once_more() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var refusals = 1;
@@ -252,10 +252,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal(["/api/accounts/revision-date", "/identity/connect/token", "/api/accounts/revision-date"], Paths(server, requests));
         Assert.Equal(SyncProblem.None, session.Problem);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_server_that_keeps_refusing_is_tried_only_once_more()
+    public void A_server_that_keeps_refusing_is_tried_only_once_more() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         _refuse = request => request.Url.AbsolutePath.EndsWith("/revision-date", StringComparison.Ordinal) ? 401 : null;
@@ -268,10 +268,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal(3, server.Requests.Count - requests);
         Assert.Equal(SyncProblem.SignInExpired, session.Problem);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_change_the_hub_reports_is_fetched()
+    public void A_change_the_hub_reports_is_fetched() => UiThread.Run(async () =>
     {
         var socket = new FakeSocket().Acknowledging();
         var (session, _) = await Resumed((_, _) => Task.FromResult<System.Net.WebSockets.WebSocket>(socket));
@@ -291,7 +291,7 @@ public sealed class AccountSessionTests : IDisposable
         await session.Pending;
         Assert.Equal(["Mail", "From elsewhere"], session.Items.Select(item => item.Name).OrderDescending(StringComparer.Ordinal));
         await session.DisposeAsync();
-    }
+    });
 
     /// <summary><c>[1, {}, nil, "ReceiveMessage", [{Type: 0, Payload: {Id}}]]</c></summary>
     private static byte[] Notification(string id)
@@ -306,7 +306,7 @@ public sealed class AccountSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task A_v2_account_is_not_saved_unless_it_proves_its_keys()
+    public void A_v2_account_is_not_saved_unless_it_proves_its_keys() => UiThread.Run(async () =>
     {
         byte[] bytes =
         [
@@ -328,10 +328,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Null(_store.LoadCache(_account.Id));
         Assert.Empty(session.Items);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_change_is_sent_and_only_that_item_is_fetched()
+    public void A_change_is_sent_and_only_that_item_is_fetched() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var requests = server.Requests.Count;
@@ -340,10 +340,10 @@ public sealed class AccountSessionTests : IDisposable
 
         Assert.Equal(["/api/ciphers/c1", "/api/accounts/revision-date", "/api/ciphers/c1/details"], Paths(server, requests));
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_batch_with_an_item_that_cannot_be_written_sends_nothing()
+    public void A_batch_with_an_item_that_cannot_be_written_sends_nothing() => UiThread.Run(async () =>
     {
         _ciphers.Add(new JsonObject { ["id"] = "future", ["type"] = 99, ["name"] = "2.a|b|c" });
         var (session, server) = await Resumed();
@@ -354,10 +354,10 @@ public sealed class AccountSessionTests : IDisposable
 
         Assert.Equal(requests, server.Requests.Count);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task Without_a_connection_nothing_is_written()
+    public void Without_a_connection_nothing_is_written() => UiThread.Run(async () =>
     {
         _store.SaveCache(Payload(), _account.Id);
         var (session, server) = Open();
@@ -368,10 +368,10 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal(SessionError.Offline, error.Error);
         Assert.Empty(server.Requests);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_closed_session_holds_nothing_and_does_nothing()
+    public void A_closed_session_holds_nothing_and_does_nothing() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var requests = server.Requests.Count;
@@ -383,5 +383,5 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Empty(session.Items);
         Assert.Equal(requests, server.Requests.Count);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.RefreshAsync());
-    }
+    });
 }

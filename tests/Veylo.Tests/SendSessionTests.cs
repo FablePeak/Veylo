@@ -92,7 +92,7 @@ public sealed class SendSessionTests : IDisposable
         new(name, new SendContent.TextSend("made-up-code", true), TestCrypto.Now.AddDays(7));
 
     [Fact]
-    public async Task A_new_send_is_posted_sealed_and_its_link_holds_the_key()
+    public void A_new_send_is_posted_sealed_and_its_link_holds_the_key() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
 
@@ -106,10 +106,10 @@ public sealed class SendSessionTests : IDisposable
         Assert.Equal(SendAuthType.None, (int)request.Json["authType"]!);
         Assert.StartsWith("https://vault.example.test/#/send/s2-access/", link!.AbsoluteUri);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_link_is_not_lost_when_the_sync_after_creating_fails()
+    public void A_link_is_not_lost_when_the_sync_after_creating_fails() => UiThread.Run(async () =>
     {
         var (session, _) = await Resumed();
         _refuse = request => request.Url.AbsolutePath.EndsWith("/sync", StringComparison.Ordinal) ? 500 : null;
@@ -119,10 +119,10 @@ public sealed class SendSessionTests : IDisposable
         Assert.NotNull(link);
         Assert.Equal(SyncProblem.Failed, session.Problem);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task An_edit_leaves_a_blank_password_alone_and_removes_it_only_when_asked()
+    public void An_edit_leaves_a_blank_password_alone_and_removes_it_only_when_asked() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         var send = Assert.Single(session.Sends);
@@ -140,10 +140,10 @@ public sealed class SendSessionTests : IDisposable
 
         Assert.Equal(("PUT", "/api/sends/s1/remove-password"), (server.Requests[1].Method, server.Requests[1].Url.AbsolutePath));
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_deleted_send_leaves_the_list_even_when_the_sync_fails()
+    public void A_deleted_send_leaves_the_list_even_when_the_sync_fails() => UiThread.Run(async () =>
     {
         var (session, server) = await Resumed();
         _refuse = request => request.Url.AbsolutePath.EndsWith("/sync", StringComparison.Ordinal) ? 500 : null;
@@ -153,11 +153,11 @@ public sealed class SendSessionTests : IDisposable
         Assert.Equal(("DELETE", "/api/sends/s1"), (server.Requests[0].Method, server.Requests[0].Url.AbsolutePath));
         Assert.Empty(session.Sends);
         await session.DisposeAsync();
-    }
+    });
 
     /// <summary>The fake answers in text, so the file itself cannot come back: the request for it is what counts.</summary>
     [Fact]
-    public async Task A_self_hosted_file_is_asked_for_by_the_sends_own_id_with_the_password_hashed()
+    public void A_self_hosted_file_is_asked_for_by_the_sends_own_id_with_the_password_hashed() => UiThread.Run(async () =>
     {
         _sends.Add(Stored("s3", new SendDraft("Map", new SendContent.FileSend("map.txt", [1]), TestCrypto.Now.AddDays(1))));
         var (session, server) = await Resumed();
@@ -170,10 +170,10 @@ public sealed class SendSessionTests : IDisposable
         Assert.Equal(SendCrypto.PasswordHash("made-up-passphrase", s_material), (string?)request.Json["password"]);
         Assert.DoesNotContain("made-up-passphrase", request.Body);
         await session.DisposeAsync();
-    }
+    });
 
     [Fact]
-    public async Task A_delete_the_server_refuses_keeps_the_send()
+    public void A_delete_the_server_refuses_keeps_the_send() => UiThread.Run(async () =>
     {
         var (session, _) = await Resumed();
         _refuse = request => request.Method == "DELETE" ? 400 : null;
@@ -182,5 +182,5 @@ public sealed class SendSessionTests : IDisposable
 
         Assert.Single(session.Sends);
         await session.DisposeAsync();
-    }
+    });
 }

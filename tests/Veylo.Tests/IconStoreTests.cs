@@ -54,7 +54,7 @@ public sealed class IconStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task The_least_recently_used_icon_leaves_memory_and_comes_back_from_the_encrypted_disk()
+    public void The_least_recently_used_icon_leaves_memory_and_comes_back_from_the_encrypted_disk() => UiThread.Run(async () =>
     {
         // Room for two 16 x 16 icons.
         using var store = Store(budget: 2048);
@@ -82,10 +82,10 @@ public sealed class IconStoreTests : IDisposable
 
         store.Clear();
         Assert.Empty(Files());
-    }
+    });
 
     [Fact]
-    public async Task Clearing_rejects_a_late_answer_and_keeps_the_request_that_replaced_it()
+    public void Clearing_rejects_a_late_answer_and_keeps_the_request_that_replaced_it() => UiThread.Run(async () =>
     {
         _holdIcons = true;
         using var store = Store();
@@ -105,10 +105,10 @@ public sealed class IconStoreTests : IDisposable
         _pending[1].SetResult(Png(16));
         await replacement;
         Assert.Equal(1, store.Count);
-    }
+    });
 
     [Fact]
-    public async Task Many_hosts_stay_within_the_budget_and_turning_icons_off_hides_them()
+    public void Many_hosts_stay_within_the_budget_and_turning_icons_off_hides_them() => UiThread.Run(async () =>
     {
         using var store = Store(side: 64);
         Assert.Equal(6 * 1024 * 1024, store.MemoryBudget);
@@ -121,10 +121,10 @@ public sealed class IconStoreTests : IDisposable
         Assert.True(store.Count < 1_000);
         _enabled = false;
         Assert.Null(store.Get("host999.test"));
-    }
+    });
 
     [Fact]
-    public async Task Turning_icons_off_drops_an_answer_on_the_way_without_writing_it()
+    public void Turning_icons_off_drops_an_answer_on_the_way_without_writing_it() => UiThread.Run(async () =>
     {
         _holdIcons = true;
         using var store = Store();
@@ -137,10 +137,10 @@ public sealed class IconStoreTests : IDisposable
 
         Assert.Equal(0, store.Count);
         Assert.Empty(Files());
-    }
+    });
 
     [Fact]
-    public async Task An_icon_larger_than_the_budget_is_saved_but_not_kept()
+    public void An_icon_larger_than_the_budget_is_saved_but_not_kept() => UiThread.Run(async () =>
     {
         using var store = Store(budget: 512);
         await Request(store, "a.test");
@@ -148,10 +148,10 @@ public sealed class IconStoreTests : IDisposable
 
         Assert.Equal((0, 0), (store.Count, store.MemoryCost));
         Assert.Single(Files());
-    }
+    });
 
     [Fact]
-    public async Task Clearing_while_the_placeholder_is_awaited_drops_the_icon()
+    public void Clearing_while_the_placeholder_is_awaited_drops_the_icon() => UiThread.Run(async () =>
     {
         _holdPlaceholder = true;
         using var store = Store();
@@ -164,10 +164,10 @@ public sealed class IconStoreTests : IDisposable
 
         Assert.Equal(0, store.Count);
         Assert.Empty(Files());
-    }
+    });
 
     [Fact]
-    public async Task The_server_placeholder_is_not_shown_and_not_asked_for_again()
+    public void The_server_placeholder_is_not_shown_and_not_asked_for_again() => UiThread.Run(async () =>
     {
         var asked = 0;
         using var store = new IconStore(
@@ -184,7 +184,7 @@ public sealed class IconStoreTests : IDisposable
 
         Assert.Equal((0, 1), (store.Count, asked));
         Assert.Empty(Files());
-    }
+    });
 
     [Theory]
     [InlineData("Example.com", "https://vault.example.test/icons/example.com/icon.png")]

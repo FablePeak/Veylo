@@ -108,7 +108,7 @@ public sealed class EditingServiceTests : IDisposable
         Assert.Equal(opens, TempAttachments.CanOpen(name));
 
     [Fact]
-    public async Task Opened_copies_are_deleted_together()
+    public void Opened_copies_are_deleted_together() => UiThread.Run(async () =>
     {
         var copies = new TempAttachments(_folder);
         var path = await copies.WriteAsync("../notes.txt", "made up"u8.ToArray());
@@ -120,7 +120,7 @@ public sealed class EditingServiceTests : IDisposable
 
         Assert.False(File.Exists(path));
         Assert.Empty(Directory.GetDirectories(_folder));
-    }
+    });
 
     [Theory]
     [InlineData("", StrengthLevel.Weak)]

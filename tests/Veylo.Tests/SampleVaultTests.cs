@@ -43,7 +43,7 @@ public sealed class SampleVaultTests
     }
 
     [Fact]
-    public async Task An_item_is_created_changed_trashed_and_deleted()
+    public void An_item_is_created_changed_trashed_and_deleted() => UiThread.Run(async () =>
     {
         var demo = Demo();
         var changes = 0;
@@ -64,10 +64,10 @@ public sealed class SampleVaultTests
         await demo.DeleteForeverAsync(id);
         Assert.DoesNotContain(demo.Items, other => other.Id == id);
         Assert.Equal(7, changes);
-    }
+    });
 
     [Fact]
-    public async Task Folders_and_attachments_change()
+    public void Folders_and_attachments_change() => UiThread.Run(async () =>
     {
         var demo = Demo();
 
@@ -84,5 +84,5 @@ public sealed class SampleVaultTests
         Assert.Equal("made up"u8.ToArray(), await demo.AttachmentContentsAsync("card", file));
         await demo.DeleteAttachmentAsync("card", file.Id);
         Assert.Empty(Item(demo, "card").Attachments);
-    }
+    });
 }

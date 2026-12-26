@@ -400,19 +400,16 @@ public sealed class AccountTests : IDisposable
     public async Task A_vault_opened_while_the_password_changes_takes_the_new_one()
     {
         var page = await Connected();
-        Task<bool>? unlock = null;
-        _answer = request =>
-        {
-            if (unlock is null && request.Url.AbsolutePath.EndsWith("/accounts/password", StringComparison.Ordinal))
-            {
-                unlock = page.App.UnlockAsync(_account.Id, SampleVault.Password);
-            }
+        // The old password opens the vault only until the new one is saved, so the server answers after that.
+        var opened = new TaskCompletionSource();
+        _server.Hold = request =>
+            request.Url.AbsolutePath.EndsWith("/accounts/password", StringComparison.Ordinal) ? opened.Task : Task.CompletedTask;
 
-            return null;
-        };
-
-        Finish(page, page.App.ChangeMasterPasswordAsync(_account.Id, SampleVault.Password, NewPassword, Pbkdf2, null));
-        Assert.True(Finish(page, unlock!));
+        var change = page.App.ChangeMasterPasswordAsync(_account.Id, SampleVault.Password, NewPassword, Pbkdf2, null);
+        page.WaitFor(() => Sent("/accounts/password") == 1);
+        Assert.True(Finish(page, page.App.UnlockAsync(_account.Id, SampleVault.Password)));
+        opened.SetResult();
+        Finish(page, change);
 
         var session = page.App.Session(_account.Id)!;
         Assert.NotEmpty(Finish(page, session.PasswordHashAsync(NewPassword)));

@@ -177,7 +177,7 @@ sealed class PageHost : IDisposable
     /// <summary>Selecting goes through a cell, as a user's click does.</summary>
     public void Select(string name) => Click(FirstCell(Rows().Single(row => FirstCell(row).TextContent.Trim() == name)));
 
-    sealed class Queue : SynchronizationContext
+    internal sealed class Queue : SynchronizationContext
     {
         readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _work = new();
 

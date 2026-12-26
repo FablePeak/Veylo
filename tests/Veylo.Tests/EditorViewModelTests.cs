@@ -41,7 +41,7 @@ public sealed class EditorViewModelTests : IAsyncDisposable
     };
 
     [Fact]
-    public async Task A_name_that_is_a_hidden_value_is_not_saved_as_the_title()
+    public void A_name_that_is_a_hidden_value_is_not_saved_as_the_title() => UiThread.Run(async () =>
     {
         var editor = new EditorViewModel(_app, new EditorMode.Create(ItemKind.Note)) { Name = "made-up-secret" };
         editor.AddField();
@@ -52,10 +52,10 @@ public sealed class EditorViewModelTests : IAsyncDisposable
         Assert.True(await editor.SaveAsync());
 
         Assert.Equal("Item", Assert.Single(_source.Created).Edit.Name);
-    }
+    });
 
     [Fact]
-    public async Task A_new_login_can_keep_only_the_site()
+    public void A_new_login_can_keep_only_the_site() => UiThread.Run(async () =>
     {
         _app.SetNewItemSiteOnly(true);
         var editor = new EditorViewModel(_app, new EditorMode.Create(ItemKind.Login)) { Name = "Mail" };
@@ -69,10 +69,10 @@ public sealed class EditorViewModelTests : IAsyncDisposable
         var edit = Assert.Single(_source.Created).Edit;
         Assert.Equal(["https://mail.example.com", "https://mail.example.com/exact/path"], edit.Uris!);
         Assert.Equal(UriMatch.Exact, edit.UriMatches!["https://mail.example.com/exact/path"]);
-    }
+    });
 
     [Fact]
-    public async Task Moving_to_an_organization_saves_first_leaves_the_folder_and_shares()
+    public void Moving_to_an_organization_saves_first_leaves_the_folder_and_shares() => UiThread.Run(async () =>
     {
         _source.Organizations = [Organization()];
         var editor = Edit(Item() with { FolderId = "w" });
@@ -86,7 +86,7 @@ public sealed class EditorViewModelTests : IAsyncDisposable
         var (_, edit) = Assert.Single(_source.Updated);
         Assert.Equal(new CipherEdit { Name = "Mail 2", Folder = new FolderChoice(null) }, edit);
         Assert.Equal(["share item org shared"], _source.Calls);
-    }
+    });
 
     [Fact]
     public void An_organization_item_needs_a_collection()
@@ -101,7 +101,7 @@ public sealed class EditorViewModelTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_replaced_or_renamed_file_is_uploaded_before_the_old_one_is_deleted()
+    public void A_replaced_or_renamed_file_is_uploaded_before_the_old_one_is_deleted() => UiThread.Run(async () =>
     {
         _source.Files["a"] = [1];
         _source.Files["b"] = [2];
@@ -131,10 +131,10 @@ public sealed class EditorViewModelTests : IAsyncDisposable
             _source.Calls);
         Assert.Empty(_source.Updated);
         Assert.Null(editor.AttachmentProblem);
-    }
+    });
 
     [Fact]
-    public async Task An_item_saved_without_its_file_counts_as_saved_and_says_what_is_missing()
+    public void An_item_saved_without_its_file_counts_as_saved_and_says_what_is_missing() => UiThread.Run(async () =>
     {
         var editor = new EditorViewModel(_app, new EditorMode.Create(ItemKind.Note)) { Name = "Note" };
         editor.AddFile("a.txt", [1]);
@@ -144,7 +144,7 @@ public sealed class EditorViewModelTests : IAsyncDisposable
 
         Assert.Single(_source.Created);
         Assert.StartsWith("The item was saved, but an attachment wasn't:", editor.AttachmentProblem);
-    }
+    });
 
     [Fact]
     public void A_new_ssh_key_fills_the_three_properties()
@@ -197,7 +197,7 @@ public sealed class EditorViewModelTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_change_that_was_taken_back_is_not_a_change()
+    public void A_change_that_was_taken_back_is_not_a_change() => UiThread.Run(async () =>
     {
         var editor = Edit(Item() with { Notes = "note" });
         editor.Notes = "other";
@@ -208,5 +208,5 @@ public sealed class EditorViewModelTests : IAsyncDisposable
         Assert.False(editor.IsDirty);
         Assert.True(await editor.SaveAsync());
         Assert.Empty(_source.Updated);
-    }
+    });
 }

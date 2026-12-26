@@ -23,6 +23,9 @@ internal sealed class FakeServer(Func<Received, Reply> answer) : HttpMessageHand
 {
     public List<Received> Requests { get; } = [];
 
+    /// <summary>A request is answered when this is done; for what must happen while the server is asked.</summary>
+    public Func<Received, Task>? Hold { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var headers = request.Headers.ToDictionary(
@@ -31,6 +34,7 @@ internal sealed class FakeServer(Func<Received, Reply> answer) : HttpMessageHand
         var received = new Received(
             request.Method.Method, request.RequestUri!, headers, body, request.Content?.Headers.ContentType?.ToString());
         Requests.Add(received);
+        if (Hold is { } hold) await hold(received);
 
         var reply = answer(received);
         var response = new HttpResponseMessage((HttpStatusCode)reply.Status)

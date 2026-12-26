@@ -7,7 +7,7 @@ namespace Veylo.Tests;
 public class SingleFlightTests
 {
     [Fact]
-    public async Task Overlapping_calls_share_one_run()
+    public void Overlapping_calls_share_one_run() => UiThread.Run(async () =>
     {
         var flight = new SingleFlight();
         var runs = 0;
@@ -27,10 +27,10 @@ public class SingleFlightTests
 
         Assert.Equal(1, runs);
         Assert.False(flight.IsRunning);
-    }
+    });
 
     [Fact]
-    public async Task Sequential_calls_each_run()
+    public void Sequential_calls_each_run() => UiThread.Run(async () =>
     {
         var flight = new SingleFlight();
         var runs = 0;
@@ -45,10 +45,10 @@ public class SingleFlightTests
 
         Assert.Equal(2, runs);
         Assert.False(flight.IsRunning);
-    }
+    });
 
     [Fact]
-    public async Task A_failure_is_shared_and_cleared()
+    public void A_failure_is_shared_and_cleared() => UiThread.Run(async () =>
     {
         var flight = new SingleFlight();
         var gate = new TaskCompletionSource();
@@ -72,10 +72,10 @@ public class SingleFlightTests
             return Task.CompletedTask;
         });
         Assert.True(ran);
-    }
+    });
 
     [Fact]
-    public async Task Wait_returns_after_the_run_ends_however_it_ends()
+    public void Wait_returns_after_the_run_ends_however_it_ends() => UiThread.Run(async () =>
     {
         var flight = new SingleFlight();
         var gate = new TaskCompletionSource();
@@ -87,10 +87,10 @@ public class SingleFlightTests
         await waiting;
 
         Assert.True(run.IsFaulted);
-    }
+    });
 
     [Fact]
-    public async Task Cancel_stops_the_run_and_lets_a_new_one_start()
+    public void Cancel_stops_the_run_and_lets_a_new_one_start() => UiThread.Run(async () =>
     {
         var flight = new SingleFlight();
         var first = flight.RunAsync(cancel => Task.Delay(Timeout.Infinite, cancel));
@@ -99,7 +99,7 @@ public class SingleFlightTests
 
         Assert.False(flight.IsRunning);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
-    }
+    });
 }
 
 /// <summary>Upstream FolderTreeTests.</summary>
