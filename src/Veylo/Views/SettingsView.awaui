@@ -3,14 +3,29 @@
 {
     <AccountView App="@App" AccountId="@AccountPage" T="@T" OnBack="ClosePage" />
 }
+else if (Section == SettingsSection.Help)
+{
+    <HelpView App="@App" T="@T" OnBack="BackToAbout" OnShortcuts="ShowKeys" />
+}
+else if (Section == SettingsSection.Keys)
+{
+    <KeyboardShortcutsView App="@App" T="@T" OnBack="BackToShortcuts" />
+}
 else
 {
 <div class="centered">
     @{ _ = Revision.State.Value; }
-    <div class="card">
+    <div class="card settings" id="settings-page">
         <text class="title">@T.Settings</text>
-        <text class="label">@T.General</text>
+        <div class="row tabs" role="group" aria-label="@T.SettingsPages">
+            @foreach (var tab in Tabs)
+            {
+                <Button @key="tab" Id="@("tab-" + tab)" IsAccent="@(Section == tab)" @onclick="() => Show(tab)">@TabName(tab)</Button>
+            }
+        </div>
 
+        @if (Section == SettingsSection.General)
+        {
         <text class="label">@T.Language</text>
         <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
                   SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
@@ -25,8 +40,53 @@ else
             @T.NewItemSiteOnly
         </CheckBox>
 
-        <text class="title section">@T.Security</text>
+        @if (App.Services.OpenPage is not null)
+        {
+            <CheckBox Id="match-open-page" IsChecked="@App.MatchOpenPage" IsCheckedChanged="@(v => App.SetMatchOpenPage(v == true))">
+                @T.MatchOpenPage
+            </CheckBox>
+            <text class="hint">@T.MatchOpenPageHelp</text>
+        }
 
+        <CheckBox Id="keep-in-tray" IsChecked="@App.KeepInTray" IsCheckedChanged="@(v => App.SetKeepInTray(v == true))">
+            @T.KeepInTray
+        </CheckBox>
+        <text class="hint">@T.KeepInTrayHelp</text>
+
+        @if (App.Services.StartAtLogin is not null)
+        {
+            <CheckBox Id="open-at-login" IsChecked="@App.OpensAtLogin" IsCheckedChanged="@(v => SetOpenAtLogin(v == true))">
+                @T.OpenAtLogin
+            </CheckBox>
+            @if (LoginFailed)
+            {
+                <text class="warning">@T.OpenAtLoginFailed</text>
+            }
+        }
+
+        <CheckBox Id="reduce-motion" IsChecked="@App.ReduceMotion" IsCheckedChanged="@(v => App.SetReduceMotion(v == true))">
+            @T.ReduceMotion
+        </CheckBox>
+        <text class="hint">@T.ReduceMotionHelp</text>
+
+        <CheckBox Id="reduce-transparency" IsChecked="@App.ReduceTransparency"
+                  IsCheckedChanged="@(v => App.SetReduceTransparency(v == true))">
+            @T.ReduceTransparency
+        </CheckBox>
+        <text class="hint">@T.ReduceTransparencyHelp</text>
+
+        @if (App.Phase is AppPhase.Vault)
+        {
+            <text class="title section">@T.ImportAndExport</text>
+            <div class="row">
+                <Button Id="settings-import" @onclick="Import">@T.ImportTitle</Button>
+                <Button Id="settings-export" @onclick="Export">@T.ExportTitle</Button>
+            </div>
+        }
+        }
+
+        @if (Section == SettingsSection.Security)
+        {
         <text class="label">@T.LockAfterInactivity</text>
         <ComboBox Id="lock-after" AriaLabel="@T.LockAfterInactivity" ItemsSource="@Times"
                   SelectedIndex="@Array.IndexOf(Minutes, App.AutoLockMinutes)" SelectedIndexChanged="ChooseMinutes" />
@@ -47,8 +107,15 @@ else
             @T.HideFromCapture
         </CheckBox>
         <text class="hint">@T.HideFromCaptureHelp</text>
+        }
 
-        @if (!App.IsDemo)
+        @if (Section == SettingsSection.Accounts)
+        {
+        @if (App.IsDemo)
+        {
+            <text class="hint">@T.DemoHasNoAccounts</text>
+        }
+        else
         {
             @foreach (var account in App.Accounts)
             {
@@ -139,23 +206,34 @@ else
             }
         }
 
-        @if (!App.IsDemo)
+        }
+
+        @if (Section == SettingsSection.Server)
+        {
+        @if (App.IsDemo)
+        {
+            <text class="hint">@T.DemoHasNoAccounts</text>
+        }
+        else
         {
             <ServerSettingsView App="@App" T="@T" Version="@App.Revision" />
         }
-
-        <text class="title section">@T.Shortcuts</text>
-        <CheckBox Id="keep-in-tray" IsChecked="@App.KeepInTray" IsCheckedChanged="@(v => App.SetKeepInTray(v == true))">
-            @T.KeepInTray
-        </CheckBox>
-        <text class="hint">@T.KeepInTrayHelp</text>
-        @if (App.Services.OpenPage is not null)
-        {
-            <CheckBox Id="match-open-page" IsChecked="@App.MatchOpenPage" IsCheckedChanged="@(v => App.SetMatchOpenPage(v == true))">
-                @T.MatchOpenPage
-            </CheckBox>
-            <text class="hint">@T.MatchOpenPageHelp</text>
         }
+
+        @if (Section == SettingsSection.Browser)
+        {
+        @if (App.Services.BrowserRegistrar is not null)
+        {
+            <BrowserSettingsView App="@App" T="@T" Version="@App.Revision" />
+        }
+        else
+        {
+            <text class="hint">@T.NoBrowserHere</text>
+        }
+        }
+
+        @if (Section == SettingsSection.Shortcuts)
+        {
         <div class="group" @onkeydown="Record">
             @foreach (var action in HotKeyActions)
             {
@@ -173,13 +251,14 @@ else
             }
         </div>
 
-        <text class="label">@T.KeyboardShortcuts</text>
-        @foreach (var (keys, what) in InAppShortcuts)
+        <div class="row">
+            <Button Id="show-shortcuts" @onclick="ShowKeys">@T.ShowShortcuts</Button>
+        </div>
+        }
+
+        @if (Section == SettingsSection.About)
         {
-            <div @key="keys" class="row">
-                <text class="hint grow">@what</text>
-                <text class="hint">@keys</text>
-            </div>
+            <AboutView T="@T" OnHelp="ShowHelp" OnShortcuts="ShowKeys" />
         }
 
         <div class="row">
@@ -202,6 +281,7 @@ else
     [State] bool _afterRestart = true;
     [State] bool _settingPin;
     [State] bool _pinFailed;
+    [State] bool _loginFailed;
     [State] HotKeyAction? _recording;
 
     static readonly HotKeyAction[] HotKeyActions = Enum.GetValues<HotKeyAction>();
@@ -214,22 +294,41 @@ else
         _ => T.ShortcutLock,
     };
 
-    IReadOnlyList<(string Keys, string What)> InAppShortcuts =>
+    static readonly SettingsSection[] Tabs =
     [
-        ("Ctrl+K", T.SearchAndCommands),
-        ("Tab", T.Actions),
-        ("Ctrl+Enter", T.CopyNamed(T.Label(FieldLabel.Password))),
-        ("Ctrl+Shift+C", T.CopyNamed(T.Label(FieldLabel.Username))),
-        ("Alt+Enter", T.CopyNamed(T.OneTimeCode)),
-        ("Shift+Enter", T.OpenWebsite),
-        ("type:card", T.Cards),
-        ("#Work, folder:Work", T.Folders),
-        ("is:favorite", T.Favorites),
-        ("has:otp", T.HasOneTimeCode),
-        ("has:passkey", T.HasPasskeyFilter),
-        ("is:weak", T.WeakOrReused),
-        ("vault:personal", T.MyVault),
+        SettingsSection.General, SettingsSection.Accounts, SettingsSection.Security, SettingsSection.Shortcuts,
+        SettingsSection.Server, SettingsSection.Browser, SettingsSection.About,
     ];
+
+    string TabName(SettingsSection tab) => tab switch
+    {
+        SettingsSection.General => T.General,
+        SettingsSection.Accounts => T.Accounts,
+        SettingsSection.Security => T.Security,
+        SettingsSection.Shortcuts => T.Shortcuts,
+        SettingsSection.Server => T.Server,
+        SettingsSection.Browser => T.BrowserPage,
+        _ => T.About,
+    };
+
+    // What was half done on one page does not wait on another.
+    void Show(SettingsSection section)
+    {
+        Recording = null;
+        Leaving = "";
+        ClosePin();
+        SectionChanged(section);
+    }
+
+    void ShowKeys() => Show(SettingsSection.Keys);
+
+    void ShowHelp() => Show(SettingsSection.Help);
+
+    void BackToAbout() => Show(SettingsSection.About);
+
+    void BackToShortcuts() => Show(SettingsSection.Shortcuts);
+
+    void SetOpenAtLogin(bool open) => LoginFailed = !App.SetOpenAtLogin(open);
 
     void Remove(HotKeyAction action)
     {
@@ -257,6 +356,8 @@ else
     public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
     public Action OnDone { get; set; } = null!;
+    public SettingsSection Section { get; set; }
+    public Action<SettingsSection> SectionChanged { get; set; } = null!;
 
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(App, nameof(App.Revision), app => app.Revision);
@@ -291,6 +392,11 @@ else
     protected override void OnUnmount() => _revision?.Dispose();
 
     void Stay() => Leaving = "";
+
+    // Both close the settings: their dialogs lie over the vault.
+    void Import() => App.Request(shell => shell.Actions.OpenImport());
+
+    void Export() => App.Request(shell => shell.Actions.OpenExport());
 
     void ClosePage() => AccountPage = "";
 
@@ -368,5 +474,8 @@ else
 
 <style global>
     .section { font-size: 16px; margin-top: 12px; }
+    /* At the top, so that the tabs stay where they are from page to page. */
+    .card.settings { width: 560px; max-width: 100%; margin: 0; }
+    .row.tabs { flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
     .account { border-top: 1px solid var(--aw-border); padding-top: 8px; margin-top: 8px; }
 </style>

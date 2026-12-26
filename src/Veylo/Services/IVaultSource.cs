@@ -81,6 +81,22 @@ public interface IVaultSource : IAsyncDisposable
 
     Task DeleteAttachmentAsync(string itemId, string attachmentId);
 
+    // Import and export
+
+    /// <summary>Organizations whose vault this account may import into and export.</summary>
+    IReadOnlyList<Grouping> TransferOrganizations => [];
+
+    /// <summary>The personal vault, or an organization's, as a file.</summary>
+    Task<ExportFile> ExportAsync(ExportFormat format, string? filePassword = null, string? organizationId = null);
+
+    /// <exception cref="ImportException">The file cannot be imported.</exception>
+    Task<ImportPreview> PreviewImportAsync(byte[] data, string? password = null);
+
+    /// <summary>Sends the items to the vault, each request once.</summary>
+    /// <returns>False when everything was confirmed but the sync after it failed.</returns>
+    /// <exception cref="ImportDeliveryException">A request was not confirmed; nothing after it was sent.</exception>
+    Task<bool> ImportAsync(IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders, string? organizationId = null);
+
     // Sends
 
     /// <summary>The link that opens a Send, or null when the server has no web vault address.</summary>

@@ -1,0 +1,43 @@
+@using AwAUI.Platform
+
+<div class="overlay">
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog transfer" id="saves-dialog" role="dialog" aria-modal="true" aria-label="@T.LoginsToSaveTitle" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@T.LoginsToSaveTitle</text>
+            <div class="editor-body">
+                @foreach (var save in App.Browser.PendingSaves.ToList())
+                {
+                    <div @key="save.Id" class="group pending-save">
+                        <text class="notes">@save.Title(T)</text>
+                        <text class="hint">@save.Detail(T)</text>
+                        <div class="row">
+                            <div class="spacer"></div>
+                            <Button Id="@($"not-now-{save.Id}")" aria-label="@T.SaveForNamed(T.Ignore, save.Host)" @onclick="() => Answer(save, false)">@T.Ignore</Button>
+                            <Button Id="@($"save-{save.Id}")" IsAccent="true" aria-label="@T.SaveForNamed(save.Verb(T), save.Host)" @onclick="() => Answer(save, true)">@save.Verb(T)</Button>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="row">
+                <div class="spacer"></div>
+                <Button Id="saves-close" @onclick="Close">@T.Close</Button>
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    void Answer(PendingLoginSave save, bool keep) => App.AnswerSave(save, keep);
+
+    void Close() => App.ShowSaves(false);
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.PhysicalKey != PhysicalKey.Escape) return;
+        e.PreventDefault();
+        Close();
+    }
+}

@@ -940,3 +940,312 @@ The user approved these terms on 2026-12-26.
 - Any 5xx answer, and a 408, now counts as "may or may not have happened"; before, 500 and Cloudflare's 52x said that nothing was changed.
 - A renewed token that the Credential Manager refuses no longer stops the request, and the "Changing…" notice always ends.
 - A vault unlocked while its master password is being changed takes the new key settings, so the new password is accepted without locking again.
+
+## Phase 13: Import and export
+
+**Status (2026-12-26): done, except the checks against a server and against the official Bitwarden app.** The screens are in English and Vietnamese. Import and Export are opened from Settings and from the palette. See "Deliberate differences" and "Not verified".
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `ImportExport` (CSV) | `Veylo.Vault/Csv.cs` |
+| `ImportExport` (export) | `Veylo.Vault/VaultExport.cs` |
+| `ImportExport` (import, batches, request bodies) | `Veylo.Vault/VaultImport.cs`, `ImportPreview.cs` |
+| `ImportFormats` | `Veylo.Vault/VaultImport.Formats.cs` |
+| `ImportDelivery` | `Veylo.Vault/ImportDelivery.cs` |
+| the duplicate check of `ImportExportView` | `Veylo.Vault/VaultImport.Duplicates.cs` |
+| the import and export parts of `AccountSession` | `Sessions/AccountSession.Transfer.cs` |
+| `ImportSheet`, `ExportSheet` | `ViewModels/ImportViewModel.cs`, `ViewModels/ExportViewModel.cs`, `Views/ImportView.awaui`, `Views/ExportView.awaui`, `Views/TransferFiles.cs` |
+
+No package was added: `.1pux` is read with `ZipArchive`, in memory, with a limit of 64 MiB unpacked. A file over 256 MiB is refused.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `ImportExportTests`, `ImportExportCoverageTests`, `ImportFormatsTests` | every upstream test of the four files, without the two KeePass parsers (their files are tested to be "not supported yet"); `ImportDeliveryTests` is in `ImportExportTests.cs`; the upstream sample files are in `Resources/Import` |
+| `ImportDuplicatesTests` | new: what counts as held already |
+| `TransferSessionTests` | new: the request is encrypted and sent once, a refused one is not sent again, a failed sync after it, export from the synced copy |
+| `TransferPageTests` | new: both dialogs through the page, in English and Vietnamese |
+
+After this phase: 1171 tests pass (202 crypto, 550 vault, 419 app); build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` exits 0.
+
+"Done when": the ported tests pass, and `Every_item_type_comes_back_with_the_same_fields` exports and imports again. Opening a password-protected file with the official Bitwarden app was not possible.
+
+### Checks run in the running app
+
+With `--demo`: Settings, the first screen of Import, the Export dialog and its list of formats. Found and fixed there: both dialogs were as tall as the window.
+
+### Deliberate differences
+
+- KeePass is left out (a decision of the user): `.kdbx`, KeePass XML and KeePassXC CSV files get "not supported yet", and there is no `.kdbx` export.
+- There is no Credential Exchange import or export; it is Apple only.
+- An export counts the items whose key does not open and says so. Upstream leaves them out without a word.
+- A likely duplicate must also be of the same type, and "www." is ignored on both sides. Upstream ignores it only in the file, so it never finds a saved "www." site, and it would skip a card because a note has its name.
+- A batch that was not confirmed is reported and never sent again, and the request does not renew the sign-in by itself, as upstream.
+- There is no menu bar: the two commands are in Settings and in the palette.
+- The demo vault imports into memory and exports its made-up items. It accepts any master password.
+
+### New terms
+
+These await the approval of the user.
+
+| English | Vietnamese |
+| --- | --- |
+| import | nhập (dữ liệu) |
+| export | xuất |
+| file password | mật khẩu tệp |
+| password-protected | có mật khẩu bảo vệ |
+| likely duplicate | mục có vẻ bị trùng |
+| not encrypted | không mã hoá |
+
+### Not verified
+
+- **An import against a real server** (personal and organization), and what the server answers to a large one.
+- That the official Bitwarden app opens a password-protected export. The file is written as the upstream test and Bitwarden describe it, and a file made by an independent implementation is read.
+- Files from the current versions of the other password managers: only the upstream samples and hand-made files were read.
+
+### For later phases
+
+- Phase 15 (parity): attachments and the Trash are not exported, as upstream.
+
+## Phase 14: Browser extension and host
+
+**Status (2026-12-26): done; Firefox not tried.** The extension is in `extension/`, the host is `Veylo.BrowserHost`, and the app's side is off until it is turned on in Settings. Tried in Edge with a temporary profile and made-up data. See "Deliberate differences" and "Not verified".
+
+### Swift and TypeScript to C#
+
+| Upstream | Here |
+| --- | --- |
+| `BrowserExtension/WebExtension` | `extension/`, renamed, with `en` and `vi`, without Safari |
+| the browser commands of `CLIBridge` | `Browser/BrowserBridge.cs`, `Browser/BrowserBridge.Saves.cs`, `State/AppModel.Browser.cs`, `Veylo.Bridge/BrowserMessages.cs` |
+| `NativeHost` | `Veylo.Bridge/NativeHost.cs`, `HostRelay.cs`, `Frames.cs`, `BridgePipe.cs`, `PeerProcess.cs`; `Veylo.BrowserHost/Program.cs`; `Veylo.Desktop/BrowserConnection.cs` |
+| `BrowserApprovalIdentity` | `Veylo.Bridge/BrowserIdentity.cs` |
+| `LoginSaveDecision`, `SignInProvider` | `Veylo.Vault/LoginSave.cs`, `SignInProvider.cs` |
+| the approval sheet, the waiting saves, the browser settings, the notifications | `Views/BrowserApprovalView.awaui`, `PendingSavesView.awaui`, `BrowserSettingsView.awaui`, `Tray/QuickAccess.cs` |
+
+The host name is `io.github.fablepeak.veylo`, the Firefox id `veylo@fablepeak.github.io` and the Chromium id `dadkddpagjdhamdmfgcibobbkgeijfaa`. The extension's private key is not in the repository; the public key is in `extension/wxt.config.ts`.
+
+The host and the app talk over a named pipe that only the same Windows user can open. Both ends check the other: the app answers only the `Veylo.BrowserHost.exe` beside it, and the host talks only to the `Veylo.Desktop.exe` beside it. Frames are limited to 1 MiB.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `LoginSaveTests` | every upstream case of `LoginSaveDecisionTests` and `SignInWithTests`, and the remembered "Sign in with" |
+| `BridgeTests` | the host's relay, the manifests and registry keys (with a fake registry), which browser is asking, the pipe (Windows), and that host and extension agree on name and ids |
+| `BrowserBridgeTests` | new: a test for each rule of the plan |
+| `BrowserPageTests` | new: the approval dialog, the waiting saves and the settings through the page |
+| `extension/` (`pnpm test`) | the upstream tests without Safari's, and that both languages have the same keys |
+
+After this phase: 1275 .NET tests pass (202 crypto, 571 vault, 502 app); `pnpm test` 113 pass and `pnpm compile` is clean; build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` exits 0; `eng/publish.ps1` exits 0 and also asks the published host one question.
+
+"Done when": `pnpm test` and `pnpm compile` pass, the bridge has a test for each rule, and the list below was tried in Edge. Firefox is missing, see "Not verified".
+
+### Checks run in a real browser
+
+Edge 159 with a new temporary profile, the built extension, the published program and a made-up site on this computer:
+
+- Connect in Settings wrote the key under `HKCU` and the manifest beside the program; no key of that name existed before.
+- A generated password from the extension; the offer to save on sign-up, and saving.
+- Filling: Veylo asked, naming Edge, the item and the site; Deny left the page empty; Allow filled both fields.
+- Updating the password from a change form; a later fill gave the new password, without asking again within the ten minutes.
+- With the app closed: "Veylo isn't running". With no vault open (a normal start without an account): "The vault is locked".
+- Remove in Settings took the key and the manifest away.
+
+Found and fixed there: the close button of the extension's cards had lost its style with the removal of Safari's banner. Everything the trial wrote was removed.
+
+### Deliberate differences
+
+- A login that asks for the master password asks for it in the approval, and so does updating it. It is never copied from the browser's menu.
+- Unlocking happens in the main window; there is no choice of a palette or menu bar for it.
+- Settings shows whether a browser is connected, not when it was last used.
+- The browsers are a fixed list (Chrome, Edge, Firefox, Chromium, Brave, Vivaldi). Upstream also looks for others by their profile folders.
+- A site with an international name is compared as it is written.
+- There is no Safari extension.
+- In the approval dialog, Deny (or the password box) has the focus, so a key still on its way can only refuse.
+- Turning the extension on does not turn on start at login.
+- A release does not carry the extension; it is built from the source.
+
+### New terms
+
+These await the approval of the user.
+
+| English | Vietnamese |
+| --- | --- |
+| browser extension | tiện ích trình duyệt |
+| connect (a browser) / connected | kết nối / đã kết nối |
+| allow / deny (a request) | cho phép / không cho phép |
+| fill | điền |
+| suggestion | gợi ý |
+| logins to save | đăng nhập chờ lưu |
+
+### Not verified
+
+- **Firefox**: it is not installed. Its manifest and registry key are tested with a fake registry only.
+- Chrome, Brave, Vivaldi and Chromium: only Edge was tried. Chrome no longer loads an unpacked extension from the command line. Brave and Vivaldi do not document where they look for hosts.
+- Saving through a Windows notification: the trial answered the card in the page.
+- The extension against a real vault, and filling on real sites.
+
+### For later phases
+
+- Phase 15 (`docs/SECURITY.md`): a program of the same Windows user can start the host, and gets names, usernames, generated passwords and the account emails without a question. Filling and copying ask, naming the program. A program can fake which process started the host.
+
+## Phase 15: Finishing and parity check
+
+**Status (2026-12-26): done; see the four "missing" lines below, which the user has not accepted yet.**
+
+### What was added
+
+- Settings is in pages: General, Accounts, Security, Shortcuts, Server, Browser, About (`Views/SettingsView.awaui`, `ViewModels/SettingsSection.cs`).
+- Reduce motion and reduce transparency (`Tray/PageSetup.cs`, `RootPage.awaui`), open at sign-in (`Veylo.Desktop/BrowserConnection.cs`, `RunAtLogin`).
+- A Keyboard Shortcuts page (Ctrl+Shift+/), Help (F1) and About (`Views/KeyboardShortcutsView.awaui`, `HelpView.awaui`, `AboutView.awaui`); Ctrl+F goes to the search box.
+- Found missing by the parity check and added: the password history of an item (`DetailView.awaui`, `DetailViewModel.cs`) and Ctrl+O in the palette for an `ssh://` login.
+- `docs/SECURITY.md`.
+
+### Tests
+
+`SettingsPageTests` (new): each Settings page, the two reduce settings, open at sign-in and its refusal, Help, the key list, Ctrl+F, Ctrl+A, and that every button, box and entry of the main pages, dialogs and editors has a name. `CopyPageTests`, `PaletteTests`, `BrowserBridgeTests`, `ModelTests` and the extension's `GenerateOverlay.test.ts` gained tests for the items above and the fixes below. Totals: 1309 .NET tests (202 crypto, 578 vault, 529 app), 114 extension tests.
+
+Tests without a page that run UI-thread code (`BrowserBridgeTests`, `TransferSessionTests`) use `UiThread.Run`, as the others do.
+
+### Checks run in the published app
+
+The published `--demo` program was driven through UI Automation: making, finding, editing and trashing a login, its password history, one-time codes, Generator, Watchtower, Sends, the palette, every Settings page, open at sign-in on and off (the registry value was written and removed), Help, the key list, Vietnamese, export through the save dialog and an import of a made-up CSV file. Not tried there: unlocking and locking (the demo has no account), attachments, the tray panel, global shortcuts and copying.
+
+It found two things, both fixed: Help named the "Shortcuts" page, which is called "System-wide shortcuts"; and in `--demo` a new item said it was made a month earlier.
+
+Seen and not looked into: after saving a new login, the detail pane showed it while the list still marked the first row.
+
+### Security review
+
+Two reviewers read the program: one the new browser and import and export code, one the rest. No high finding.
+
+| Finding | Done |
+| --- | --- |
+| A program of the same user can start the host and save a **new** login without a question in the app | Kept: the plan says the page's card saves a new login, and that the pipe does not stop malware of the same user. Written in `docs/SECURITY.md`; see "For the user" |
+| Choosing a stricter approval time left approvals already given | Fixed: a change forgets them |
+| One-time codes revealed to one browser covered any other for 60 seconds | Fixed: per browser |
+| The copy and update-password approvals did not name the site | Fixed |
+| A page's script could pick rows of an open menu with key presses it made up | Fixed: the two document listeners act on trusted events only |
+| A space before `ssh://` passed the SSH link filter | Fixed |
+| "Open" handed any `scheme://` website to Windows | Fixed: web pages and `ssh://` only |
+
+Found when this was brought together with `main`, and fixed: a program that opened the pipe and left at once could stop the app from answering any browser until it was started again (`BridgePipeTests`).
+
+The other limits the review listed are in `docs/SECURITY.md`. Logs are `Debug.WriteLine` of exceptions only; secret records hide their `ToString`.
+
+**AwAUI issue 264** (masked fields are readable through UI Automation): Veylo cannot close it. Setting `aria-valuetext` on the inner input hides the value, but AwAUI's text information still holds the whole password. Only replacing the password box would help.
+
+### Parity: "Features that must exist"
+
+Files are under `src/Veylo` unless named otherwise. `Vault.` is `src/Veylo.Vault`. Tests are class names. Nothing here was tried against a real server.
+
+| Feature | State | Where | Test |
+| --- | --- | --- | --- |
+| Several accounts at once | present | `Sessions/AccountSession.cs` | `SessionPartsTests`, `SyncAllTests` |
+| Vaultwarden, self-hosted Bitwarden, US and EU cloud | present | `Vault.ServerEnvironment.cs` | `EnvironmentTests`, `CloudLoginTests` |
+| Password, two-step, new-device verification | present | `Vault.VaultClient.Login.cs`, `Views/SignInView.awaui` | `LoginTests`, `TwoFactorTests`, `SignInPageTests` |
+| SSO | present; the Windows callback was tried in G5 only | `Veylo.Desktop/ProtocolSsoBrowser.cs` | `RegistryTextTests` (the registry text only) |
+| Private CA and extra headers | present | `Vault.ServerTrust.cs`, `Views/ServerSettingsView.awaui` | `ServerTrustTests`, `AccountTests` |
+| Login, card, identity, note, SSH key, bank account, driver's licence, passport | present | `Views/EditorView.awaui` | `DocumentTypesTests`, `EditingPageTests` |
+| Folders, favorites, custom fields, archive, trash, clone | present | `ViewModels/VaultActions.cs` | `EditingPageTests`, `BulkPageTests`, `EditorViewModelTests` |
+| History | present | `Views/DetailView.awaui` | `CopyPageTests` |
+| Attachments | present | `ViewModels/EditorViewModel.cs` | `EditorViewModelTests` |
+| Bulk actions | present | `Views/SelectionView.awaui` | `BulkPageTests` |
+| Organizations, collections | present | `Views/VaultView.awaui`, `DialogView.awaui` | `EditorViewModelTests`, `AccountRequestTests` (no page test of the collections dialog) |
+| Event logs | present | `Views/EventLogView.awaui` | `AccountRequestTests` (request only, no page test) |
+| Read-only when offline | present | `ViewModels/VaultActions.cs` | `EditingPageTests` |
+| Unknown item types read-only | present | `Vault.CipherCompatibility.cs` | `AccountSessionTests`, `TransferPageTests` |
+| Filtered search | present | `ViewModels/VaultViewModel.cs` | `SearchFiltersTests`, `SearchPageTests` |
+| Command palette | present | `Views/PaletteView.awaui` | `PaletteTests` |
+| Global shortcuts | present | `Tray/QuickAccess.cs` | `PaletteTests`; registering with Windows was tried by hand |
+| Tray | present | `Views/TrayPanelView.awaui` | `PaletteTests` |
+| One-time codes, large type, QR scan | present | `Views/CodesView.awaui`, `LargeTypeView.awaui`, `Services/QrScanner.cs` | `PaletteTests`, `PaletteLogicTests` |
+| Auto-lock, PIN | present | `State/AppModel.Protection.cs`, `Vault.PinStore.cs` | `ProtectionPageTests`, `PinStoreTests` |
+| Windows Hello | **missing**, put off by the user | | |
+| Master password re-prompt | present | `ViewModels/VaultActions.cs` | `CopyPageTests` |
+| Clipboard clearing | present | `State/AppModel.Protection.cs` | `CopyPageTests` |
+| Hiding from screen capture | present | `Veylo.Desktop/WindowGuard.cs` | `ProtectionPageTests` (the setting only) |
+| Watchtower | present | `Views/WatchtowerView.awaui`, `Vault.Watchtower.cs` | `WatchtowerTests`, `WatchtowerPageTests` |
+| Account security, emergency access | present | `Views/AccountSecurityView.awaui`, `EmergencyView.awaui` | `AccountTests` |
+| Generator with history | present | `Views/GeneratorView.awaui` | `GeneratorHistoryTests`, `GeneratorPageTests` |
+| Send, sharing an item by link | present | `Views/SendsView.awaui` | `SendPageTests`, `SendSessionTests` |
+| Import and export | present, without KeePass (excluded) | `Vault.VaultImport.cs`, `VaultExport.cs` | `ImportFormatsTests`, `ImportExportTests`, `TransferPageTests` |
+| Equivalent domains, website icons | present | `Views/DomainsView.awaui`, `Icons/IconStore.cs` | `DomainRulesTests`, `IconStoreTests` |
+| Browser extension | present; Edge tried, Firefox not | `extension/`, `Browser/` | `BrowserBridgeTests`, `pnpm test` |
+| English and Vietnamese | present | `Text/` | `TextTests`, `VietnamesePageTests` |
+
+### Parity: the upstream README, lines 74 to 137
+
+Lines already covered by the table above are not repeated. Excluded by the user and not counted: SSH agent, `tw`, Secrets agent, Auto-Type, KeePass (import and export).
+
+| Upstream | State | Note |
+| --- | --- | --- |
+| Encryption V1 and V2 | present | `VaultV2Tests`, `CipherBlobTests` |
+| Vaults section; several vaults together | different | A filter in the search menu picks one vault or all. No ⌘-click for several |
+| Shared folders nested like your own | different | Listed under each organization with their full names, not as a tree |
+| Move items into a shared vault, change shared folders, live sync | present | `BulkPageTests`, `LiveSyncTests` |
+| Ctrl+click, Shift+click, Ctrl+A, drag into a folder | present | `EditingPageTests`, `SettingsPageTests` |
+| Item history: created, edited, password changed, earlier passwords | present | The list opens in the detail pane, not in its own sheet, with no "how long ago" |
+| Search filters typed or picked, kept between starts | present | `SearchPageTests` |
+| Every shortcut on one page | different | With a search box; it does not highlight the keys you press |
+| Palette puts the page's logins first | present | Browsers only |
+| Palette puts another **app's** logins first | different | Not done; upstream matches native apps too |
+| Enter types user name and password | different | Enter copies (Auto-Type is excluded). Ctrl, Alt and Shift with Enter differ |
+| Ctrl+O connects to an `ssh://` login | present | `PaletteTests` |
+| Global shortcut to fill the page | different | Excluded with Auto-Type; the extension has its own fill shortcut |
+| Menu bar panel: items, codes, generator | present | The tray panel |
+| Menu bar panel shows **the page's logins** | **missing** | Clicking the tray moves the focus off the browser; it needs the last window remembered |
+| New login from the active browser tab | present | `EditingServiceTests`, `PaletteTests` |
+| Two-finger swipes | **missing** | A macOS trackpad gesture |
+| System AutoFill for passwords, passkeys and codes | **missing** | A macOS service; no Windows equivalent is planned. Passkeys are shown, not used |
+| Touch ID or PIN, one touch for every account | different | A PIN unlocks its own account. Windows Hello is put off |
+| Lock timeout per account, or log out | present | `ProtectionPageTests`. There is one Lock button for all accounts |
+| Clipboard countdown in the footer | different | The message names the time and there is a clear-now button; it does not count down |
+| Browser extension browsers | different | Chrome, Edge, Chromium, Brave, Vivaldi, Firefox. Not Arc, Opera, Zen or others; no Safari |
+| Sign-up suggestions, "Save this login?", search and remember, match detection | present | `pnpm test`, `BrowserBridgeTests`, `LoginSaveTests` |
+| App Intents and Shortcuts | **missing** | macOS only; counted with System AutoFill as one "macOS integration" line |
+| Reduce motion, reduce transparency, hide from screenshots | present | Reduce transparency only changes the backdrop of dialogs: the rest is already opaque |
+| Watchtower, account security, emergency access, generator, Send, CA and headers, import list, export | present | As in the first table |
+
+The four missing lines are: the page's logins in the tray panel; two-finger swipes; the macOS integration (System AutoFill, App Intents); and Windows Hello.
+
+### Deliberate differences
+
+- A changed approval time forgets the approvals already given.
+- One-time codes revealed in one browser do not cover another.
+- The website "Open" button is offered for web pages only.
+- Help is eleven short topics written for Veylo, not a port of upstream's guide.
+
+### New terms
+
+These await the approval of the user.
+
+| English | Vietnamese |
+| --- | --- |
+| reduce motion | giảm chuyển động |
+| reduce transparency | giảm độ trong suốt |
+| keyboard shortcuts | phím tắt bàn phím |
+| help | trợ giúp |
+| about | giới thiệu |
+| topic | chủ đề |
+| password history | lịch sử mật khẩu |
+| earlier password | mật khẩu cũ |
+
+### For the user
+
+- Accept or not the four missing lines.
+- Should a new login saved from the page's card also ask in the app? It would close the finding above at the cost of a second click.
+- A release does not carry the extension. Attach its zip to releases, or keep building it from source?
+- Approve the Vietnamese terms of this phase and of Phases 13 and 14.
+
+### Not verified
+
+- A real Vaultwarden or Bitwarden server, as before.
+- High contrast: AwAUI's Fluent theme follows Windows forced colors by itself; the Windows setting was not switched on (the machine's display settings are left alone).
+- A screen reader. Names are checked in AwAUI's accessibility tree. AwAUI 0.3.24 names a number box on the group around it, not on the box.
+- Open at sign-in across a real sign-in: the registry value is written, the machine was not signed out.
+- The extension's trusted-event check in a real browser.
+- The user's own reading of the Vietnamese pages.

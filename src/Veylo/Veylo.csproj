@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Veylo.Vault\Veylo.Vault.csproj" />
+    <ProjectReference Include="..\Veylo.Bridge\Veylo.Bridge.csproj" />
     <PackageReference Include="AwAUI" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Controls.DataGrid" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Markup" Version="$(AwAUIVersion)" />

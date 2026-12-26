@@ -8,7 +8,9 @@ A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your 
 
 Veylo signs in to your account, keeps a copy of your vault on this computer, still encrypted, and sends your changes to the server. With `--demo` it shows made-up sample data instead.
 
-It is a port that is not finished: import and export, the browser extension, unlocking with Windows Hello and starting at login are still missing. What is done and what was not verified is in the [progress notes](docs/plans/triwarden-port-progress.md), what comes next in the [port plan](docs/plans/triwarden-port.md).
+It is a port of Triwarden. Unlocking with Windows Hello is still missing. What is done, what differs from Triwarden and what was not verified is in the [progress notes](docs/plans/triwarden-port-progress.md), the whole scope in the [port plan](docs/plans/triwarden-port.md). Where Veylo's protection ends is in [docs/SECURITY.md](docs/SECURITY.md).
+
+Every shortcut is listed in Veylo itself: Ctrl+Shift+/ shows the list, F1 the help.
 
 The lists below are everything the finished port is allowed to do. Anything else needs approval first.
 
@@ -28,16 +30,25 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 
 | Where | What |
 | --- | --- |
-| Veylo's data folder under `%APPDATA%` | For each account: its settings (server and email are readable), the vault as the server sent it, still encrypted, and, if you turn them on, the PIN and Windows Hello data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
+| Veylo's data folder under `%APPDATA%` | For each account: its settings (server and email are readable), the vault as the server sent it, still encrypted, and, if you turn it on, the PIN data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
 | Windows Credential Manager | The sign-in token, extra server headers, and the key that encrypts the website icons |
 | Where you choose | Exports and saved attachments, **not encrypted unless you choose an encrypted export** |
 | Temporary folder | An attachment you open, deleted when the vault locks |
 | Clipboard | What you copy, kept out of clipboard history and cleared after 30 seconds. A remote desktop or clipboard tool can still take a copy |
-| `HKCU` registry | `Software\Classes\bitwarden` during single sign-on only, then restored. The browser extension's host, when you click Connect. The start-at-login entry, when you turn it on |
+| `HKCU` registry | `Software\Classes\bitwarden` during single sign-on only, then restored. The browser extension's host, when you click Connect next to a browser, removed by Remove. An entry under `Software\Microsoft\Windows\CurrentVersion\Run`, when you turn on "Open Veylo when you sign in to Windows" |
+| Beside the program | For the browser extension, after Connect: a small file that names the host and the one extension allowed to start it. It holds nothing about the vault |
 
 The master password, keys, tokens, passwords and one-time codes are never logged, and are never written to disk in the clear except in an export you ask for.
 
 `--demo` and the tests use made-up data, make no network call and write no vault file.
+
+## Browser extension
+
+The extension in [extension/](extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It talks to Veylo through `Veylo.BrowserHost.exe`, which lies beside the program, and through a pipe that only your Windows user can open. Nothing goes over the network.
+
+It is not in any browser's store, so you build it and load it yourself, as [its README](extension/README.md) says. Then turn on "Allow the browser extension" in Settings and press Connect next to the browser.
+
+The connection is off until you turn it on. Suggestions show names and usernames only. Filling and copying are asked about in Veylo, in a question that names the browser, the item and the site, and nothing is saved without your answer. A program that runs under your own Windows user can start the host too: without asking you it can see the names and usernames of logins, and for anything secret you are asked, with that program's name.
 
 ## Languages
 
@@ -46,6 +57,7 @@ The app is in English and Vietnamese. All documentation is in English.
 ## Requirements
 
 - .NET 11 SDK
+- For the browser extension: Node.js 24 and pnpm
 - For a NativeAOT publish on Windows: PowerShell 7 and the Visual C++ build tools with their CMake. The first publish downloads the source of [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp), checks its SHA-256 and builds it into `artifacts/native`
 
 ## Commands
@@ -72,7 +84,7 @@ GitHub Actions runs two workflows on Windows:
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo` and keeps it as a download for 14 days |
+| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo` and keeps it as a download for 14 days. Tests, type-checks and builds the browser extension |
 | `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the zip file and its SHA-256. Readers of the repository see it only after it is published on GitHub |
 
 The program is not signed, so Windows SmartScreen warns when a downloaded copy is started. To make the same package on your machine:
@@ -89,8 +101,9 @@ The program is not signed, so Windows SmartScreen warns when a downloaded copy i
 | `src/Veylo.Desktop` | Desktop executable, and what needs Windows: the registry, DPAPI, screen capture, SSH |
 | `src/Veylo.Crypto` | Cryptography: keys, encrypted values, one-time codes, the generators |
 | `src/Veylo.Vault` | Server API, vault data, saved accounts and settings, Watchtower |
-| `src/Veylo.Bridge` | Messages between the app and the browser host, empty so far |
-| `src/Veylo.BrowserHost` | Native-messaging host for the browser extension, does nothing so far |
+| `src/Veylo.Bridge` | Messages between the app and the browser host, the pipe, and the registration with browsers |
+| `src/Veylo.BrowserHost` | Native-messaging host for the browser extension |
+| `extension` | The browser extension (TypeScript, WXT and Solid) |
 | `tests/Veylo.Tests` | View model tests and headless UI tests |
 | `tests/Veylo.Crypto.Tests`, `tests/Veylo.Vault.Tests` | Tests of the two libraries |
 | `tests/Veylo.AotCheck` | A small Native AOT program that reads QR codes with the linked library; `eng/publish.ps1` runs it |

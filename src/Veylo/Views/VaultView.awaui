@@ -62,6 +62,10 @@
             {
                 <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Syncing" />
             }
+            @if (SavesWaiting > 0)
+            {
+                <Button Id="pending-saves" IsAccent="true" @onclick="ShowSaves">@T.LoginsToSave(SavesWaiting)</Button>
+            }
             <Button Id="sync" IsEnabled="@(!Vault.IsSyncing)" @onclick="Sync">@T.SyncNow</Button>
             @if (!App.IsDemo)
             {
@@ -224,6 +228,14 @@
     {
         <SendEditorView @key="composer" App="@App" Actions="@Actions" Editor="@composer" T="@T" />
     }
+    @if (Actions.Importer is { } importer)
+    {
+        <ImportView @key="importer" Actions="@Actions" Importer="@importer" T="@T" />
+    }
+    @if (Actions.Exporter is { } exporter)
+    {
+        <ExportView @key="exporter" Actions="@Actions" Exporter="@exporter" T="@T" />
+    }
     @if (Actions.Dialog is { } dialog)
     {
         <DialogView @key="dialog" App="@App" Actions="@Actions" Vault="@Vault" Dialog="@dialog" T="@T" />
@@ -242,6 +254,9 @@
     public VaultActions Actions { get; set; } = null!;
     public AppText T { get; set; } = null!;
     public Action OnSettings { get; set; } = null!;
+
+    // A parameter, so that a save arriving from the browser draws the toolbar again.
+    public int SavesWaiting { get; set; }
 
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Vault, nameof(Vault.Revision), vm => vm.Revision);
@@ -453,15 +468,32 @@
 
     void ClearClipboard() => _ = Actions.ClearClipboardAsync();
 
+    void ShowSaves() => App.ShowSaves(true);
+
     void OnKey(KeyEvent e)
     {
-        if (e.DefaultPrevented || Actions.Editor is not null || Actions.Composer is not null || Actions.Dialog is not null) return;
-        if (e.Key is "z" or "Z" && e.Modifiers == KeyModifiers.Control && Actions.CanUndo)
+        if (e.DefaultPrevented || Actions.Editor is not null || Actions.Composer is not null || Actions.Dialog is not null
+            || Actions.Importer is not null || Actions.Exporter is not null) return;
+        if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control && SearchInput(e.CurrentTarget) is { } search)
+        {
+            e.PreventDefault();
+            search.Focus();
+        }
+        else if (e.Key is "z" or "Z" && e.Modifiers == KeyModifiers.Control && Actions.CanUndo)
         {
             e.PreventDefault();
             Undo();
         }
     }
+
+    // The box inside the search field. The pages of the tools have none.
+    static Element? SearchInput(Element? page) => page is null ? null : Input(Find(page, "vault-search"));
+
+    static Element? Input(Element? element) =>
+        element is null or { Tag: "input" } ? element : element.Children.Select(Input).FirstOrDefault(found => found is not null);
+
+    static Element? Find(Element element, string id) =>
+        element.Id == id ? element : element.Children.Select(child => Find(child, id)).FirstOrDefault(found => found is not null);
 
     Node SidebarEntry(TreeViewItem entry) => entry.Key switch
     {

@@ -654,7 +654,7 @@ public sealed class AccountTests : IDisposable
 
     void OpenAccountPage(PageHost page)
     {
-        page.Click("settings");
+        page.OpenSettings(SettingsSection.Accounts);
         page.Click("account-page-" + _account.Id);
         page.WaitFor(() => page.Has("fingerprint"));
     }
@@ -783,7 +783,7 @@ public sealed class AccountTests : IDisposable
 
         Assert.True(Finish(page, page.App.AddCertificateAsync(Certificate())));
         Assert.Single(new SettingsStore(_folder.Path).Load().TrustedCertificates);
-        page.Click("settings");
+        page.OpenSettings(SettingsSection.Server);
         page.WaitFor(() => page.Has("add-certificate"));
 
         Finish(page, page.App.RemoveCertificateAsync(0));
@@ -796,7 +796,7 @@ public sealed class AccountTests : IDisposable
         var page = await Connected();
         Finish(page, page.App.AddCertificateAsync(Certificate()));
         Finish(page, page.App.SaveHeadersAsync(_account.Id, [new CustomHeader("X-Proxy", "made-up-secret")]));
-        page.Click("settings");
+        page.OpenSettings(SettingsSection.Server);
         page.WaitFor(() => page.Has("add-certificate"));
 
         page.Click(Button(page, "Remove CN=Made-up CA"));

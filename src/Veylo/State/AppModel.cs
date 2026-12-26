@@ -35,6 +35,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _services = services;
         _settings = services.Settings?.Load() ?? new AppSettings { DeviceIdentifier = Connection.NewDeviceIdentifier() };
         Text = TextFor(_settings.Language);
+        Browser = new(this);
+        Browser.PendingSavesChanged += OnPendingSavesChanged;
     }
 
     public AppServices Services => _services;
@@ -261,6 +263,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _watch = null;
         _signInWatch?.Dispose();
         _signInWatch = null;
+        StopBrowser();
         // A value waiting to be cleared does not outlive the app.
         await ClearClipboardAsync(retries: 0);
         foreach (var source in _sources.ToList())

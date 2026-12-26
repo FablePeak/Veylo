@@ -217,6 +217,38 @@ public sealed class PaletteTests : IDisposable
     }
 
     [Fact]
+    public void Ctrl_O_connects_to_a_server_and_does_nothing_for_another_item()
+    {
+        _source.Add(new VaultItem
+        {
+            Id = "id-server",
+            AccountId = _source.Account.Id,
+            Kind = ItemKind.Login,
+            Name = "Server",
+            Uri = "ssh://root@web-1",
+            Uris = ["ssh://root@web-1"],
+        });
+        var app = Model();
+        var palette = new PaletteViewModel(app) { Query = "gitea" };
+        List<bool> closed = [];
+        palette.Closed += closed.Add;
+        var page = _page = new PageHost(app, new PaletteView { App = app, Palette = palette, T = app.Text });
+
+        page.Type("palette-search", "gitea");
+        page.Window.TypeKey(PhysicalKey.KeyO, KeyModifiers.Control);
+        page.Settle();
+        Assert.Empty(closed);
+        Assert.Empty(_requests);
+
+        palette.Query = "server";
+        page.Settle();
+        page.Window.TypeKey(PhysicalKey.KeyO, KeyModifiers.Control);
+        page.Settle();
+        Assert.Single(closed);
+        Assert.Single(_requests);
+    }
+
+    [Fact]
     public void Large_type_shows_each_character_and_escape_leaves_it()
     {
         var app = Model();
@@ -312,7 +344,7 @@ public sealed class PaletteTests : IDisposable
     {
         var app = Model();
         var page = Open(app);
-        page.Click("settings");
+        page.OpenSettings(SettingsSection.Shortcuts);
         Assert.Equal("Ctrl+Shift+Space", app.HotKey(HotKeyAction.Palette));
 
         page.Click("hotkey-Show");
@@ -329,7 +361,7 @@ public sealed class PaletteTests : IDisposable
     {
         var app = Model();
         var page = Open(app);
-        page.Click("settings");
+        page.OpenSettings(SettingsSection.Shortcuts);
 
         app.ReportHotKeys(new HashSet<HotKeyAction> { HotKeyAction.Palette });
         page.Settle();

@@ -1,10 +1,21 @@
 using System.Globalization;
+using Veylo.Bridge;
+using Veylo.Browser;
 using Veylo.Icons;
 using Veylo.Services;
 using Veylo.Sessions;
 using Veylo.Vault;
 
 namespace Veylo.State;
+
+/// <summary>Whether the app starts when the user signs in.</summary>
+public interface IStartAtLogin
+{
+    bool IsOn { get; }
+
+    /// <summary>False when the system did not allow the change.</summary>
+    bool Set(bool on);
+}
 
 /// <summary>What the app needs from outside. The demo has no <see cref="Sessions"/>: no network and no disk.</summary>
 public sealed class AppServices
@@ -31,6 +42,18 @@ public sealed class AppServices
     public IOpenPageReader? OpenPage { get; init; }
 
     public IClipboardAccess? Clipboard { get; set; }
+
+    /// <summary>Where the browser extension's host reaches the app; null where that is not possible.</summary>
+    public IBrowserChannel? BrowserChannel { get; init; }
+
+    /// <summary>Connects browsers to the host beside the app; null where that is not possible.</summary>
+    public BrowserRegistrar? BrowserRegistrar { get; init; }
+
+    /// <summary>Starts the app when the user signs in to Windows; null where that is not possible.</summary>
+    public IStartAtLogin? StartAtLogin { get; init; }
+
+    /// <summary>What a program file says it is, to name a browser in an approval.</summary>
+    public Func<string, string?> ProgramName { get; init; } = _ => null;
 
     /// <summary>Reaches the public services, such as the breach check; null where nothing may go to the network.</summary>
     public HttpMessageHandler? Web { get; init; }

@@ -1,0 +1,124 @@
+<div class="centered">
+    <div class="card settings" id="keys-page">
+        <div class="row">
+            <Button Id="keys-back" @onclick="OnBack">@T.Back</Button>
+            <text class="title grow">@T.ShowShortcuts</text>
+        </div>
+        <TextBox Id="keys-filter" AriaLabel="@T.FindShortcut" Watermark="@T.FindShortcut" Text="@Query"
+                 TextChanged="@(v => Query = v ?? "")" />
+        @{ var shown = Shown(); }
+        @if (shown.Count == 0)
+        {
+            <text class="hint">@T.NoMatchingShortcuts</text>
+        }
+        @foreach (var group in shown)
+        {
+            <div @key="group.Title" class="group">
+                <text class="label">@group.Title</text>
+                @foreach (var (keys, what) in group.Rows)
+                {
+                    <div @key="@(keys + what)" class="row">
+                        <text class="grow">@what</text>
+                        <text class="hint">@keys</text>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    sealed record KeyGroup(string Title, IReadOnlyList<(string Keys, string What)> Rows);
+
+    [State] string _query = "";
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OnBack { get; set; } = null!;
+
+    /// <summary>Every key the app answers to; the ones for any program are those chosen in Settings.</summary>
+    IReadOnlyList<KeyGroup> All()
+    {
+        string Global(HotKeyAction action) => App.HotKey(action) is { Length: > 0 } keys ? keys : T.ShortcutOff;
+        return
+        [
+            new(T.KeysEverywhere,
+            [
+                (Global(HotKeyAction.Palette), T.ShortcutSearch),
+                (Global(HotKeyAction.Show), T.ShortcutShow),
+                (Global(HotKeyAction.Generate), T.ShortcutGenerate),
+                (Global(HotKeyAction.Lock), T.ShortcutLock),
+            ]),
+            new(T.KeysInVeylo,
+            [
+                ("Ctrl+K", T.SearchAndCommands),
+                ("Ctrl+F", T.FocusSearch),
+                ("Ctrl+Z", T.Undo),
+                ("F1", T.Help),
+                ("Ctrl+Shift+/", T.ShowShortcuts),
+            ]),
+            new(T.KeysInSearchBox,
+            [
+                ("↑ ↓", T.ChooseSuggestion),
+                ("Tab", T.AcceptSuggestion),
+                ("↓", T.IntoList),
+                ("Esc", T.ClearSearchStep),
+                ("Backspace", T.RemoveLastFilter),
+            ]),
+            new(T.KeysInList,
+            [
+                ("↑ ↓", T.MoveInList),
+                ($"Ctrl+{T.ClickKey}, Shift+{T.ClickKey}", T.SelectSeveral),
+                ("Ctrl+A", T.SelectAll),
+            ]),
+            new(T.KeysInPalette,
+            [
+                ("↑ ↓", T.ChooseSuggestion),
+                ("Enter", T.RunHighlighted),
+                ("Tab, →", T.ShowActions),
+                ("Esc", T.GoBack),
+                ("Ctrl+Enter", T.CopyNamed(T.Label(FieldLabel.Password))),
+                ("Ctrl+Shift+C", T.CopyNamed(T.Label(FieldLabel.Username))),
+                ("Alt+Enter", T.CopyNamed(T.OneTimeCode)),
+                ("Shift+Enter", T.OpenWebsite),
+                ("Ctrl+O", T.ConnectSsh),
+            ]),
+            new(T.KeysInDialogs,
+            [
+                ("Tab, Shift+Tab", T.NextControl),
+                ("Enter, Space", T.PressControl),
+                ("Esc", T.CloseDialog),
+            ]),
+            new(T.FiltersToType,
+            [
+                ("type:card", T.Cards),
+                ("#Work, folder:Work", T.Folders),
+                ("is:favorite", T.Favorites),
+                ("has:otp", T.HasOneTimeCode),
+                ("has:passkey", T.HasPasskeyFilter),
+                ("is:weak", T.WeakOrReused),
+                ("vault:personal", T.MyVault),
+            ]),
+        ];
+    }
+
+    // The rows whose key or meaning holds what was typed; a group with none is left out.
+    IReadOnlyList<KeyGroup> Shown()
+    {
+        var query = Query.Trim();
+        if (query.Length == 0) return All();
+        return
+        [
+            .. All()
+                .Select(group => group with
+                {
+                    Rows =
+                    [
+                        .. group.Rows.Where(row => row.What.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                            || row.Keys.Contains(query, StringComparison.OrdinalIgnoreCase)),
+                    ],
+                })
+                .Where(group => group.Rows.Count > 0),
+        ];
+    }
+}

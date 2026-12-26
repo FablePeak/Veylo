@@ -73,6 +73,7 @@
 </FocusScope>
 
 @code {
+    IDisposable? _pageSetup;
     ObservableStateAdapter<int>? _revision;
     ITimer? _timer;
     [State] int _tick;
@@ -88,7 +89,7 @@
 
     protected override void OnMount()
     {
-        if (Root is { } root) PageSetup.Apply(root, Platform, App);
+        if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
         if (SynchronizationContext.Current is not { } ui) return;
         var second = TimeSpan.FromSeconds(1);
         _timer = App.Services.Time.CreateTimer(
@@ -97,6 +98,7 @@
 
     protected override void OnUnmount()
     {
+        _pageSetup?.Dispose();
         _timer?.Dispose();
         _revision?.Dispose();
     }

@@ -3,6 +3,8 @@
 @using AwAUI.Controls.Primitives
 @using AwAUI.Mvvm
 @using AwAUI.Themes.Fluent
+@using Veylo.Bridge
+@using Veylo.Browser
 @using Veylo.Crypto
 @using Veylo.Icons
 @using Veylo.Services

@@ -1,0 +1,51 @@
+<div class="centered">
+    <div class="card settings" id="help-page">
+        <div class="row">
+            <Button Id="help-back" @onclick="OnBack">@T.Back</Button>
+            <text class="title grow">@T.Help</text>
+        </div>
+        <TextBox Id="help-filter" AriaLabel="@T.FindTopic" Watermark="@T.FindTopic" Text="@Query"
+                 TextChanged="@(v => Query = v ?? "")" />
+        @{ var shown = Shown(); }
+        @if (shown.Count == 0)
+        {
+            <text class="hint">@T.NoMatchingTopics</text>
+        }
+        @foreach (var topic in shown)
+        {
+            <div @key="topic.Id" class="group topic">
+                <text class="label">@topic.Title</text>
+                <text>@topic.Body</text>
+            </div>
+        }
+        <div class="row">
+            <Button Id="help-shortcuts" @onclick="OnShortcuts">@T.ShowShortcuts</Button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [State] string _query = "";
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action OnBack { get; set; } = null!;
+    public Action OnShortcuts { get; set; } = null!;
+
+    IReadOnlyList<HelpTopic> Shown()
+    {
+        var topics = T.HelpTopics(App.HotKey(HotKeyAction.Palette));
+        var query = Query.Trim();
+        return query.Length == 0
+            ? topics
+            :
+            [
+                .. topics.Where(topic => topic.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                    || topic.Body.Contains(query, StringComparison.CurrentCultureIgnoreCase)),
+            ];
+    }
+}
+
+<style global>
+    .topic { margin-top: 8px; }
+</style>

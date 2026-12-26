@@ -22,9 +22,40 @@ Veylo's vault logic, cryptography and features are a port to C# of Triwarden, co
 
 This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at <https://mozilla.org/MPL/2.0/>.
 
+## Triwarden's browser extension
+
+`extension/` is the WebExtension of Triwarden at the commit named above, adapted: renamed, with Veylo's own mark, keys and host name, English and Vietnamese, and without the Safari build. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
+
+## Solid and WXT
+
+The built browser extension contains the runtime of Solid (npm package `solid-js`) and helpers of WXT and `@wxt-dev/i18n`. The other packages in `extension/package.json` build and test it and are not part of it. <https://github.com/solidjs/solid>, <https://github.com/wxt-dev/wxt>. MIT License:
+
+```
+Copyright (c) 2016-2025 Ryan Carniato (Solid)
+Copyright (c) Aaron Klinker (WXT)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## oauth-remember-extension
 
-Detection of "Sign in with Google/Apple/…" buttons in the browser extension (`sign-in-with.ts`, ported by Triwarden with a closed provider list; Veylo copies the extension in a later phase). <https://github.com/icaroharry/oauth-remember-extension>. MIT License, as stated in its README (the repository has no separate license file):
+Detection of "Sign in with Google/Apple/…" buttons in the browser extension (`extension/lib/sign-in-with.ts`, ported by Triwarden with a closed provider list). <https://github.com/icaroharry/oauth-remember-extension>. MIT License, as stated in its README (the repository has no separate license file):
 
 ```
 Copyright (c) the oauth-remember-extension authors

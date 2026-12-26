@@ -51,6 +51,25 @@ public sealed partial class AppModel
 
     public void SetHideFromCapture(bool hide) => Change(_settings with { HideFromCapture = hide });
 
+    public bool ReduceMotion => _settings.ReduceMotion;
+
+    public void SetReduceMotion(bool reduce) => Change(_settings with { ReduceMotion = reduce });
+
+    public bool ReduceTransparency => _settings.ReduceTransparency;
+
+    public void SetReduceTransparency(bool reduce) => Change(_settings with { ReduceTransparency = reduce });
+
+    /// <summary>Whether Windows starts the app when the user signs in; the registry is the record of it.</summary>
+    public bool OpensAtLogin => _services.StartAtLogin?.IsOn ?? false;
+
+    /// <summary>False when it could not be changed.</summary>
+    public bool SetOpenAtLogin(bool open)
+    {
+        var done = _services.StartAtLogin?.Set(open) ?? false;
+        Touch();
+        return done;
+    }
+
     SavedAccount? Saved(string accountId) => Accounts.FirstOrDefault(account => account.Id == accountId);
 
     public int AutoLockMinutesFor(string accountId) => Saved(accountId)?.AutoLockMinutes ?? _settings.AutoLockMinutes;
@@ -192,12 +211,22 @@ public sealed partial class AppModel
     /// <summary>Checks the master password of the item's account and, when right, lets the item through for a minute.</summary>
     public async Task<bool> ConfirmAsync(VaultItem item, string password)
     {
-        var check = _services.CheckMasterPassword ?? CheckStoredPassword;
-        if (!await Task.Run(() => check(item.AccountId, password))) return false;
-        NoteActivity();
+        if (!await CheckPasswordAsync(item.AccountId, password)) return false;
         _confirmed[(item.AccountId, item.Id)] = _services.Time.GetUtcNow();
         return true;
     }
+
+    /// <summary>Whether this is the master password of the account.</summary>
+    public async Task<bool> CheckPasswordAsync(string accountId, string password)
+    {
+        var check = _services.CheckMasterPassword ?? (IsDemo ? AcceptAny : (Func<string, string, bool>)CheckStoredPassword);
+        if (!await Task.Run(() => check(accountId, password))) return false;
+        NoteActivity();
+        return true;
+    }
+
+    // The demo has no master password, and only made-up data.
+    static bool AcceptAny(string accountId, string password) => password.Length > 0;
 
     bool CheckStoredPassword(string accountId, string password)
     {

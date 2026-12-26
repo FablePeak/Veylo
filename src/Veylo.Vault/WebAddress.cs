@@ -16,10 +16,12 @@ public static class WebAddress
     /// </summary>
     public static Uri? Link(string address)
     {
-        var text = WithScheme(address);
+        var text = WithScheme(address.Trim());
         if (!text.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase))
         {
-            return Uri.TryCreate(text, UriKind.Absolute, out var link) ? link : null;
+            // Nothing but a web page: another kind of address would start whatever program claims it, and an SSH
+            // link that does not begin like one would pass without the check below.
+            return Uri.TryCreate(text, UriKind.Absolute, out var link) && link.Scheme is "http" or "https" ? link : null;
         }
 
         var authority = text[6..];

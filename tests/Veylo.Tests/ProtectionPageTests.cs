@@ -401,7 +401,7 @@ public sealed class ProtectionPageTests : IDisposable
 
     void SetPin(PageHost page, string pin, bool keepAfterRestart = false)
     {
-        page.Click("settings");
+        page.OpenSettings(SettingsSection.Accounts);
         page.Click("pin-" + _account.Id);
         page.Type("new-pin", pin);
         page.Type("pin-again", pin);

@@ -1,0 +1,238 @@
+@using AwAUI.Platform
+
+<div class="overlay">
+    @{ _ = Revision.State.Value; }
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog transfer" id="import-dialog" role="dialog" aria-modal="true" aria-label="@T.ImportTitle" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@T.ImportTitle</text>
+            <text class="hint">@T.ImportSources</text>
+
+            <div class="editor-body" id="import-body" @ondragover="Over" @ondrop="Dropped">
+                @if (Importer.Stage == ImportStage.Choose || Importer.Stage == ImportStage.Preview)
+                {
+                    @if (Importer.Accounts.Count > 1)
+                    {
+                        <text class="label">@T.Account</text>
+                        <ComboBox Id="import-account" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                                  SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount"
+                                  Placeholder="@T.ChooseAccount" />
+                    }
+                }
+
+                @if (Importer.Stage == ImportStage.Choose)
+                {
+                    @if (Importer.NeedsPassword)
+                    {
+                        <text class="label">@T.FileIsProtected(Importer.FileName ?? "")</text>
+                        <TextBox Id="import-password" AriaLabel="@T.FilePassword" Watermark="@T.FilePassword" IsPassword="true"
+                                 Text="@Importer.FilePassword" TextChanged="Importer.SetFilePassword" OnSubmit="@(_ => Read())" />
+                    }
+                    else
+                    {
+                        <div class="row">
+                            <Button Id="import-choose" IsAccent="true" IsEnabled="@(Importer.Source is not null && !Importer.Busy)"
+                                    @onclick="Choose">@T.ChooseImportFile</Button>
+                            <text class="hint">@T.ImportFileKinds</text>
+                        </div>
+                        <div class="row">
+                            <text class="hint">@T.OrDropFile</text>
+                        </div>
+                    }
+                }
+                else if (Importer.Stage == ImportStage.Preview && Importer.Preview is { } preview)
+                {
+                    <text id="import-source">@($"{Importer.FileName} · {T.ImportFormatName(preview.Format)}")</text>
+                    @if (Importer.Organizations.Count > 0)
+                    {
+                        <text class="label">@T.ImportInto</text>
+                        <ComboBox Id="import-vault" AriaLabel="@T.ImportInto" ItemsSource="@VaultNames"
+                                  SelectedIndex="@VaultIndex" SelectedIndexChanged="ChooseVault" />
+                    }
+                    <div class="group" id="import-counts">
+                        @foreach (var line in Counts)
+                        {
+                            <text @key="line">@line</text>
+                        }
+                    </div>
+                    @if (Importer.DuplicateCount > 0)
+                    {
+                        <CheckBox Id="import-skip-duplicates" IsChecked="@Importer.SkipDuplicates"
+                                  IsCheckedChanged="@(v => Importer.SetSkipDuplicates(v == true))">@T.SkipDuplicates(Importer.DuplicateCount)</CheckBox>
+                        <text class="hint">@T.DuplicatesExplanation</text>
+                    }
+                    @if (preview.Problems.Count > 0)
+                    {
+                        <text class="warning" id="import-problems">@T.CannotImport(preview.Problems.Count)</text>
+                        @foreach (var line in preview.Problems.Take(5).Select(T.ImportProblemText))
+                        {
+                            <text @key="line" class="hint">@line</text>
+                        }
+                    }
+                    <text class="hint">@T.EncryptedBeforeSending</text>
+                    @if (Importer.Source is { CanWrite: false })
+                    {
+                        <text class="warning">@T.ChangesNeedConnection</text>
+                    }
+                }
+                else if (Importer.Stage == ImportStage.Importing)
+                {
+                    <div class="row">
+                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                        <text id="import-working">@T.Importing</text>
+                    </div>
+                }
+                else if (Importer.Stage == ImportStage.Done)
+                {
+                    <text class="subtitle" id="import-done">@T.ImportedCount(Importer.Imported)</text>
+                }
+                else
+                {
+                    <text class="warning" id="import-stopped">@T.ImportStopped</text>
+                }
+
+                @if (Importer.Report is { } report)
+                {
+                    <text id="import-report">@report</text>
+                }
+                @if (Importer.Error is { } error)
+                {
+                    <text class="warning" id="import-error">@error</text>
+                }
+            </div>
+
+            <div class="row">
+                <div class="spacer"></div>
+                @if (Importer.Stage == ImportStage.Choose)
+                {
+                    <Button Id="import-cancel" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                    @if (Importer.NeedsPassword)
+                    {
+                        <Button Id="import-continue" IsAccent="true" IsEnabled="@(Importer.FilePassword.Length > 0 && !Importer.Busy)"
+                                @onclick="Read">@T.Continue</Button>
+                    }
+                }
+                else if (Importer.Stage == ImportStage.Preview)
+                {
+                    <Button Id="import-cancel" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                    <Button Id="import-back" @onclick="Importer.Back">@T.Back</Button>
+                    <Button Id="import-run" IsAccent="true"
+                            IsEnabled="@(Importer.Included.Count > 0 && Importer.Source is { CanWrite: true })"
+                            @onclick="Run">@T.ImportCount(Importer.Included.Count)</Button>
+                }
+                else if (Importer.Stage == ImportStage.Done || Importer.Stage == ImportStage.Interrupted)
+                {
+                    @if (Importer.Report is not null)
+                    {
+                        <Button Id="import-sync" IsEnabled="@(!Importer.Busy)" @onclick="Sync">@T.SyncNow</Button>
+                    }
+                    <Button Id="import-close" IsAccent="true" @onclick="Actions.CancelTransfer">@T.Done</Button>
+                }
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+
+    public VaultActions Actions { get; set; } = null!;
+    public ImportViewModel Importer { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Importer, nameof(ImportViewModel.Revision), vm => vm.Revision);
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    IReadOnlyList<string> AccountNames => [.. Importer.Accounts.Select(source => source.Account.Email)];
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < Importer.Accounts.Count; i++)
+            {
+                if (Importer.Accounts[i].Account.Id == Importer.AccountId) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    IReadOnlyList<string> VaultNames => [T.MyVault, .. Importer.Organizations.Select(organization => organization.Name)];
+
+    int VaultIndex
+    {
+        get
+        {
+            for (var i = 0; i < Importer.Organizations.Count; i++)
+            {
+                if (Importer.Organizations[i].Id == Importer.OrganizationId) return i + 1;
+            }
+
+            return 0;
+        }
+    }
+
+    // What will be imported, by type, then its passkeys and folders.
+    IReadOnlyList<string> Counts
+    {
+        get
+        {
+            var items = Importer.Included;
+            List<string> lines =
+                [.. items.GroupBy(item => item.Type).OrderBy(group => group.Key).Select(group => T.CountOfKind((ItemKind)group.Key, group.Count()))];
+            var passkeys = items.Sum(item => item.PasskeyCredentialIds.Count);
+            if (passkeys > 0) lines.Add(T.PasskeyCount(passkeys));
+            var folders = items.Select(item => item.Folder).OfType<int>().Distinct().Count();
+            if (folders > 0) lines.Add(Importer.OrganizationId is null ? T.FolderCount(folders) : T.CollectionCount(folders));
+            return lines;
+        }
+    }
+
+    void ChooseAccount(int index)
+    {
+        if (index >= 0 && index < Importer.Accounts.Count) Importer.ChooseAccount(Importer.Accounts[index].Account.Id);
+    }
+
+    void ChooseVault(int index)
+    {
+        if (index >= 0 && index <= Importer.Organizations.Count)
+        {
+            Importer.ChooseVault(index == 0 ? null : Importer.Organizations[index - 1].Id);
+        }
+    }
+
+    void Choose() => _ = TransferFiles.OpenAsync(Platform.Files, Importer, T.ImportTitle, T.ImportFileType);
+
+    void Read() => _ = Importer.ReadPreviewAsync();
+
+    bool Accepts(DragEvent e) =>
+        Importer is { Stage: ImportStage.Choose, Source: not null, Busy: false } && e.Data.Files is [_, ..];
+
+    void Over(DragEvent e)
+    {
+        if (!Accepts(e)) return;
+        e.Effect = DragDropEffects.Copy;
+        e.PreventDefault();
+    }
+
+    void Dropped(DragEvent e)
+    {
+        if (!Accepts(e)) return;
+        e.PreventDefault();
+        var file = e.Data.Files[0];
+        _ = Importer.LoadAsync(file.Name, file.OpenReadAsync);
+    }
+
+    void Run() => _ = Importer.ImportAsync();
+
+    void Sync() => _ = Importer.SyncAsync();
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.Key != "Escape" || e.DefaultPrevented) return;
+        e.PreventDefault();
+        Actions.CancelTransfer();
+    }
+}

@@ -7,6 +7,7 @@ using AwAUI.Text.Testing;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
 using Veylo.State;
+using Veylo.ViewModels;
 
 namespace Veylo.Tests;
 
@@ -96,6 +97,13 @@ sealed class PageHost : IDisposable
         Click(All().Last(e => e.Role == Role.Option && e.TextContent.Trim() == entry));
     }
 
+    /// <summary>Opens Settings from the vault or the sign-in screen, on the page of that name.</summary>
+    public void OpenSettings(SettingsSection section)
+    {
+        Click("settings");
+        Click("tab-" + section);
+    }
+
     public bool IsDisabled(string id)
     {
         var host = ById(id);
@@ -112,6 +120,9 @@ sealed class PageHost : IDisposable
     public Element Cell(string name) => Rows().Select(FirstCell).Single(cell => cell.TextContent.Trim() == name);
 
     public string Text => _host.Root.RootElement.TextContent;
+
+    /// <summary>The window as AwAUI draws it, for what the elements do not say.</summary>
+    public UIHost Host => _host;
 
     public void Dispose()
     {

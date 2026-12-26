@@ -313,6 +313,71 @@ public sealed class CopyPageTests : IDisposable
         Assert.True(page.Has("dialog-password"));
     }
 
+    VaultItem WithHistory(bool reprompt = false) => _source.Add(new VaultItem
+    {
+        Id = "shop",
+        AccountId = _source.Account.Id,
+        Kind = ItemKind.Login,
+        Name = "Shop",
+        Password = "made-up-now",
+        Reprompt = reprompt,
+        PasswordRevised = new DateTimeOffset(2026, 10, 6, 12, 0, 0, TimeSpan.Zero),
+        PasswordHistory =
+        [
+            new PastPassword("made-up-older", new DateTimeOffset(2025, 1, 2, 12, 0, 0, TimeSpan.Zero)),
+            new PastPassword("made-up-newer", new DateTimeOffset(2026, 10, 6, 12, 0, 0, TimeSpan.Zero)),
+        ],
+    });
+
+    [Fact]
+    public void Earlier_passwords_are_listed_newest_first_and_hidden_until_revealed()
+    {
+        WithHistory();
+        Login();
+        var page = Open();
+        page.Select("Shop");
+        Assert.Contains("Password updated", page.Text);
+        Assert.False(page.Has("past-passwords"));
+
+        page.Click("password-history");
+        Assert.True(page.Has("past-passwords"));
+        Assert.DoesNotContain("made-up-", page.Text);
+
+        page.Click(Button(page, "Reveal earlier password 1"));
+        Assert.Contains("made-up-newer", page.Text);
+        Assert.DoesNotContain("made-up-older", page.Text);
+
+        page.Click(Button(page, "Copy earlier password 2"));
+        Assert.Equal("made-up-older", _clipboard.Text);
+        Assert.True(_clipboard.Concealed);
+
+        page.Click("reveal-all-past");
+        Assert.Contains("made-up-older", page.Text);
+        page.Click("reveal-all-past");
+        Assert.DoesNotContain("made-up-", page.Text);
+
+        page.Select("Mail");
+        Assert.False(page.Has("password-history"));
+        page.Select("Shop");
+        Assert.False(page.Has("past-passwords"));
+    }
+
+    [Fact]
+    public void Earlier_passwords_of_a_protected_item_ask_for_the_master_password()
+    {
+        WithHistory(reprompt: true);
+        var page = Open();
+        page.Select("Shop");
+
+        page.Click("password-history");
+
+        Assert.True(page.Has("dialog-password"));
+        Assert.False(page.Has("past-passwords"));
+        page.Type("dialog-password", Master);
+        page.Click("dialog-ok");
+        page.WaitFor(() => page.Has("past-passwords"));
+    }
+
     [Fact]
     public void An_ordinary_item_asks_nothing()
     {

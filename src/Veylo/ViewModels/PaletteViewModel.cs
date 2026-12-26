@@ -241,6 +241,22 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         if ((ActionsFor ?? (Highlighted as PaletteEntry.Item)?.Value) is { } item) CopyUsername(item);
     }
 
+    /// <summary>Ctrl+O on the highlighted item: a login whose website is an SSH link connects to it.</summary>
+    public void ConnectSsh()
+    {
+        if ((ActionsFor ?? (Highlighted as PaletteEntry.Item)?.Value) is { } item && SshLink(item) is { } ssh) ConnectSsh(item, ssh);
+    }
+
+    static string? SshLink(VaultItem item) => item.Kind == ItemKind.Login
+        ? item.Websites.FirstOrDefault(site => SshCommand.Arguments(site) is not null)
+        : null;
+
+    void ConnectSsh(VaultItem item, string link)
+    {
+        _app.NoteUsed(item.Id);
+        ToMainWindow(shell => shell.Actions.ConnectSsh(link));
+    }
+
     void CopyUsername(VaultItem item)
     {
         if (item.Username is { Length: > 0 } username) Copy(item, () => username);
@@ -486,13 +502,9 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
     IEnumerable<PaletteCommand> ItemActions(VaultItem item)
     {
         var now = _app.Services.Time;
-        if (item.Kind == ItemKind.Login && item.Websites.FirstOrDefault(site => SshCommand.Arguments(site) is not null) is { } ssh)
+        if (SshLink(item) is { } ssh)
         {
-            yield return new PaletteCommand("ssh", t => t.ConnectSsh, () =>
-            {
-                _app.NoteUsed(item.Id);
-                ToMainWindow(shell => shell.Actions.ConnectSsh(ssh));
-            });
+            yield return new PaletteCommand("ssh", t => t.ConnectSsh, () => ConnectSsh(item, ssh));
         }
 
         if (item.Kind == ItemKind.Login && item.Username is { Length: > 0 } username)
@@ -607,6 +619,12 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
             list.Add(GoCommand("codes", t => t.OneTimeCodes, new VaultFilter.Codes(), "totp 2fa otp authenticator"));
             list.Add(GoCommand("watchtower", t => t.Watchtower, new VaultFilter.Watchtower(),
                 "weak reused breach security yeu dung lai lo bao mat"));
+            list.Add(new PaletteCommand("import", t => t.ImportTitle,
+                () => ToMainWindow(shell => shell.Actions.OpenImport()))
+            { Keywords = "import csv json 1password lastpass bitwarden nhap du lieu" });
+            list.Add(new PaletteCommand("export", t => t.ExportTitle,
+                () => ToMainWindow(shell => shell.Actions.OpenExport()))
+            { Keywords = "export backup csv json xuat sao luu" });
             list.Add(new PaletteCommand("sync", t => t.SyncNow, () =>
             {
                 Close(returnFocus: true);
@@ -666,21 +684,34 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
         list.Add(new PaletteCommand("show", t => t.ShowVeylo, () => ToMainWindow(_ => { })));
         list.Add(new PaletteCommand("shortcuts", t => t.KeyboardShortcuts,
-            () => ToMainWindow(shell => shell.OpenSettings())) { Keywords = "keys hotkeys help phim tat" });
-        list.Add(SettingsCommand("settings", t => t.Settings, "preferences options cai dat"));
+            () => ToMainWindow(shell => shell.OpenSettings(SettingsSection.Keys))) { Keywords = "keys hotkeys help phim tat" });
+        list.Add(new PaletteCommand("help", t => t.Help,
+            () => ToMainWindow(shell => shell.OpenSettings(SettingsSection.Help))) { Keywords = "guide support tro giup huong dan" });
+        list.Add(SettingsCommand("settings", SettingsSection.General, t => t.Settings, "preferences options cai dat"));
 
         // The settings come after every action, so that a shared word such as "lock" lists the action first.
-        list.Add(SettingsCommand("setting-language", t => t.Language, "ngon ngu english vietnamese"));
-        list.Add(SettingsCommand("setting-icons", t => t.ShowWebsiteIcons, "favicon icons bieu tuong"));
-        list.Add(SettingsCommand("setting-lock-after", t => t.LockAfterInactivity, "auto lock timeout idle"));
-        list.Add(SettingsCommand("setting-timeout", t => t.WhenTimedOut, "timeout log out"));
-        list.Add(SettingsCommand("setting-sleep", t => t.LockOnSleep, "sleep screen lock"));
-        list.Add(SettingsCommand("setting-clipboard", t => t.ClearCopiedAfter, "clipboard"));
-        list.Add(SettingsCommand("setting-capture", t => t.HideFromCapture, "privacy screenshot recording"));
-        list.Add(SettingsCommand("setting-pin", t => t.UnlockWithPin, "pin unlock"));
-        list.Add(SettingsCommand("setting-tray", t => t.KeepInTray, "tray background khay"));
-        list.Add(SettingsCommand("setting-shortcuts", t => t.Shortcuts, "hotkey palette show generate lock phim tat"));
-        if (_app.Services.OpenPage is not null) list.Add(SettingsCommand("setting-open-page", t => t.MatchOpenPage, "browser url site trinh duyet"));
+        list.Add(SettingsCommand("setting-language", SettingsSection.General, t => t.Language, "ngon ngu english vietnamese"));
+        list.Add(SettingsCommand("setting-icons", SettingsSection.General, t => t.ShowWebsiteIcons, "favicon icons bieu tuong"));
+        list.Add(SettingsCommand("setting-motion", SettingsSection.General, t => t.ReduceMotion, "animation accessibility chuyen dong"));
+        list.Add(SettingsCommand("setting-lock-after", SettingsSection.Security, t => t.LockAfterInactivity, "auto lock timeout idle"));
+        list.Add(SettingsCommand("setting-timeout", SettingsSection.Security, t => t.WhenTimedOut, "timeout log out"));
+        list.Add(SettingsCommand("setting-sleep", SettingsSection.Security, t => t.LockOnSleep, "sleep screen lock"));
+        list.Add(SettingsCommand("setting-clipboard", SettingsSection.Security, t => t.ClearCopiedAfter, "clipboard"));
+        list.Add(SettingsCommand("setting-capture", SettingsSection.Security, t => t.HideFromCapture, "privacy screenshot recording"));
+        list.Add(SettingsCommand("setting-pin", SettingsSection.Accounts, t => t.UnlockWithPin, "pin unlock"));
+        list.Add(SettingsCommand("setting-tray", SettingsSection.General, t => t.KeepInTray, "tray background khay"));
+        list.Add(SettingsCommand("setting-shortcuts", SettingsSection.Shortcuts, t => t.Shortcuts, "hotkey palette show generate lock phim tat"));
+        if (_app.Services.StartAtLogin is not null)
+        {
+            list.Add(SettingsCommand("setting-login", SettingsSection.General, t => t.OpenAtLogin, "startup autostart khoi dong"));
+        }
+
+        if (_app.Services.BrowserRegistrar is not null)
+        {
+            list.Add(SettingsCommand("setting-browser", SettingsSection.Browser, t => t.BrowserExtension, "extension autofill tien ich"));
+        }
+
+        if (_app.Services.OpenPage is not null) list.Add(SettingsCommand("setting-open-page", SettingsSection.General, t => t.MatchOpenPage, "browser url site trinh duyet"));
         return list;
     }
 
@@ -698,8 +729,8 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         }))
         { Keywords = keywords };
 
-    PaletteCommand SettingsCommand(string id, Func<AppText, string> title, string keywords) =>
-        new(id, title, () => ToMainWindow(shell => shell.OpenSettings())) { Keywords = keywords };
+    PaletteCommand SettingsCommand(string id, SettingsSection section, Func<AppText, string> title, string keywords) =>
+        new(id, title, () => ToMainWindow(shell => shell.OpenSettings(section))) { Keywords = keywords };
 
     public void Dispose()
     {

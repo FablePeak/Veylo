@@ -23,14 +23,48 @@ New-Item -ItemType Directory -Force $Output | Out-Null
 dotnet publish (Join-Path $root 'src/Veylo.Desktop') -c Release -r win-x64 -o $folder "-p:Version=$Version" |
     Tee-Object $log
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
+# The host a browser starts, beside the app.
+dotnet publish (Join-Path $root 'src/Veylo.BrowserHost') -c Release -r win-x64 -o $folder "-p:Version=$Version" |
+    Tee-Object $log -Append
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish of the browser host failed with exit code $LASTEXITCODE." }
 
-# One program, with nothing beside it and no need for the Visual C++ runtime, which not every computer has.
+# The program and the browser host, with nothing else beside them and no need for the Visual C++ runtime, which not
+# every computer has.
 $program = Join-Path $folder 'Veylo.Desktop.exe'
-$beside = Get-ChildItem $folder -Recurse -File | Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -ne $program }
+$hostProgram = Join-Path $folder 'Veylo.BrowserHost.exe'
+$beside = Get-ChildItem $folder -Recurse -File |
+    Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -ne $program -and $_.FullName -ne $hostProgram }
 if ($beside) { throw "Unexpected files: $($beside.Name -join ', ')" }
-$needed = [regex]::Matches([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($program)),
-    '(?i)\b(vcruntime|msvcp)[\w-]*\.dll').Value | Sort-Object -Unique
-if ($needed) { throw "The program needs $($needed -join ', ')." }
+foreach ($file in $program, $hostProgram) {
+    $needed = [regex]::Matches([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)),
+        '(?i)\b(vcruntime|msvcp)[\w-]*\.dll').Value | Sort-Object -Unique
+    if ($needed) { throw "$(Split-Path $file -Leaf) needs $($needed -join ', ')." }
+}
+
+# The published host, asked as a browser asks it: with no app beside it listening, it says the app is not running.
+$question = [Text.Encoding]::UTF8.GetBytes('{"command":"match","url":"https://example.com/"}')
+$start = [Diagnostics.ProcessStartInfo]::new($hostProgram)
+$start.ArgumentList.Add('chrome-extension://publish-check/')
+$start.RedirectStandardInput = $true
+$start.RedirectStandardOutput = $true
+$asked = [Diagnostics.Process]::Start($start)
+try {
+    $asked.StandardInput.BaseStream.Write([BitConverter]::GetBytes([int]$question.Length))
+    $asked.StandardInput.BaseStream.Write($question)
+    $asked.StandardInput.Close()
+    $answer = [IO.MemoryStream]::new()
+    $copy = $asked.StandardOutput.BaseStream.CopyToAsync($answer)
+    if (-not $asked.WaitForExit(20000) -or -not $copy.Wait(5000)) { throw 'The browser host did not answer.' }
+    $bytes = $answer.ToArray()
+    if ($asked.ExitCode -ne 0 -or $bytes.Length -le 4 -or [BitConverter]::ToInt32($bytes) -ne $bytes.Length - 4) {
+        throw "The browser host answered with exit code $($asked.ExitCode) and $($bytes.Length) bytes."
+    }
+    $reply = [Text.Encoding]::UTF8.GetString($bytes, 4, $bytes.Length - 4) | ConvertFrom-Json
+    if ($reply.code -ne 'app_not_running') { throw "The browser host answered: $($reply.error)" }
+}
+finally {
+    if (-not $asked.HasExited) { $asked.Kill() }
+}
 
 # The tests read QR codes with a DLL. This does it as the published program does, with the linked library.
 $check = Join-Path $Output 'aot-check'

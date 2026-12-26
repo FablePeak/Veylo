@@ -1,0 +1,30 @@
+@using System.Reflection
+
+<div class="group" id="about">
+    <text class="title section">@T.AppName</text>
+    <text class="hint">@T.AboutTagline</text>
+    <text id="about-version">@T.VersionNumber(Version)</text>
+    <text class="hint">@T.LicenseLine</text>
+    <text class="hint">@T.NotAffiliated</text>
+    <text class="hint">@T.NoticesLine</text>
+    <div class="row">
+        <Button Id="about-help" @onclick="OnHelp">@T.Help</Button>
+        <Button Id="about-shortcuts" @onclick="OnShortcuts">@T.ShowShortcuts</Button>
+        <Button Id="about-source" @onclick="OpenSource">@T.SourceCode</Button>
+    </div>
+</div>
+
+@code {
+    static readonly Uri Source = new("https://github.com/FablePeak/Veylo");
+
+    // What the build was stamped with, without the commit that may follow a "+".
+    static readonly string Version =
+        (typeof(AppModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "")
+        .Split('+')[0];
+
+    public AppText T { get; set; } = null!;
+    public Action OnHelp { get; set; } = null!;
+    public Action OnShortcuts { get; set; } = null!;
+
+    void OpenSource() => _ = Platform.Launcher.LaunchUriAsync(Source);
+}

@@ -3,3 +3,5 @@
 src/Veylo.Crypto/Resources/eff_large_wordlist.txt -text
 src/Veylo.Vault/Resources/public_suffixes.txt -text
 tests/Veylo.Crypto.Tests/Resources/VaultV2.json -text
+# Import samples from upstream, byte for byte.
+tests/Veylo.Vault.Tests/Resources/Import/** -text

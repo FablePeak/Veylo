@@ -42,6 +42,12 @@ public sealed record AppSettings
     /// <summary>Leaves the app's windows out of screenshots and screen sharing.</summary>
     public bool HideFromCapture { get; init; }
 
+    /// <summary>Stops the movement of the controls, also when Windows does not ask for that.</summary>
+    public bool ReduceMotion { get; init; }
+
+    /// <summary>Dialogs cover the page behind them instead of dimming it.</summary>
+    public bool ReduceTransparency { get; init; }
+
     public SearchFilters Filters { get; init; } = new();
 
     /// <summary>The vault the list is narrowed to: "personal", an organization's id, or null for every vault.</summary>
@@ -55,6 +61,18 @@ public sealed record AppSettings
 
     /// <summary>Lists the logins of the page open in the browser. Off until the user turns it on.</summary>
     public bool MatchOpenPage { get; init; }
+
+    /// <summary>Answers the browser extension. Off until the user turns it on.</summary>
+    public bool BrowserEnabled { get; init; }
+
+    /// <summary>The extension opens its suggestions when a login field takes focus.</summary>
+    public bool BrowserAutoShow { get; init; } = true;
+
+    /// <summary>Filling a login also copies its one-time code, when the page has no field for it.</summary>
+    public bool BrowserCopyTotp { get; init; }
+
+    /// <summary>Seconds an approval covers a browser; 0 asks every time, -1 asks once until a vault locks.</summary>
+    public int BrowserApprovalSeconds { get; init; } = 600;
 
     public const string DefaultPaletteHotKey = "Ctrl+Shift+Space";
 
@@ -155,11 +173,17 @@ public sealed class SettingsStore(string dataFolder)
             LockOnSleep = file?.LockOnSleep ?? true,
             ClipboardSeconds = file?.ClipboardSeconds is >= 0 and var seconds ? seconds : 30,
             HideFromCapture = file?.HideFromCapture ?? false,
+            ReduceMotion = file?.ReduceMotion ?? false,
+            ReduceTransparency = file?.ReduceTransparency ?? false,
             Filters = file?.Filters ?? new(),
             SearchVault = file?.SearchVault,
             RecentItems = file?.RecentItems ?? [],
             KeepInTray = file?.KeepInTray ?? false,
             MatchOpenPage = file?.MatchOpenPage ?? false,
+            BrowserEnabled = file?.BrowserEnabled ?? false,
+            BrowserAutoShow = file?.BrowserAutoShow ?? true,
+            BrowserCopyTotp = file?.BrowserCopyTotp ?? false,
+            BrowserApprovalSeconds = file?.BrowserApprovalSeconds is >= -1 and var approval ? approval : 600,
             PaletteHotKey = file?.PaletteHotKey ?? AppSettings.DefaultPaletteHotKey,
             ShowHotKey = file?.ShowHotKey ?? "",
             GenerateHotKey = file?.GenerateHotKey ?? "",
@@ -182,7 +206,9 @@ public sealed class SettingsStore(string dataFolder)
             settings.NewItemSiteOnly, settings.AutoLockMinutes, settings.TimeoutAction == TimeoutAction.LogOut,
             settings.LockOnSleep, settings.ClipboardSeconds, settings.HideFromCapture,
             settings.Filters, settings.SearchVault, [.. settings.RecentItems], settings.KeepInTray, settings.MatchOpenPage,
-            settings.PaletteHotKey, settings.ShowHotKey, settings.GenerateHotKey, settings.LockHotKey, settings.Generator);
+            settings.PaletteHotKey, settings.ShowHotKey, settings.GenerateHotKey, settings.LockHotKey, settings.Generator, settings.BrowserEnabled,
+            settings.BrowserAutoShow, settings.BrowserCopyTotp, settings.BrowserApprovalSeconds,
+            settings.ReduceMotion, settings.ReduceTransparency);
         try
         {
             Directory.CreateDirectory(dataFolder);
@@ -201,4 +227,6 @@ internal sealed record SettingsFile(
     bool? NewItemSiteOnly = null, int? AutoLockMinutes = null, bool? LogOutOnTimeout = null, bool? LockOnSleep = null,
     int? ClipboardSeconds = null, bool? HideFromCapture = null, SearchFilters? Filters = null, string? SearchVault = null,
     string[]? RecentItems = null, bool? KeepInTray = null, bool? MatchOpenPage = null, string? PaletteHotKey = null, string? ShowHotKey = null,
-    string? GenerateHotKey = null, string? LockHotKey = null, GeneratorSettings? Generator = null);
+    string? GenerateHotKey = null, string? LockHotKey = null, GeneratorSettings? Generator = null,
+    bool? BrowserEnabled = null, bool? BrowserAutoShow = null, bool? BrowserCopyTotp = null,
+    int? BrowserApprovalSeconds = null, bool? ReduceMotion = null, bool? ReduceTransparency = null);

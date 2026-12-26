@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Veylo.BrowserHost</RootNamespace>
     <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Veylo.Bridge\Veylo.Bridge.csproj" />

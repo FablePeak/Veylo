@@ -153,7 +153,40 @@
         {
             <text class="hint">@T.Archived(Date(archived))</text>
         }
+        @if (item.Kind == ItemKind.Login && item.Password is not null && Watchtower.PasswordSince(item) is { } since)
+        {
+            <text class="hint" id="password-since">@T.PasswordUpdated(Date(since))</text>
+        }
 
+        @if (Detail.PastPasswords is { Count: > 0 } past)
+        {
+            <Button Id="password-history" @onclick="() => ToggleHistory(item)">@T.PasswordHistory(past.Count)</Button>
+            @if (Detail.HistoryOpen)
+            {
+                <div class="history" id="past-passwords">
+                    <Button Id="reveal-all-past" @onclick="() => RevealAllPast(item)">@(Detail.AllPastRevealed ? T.HideAll : T.RevealAll)</Button>
+                    @for (var at = 0; at < past.Count; at++)
+                    {
+                        var index = at;
+                        var entry = past[index];
+                        <div @key="index" class="field">
+                            <div class="row">
+                                <text class="value mono">@(Detail.IsPastRevealed(index) ? entry.Password : DetailViewModel.Mask)</text>
+                                <Button AriaLabel="@(Detail.IsPastRevealed(index) ? T.HideNamed(T.EarlierPassword(index + 1)) : T.RevealNamed(T.EarlierPassword(index + 1)))"
+                                        @onclick="() => RevealPast(item, index)">@(Detail.IsPastRevealed(index) ? T.Hide : T.Reveal)</Button>
+                                <Button AriaLabel="@T.CopyNamed(T.EarlierPassword(index + 1))"
+                                        @onclick="() => Copy(item, entry.Password, T.Field(new FieldName.Known(FieldLabel.Password)))">@T.Copy</Button>
+                            </div>
+                            @if (entry.Date is { } replaced)
+                            {
+                                <text class="hint">@T.Replaced(Date(replaced))</text>
+                            }
+                        </div>
+                    }
+                    <text class="hint">@T.PasswordHistoryNote</text>
+                </div>
+            }
+        }
     }
 </div>
 
@@ -261,6 +294,25 @@
     void CopyCode(VaultItem item) => Actions.Guard(item, () =>
         _ = Actions.CopyAsync(item.Totp!.Code(App.Services.Time.GetUtcNow()), T.OneTimeCode));
 
+    // Opening the list asks for the master password where the item does; closing it never does.
+    void ToggleHistory(VaultItem item)
+    {
+        if (Detail.HistoryOpen) Detail.ToggleHistory();
+        else Actions.Guard(item, Detail.ToggleHistory);
+    }
+
+    void RevealPast(VaultItem item, int index)
+    {
+        if (Detail.IsPastRevealed(index)) Detail.TogglePast(index);
+        else Actions.Guard(item, () => Detail.TogglePast(index));
+    }
+
+    void RevealAllPast(VaultItem item)
+    {
+        if (Detail.AllPastRevealed) Detail.ToggleAllPast();
+        else Actions.Guard(item, Detail.ToggleAllPast);
+    }
+
     void Reveal(VaultItem item, ItemField row)
     {
         if (row.Secret && Detail.IsRevealed(row)) Detail.ToggleReveal(row);
@@ -275,5 +327,6 @@
     .mono { font-family: monospace; }
     .code { font-family: monospace; font-size: 20px; }
     .notes { white-space: pre-wrap; }
+    .history { display: flex; flex-direction: column; gap: 6px; }
     .actions { display: flex; flex-wrap: wrap; gap: 4px; }
 </style>

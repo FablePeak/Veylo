@@ -111,6 +111,54 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         return send;
     }
 
+    public IReadOnlyList<Grouping> TransferOrganizations { get; set; } = [];
+
+    /// <summary>The exports asked for.</summary>
+    public List<(ExportFormat Format, string? FilePassword, string? Organization)> Exports { get; } = [];
+
+    public ExportFile ExportResult { get; set; } = new("made-up export"u8.ToArray(), 2, 0, 0);
+
+    public Exception? ExportFailure { get; set; }
+
+    public Task<ExportFile> ExportAsync(ExportFormat format, string? filePassword = null, string? organizationId = null)
+    {
+        if (ExportFailure is { } failure) return Task.FromException<ExportFile>(failure);
+        Exports.Add((format, filePassword, organizationId));
+        return Task.FromResult(ExportResult with { Data = [.. ExportResult.Data] });
+    }
+
+    public Task<ImportPreview> PreviewImportAsync(byte[] data, string? password = null)
+    {
+        try
+        {
+            return Task.FromResult(VaultImport.Preview(data, password));
+        }
+        catch (ImportException error)
+        {
+            return Task.FromException<ImportPreview>(error);
+        }
+    }
+
+    /// <summary>The imports sent: how many items, the folders of the file and the organization.</summary>
+    public List<(IReadOnlyList<ImportedItem> Items, IReadOnlyList<string> Folders, string? Organization)> Imports { get; } = [];
+
+    /// <summary>What an import fails with, or null when it works.</summary>
+    public Exception? ImportFailure { get; set; }
+
+    /// <summary>False makes the sync after an import fail.</summary>
+    public bool ImportSyncs { get; set; } = true;
+
+    /// <summary>Holds an import until it is completed.</summary>
+    public TaskCompletionSource? ImportHold { get; set; }
+
+    public async Task<bool> ImportAsync(
+        IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders, string? organizationId = null)
+    {
+        Imports.Add((items, folders, organizationId));
+        if (ImportHold is { } hold) await hold.Task;
+        return ImportFailure is { } failure ? throw failure : ImportSyncs;
+    }
+
     public DateTimeOffset? LastSynced => null;
 
     public bool IsSyncing => false;

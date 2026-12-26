@@ -1,0 +1,80 @@
+# Veylo security
+
+Veylo is a client of Bitwarden-compatible servers. This page says what it stores, what it connects to and where its protection ends. It describes the code; no outside party has audited it.
+
+## What protects the vault
+
+The server and the disk hold the vault encrypted with keys that come from your master password. Veylo decrypts it in memory and drops the keys and the decrypted items when it locks: after the set time without activity, when Windows locks or sleeps, when the console or a remote session disconnects, and on the Lock button.
+
+## What is stored, and where
+
+| Where | What | How it is protected |
+| --- | --- | --- |
+| `%APPDATA%\Veylo\settings.json` | Settings, the search filters, the ids of recently used items | Not encrypted; holds no secret |
+| `%APPDATA%\Veylo\Accounts\<id>\account.json` | Email, server addresses, key derivation settings, the encrypted account keys | The keys are encrypted |
+| `%APPDATA%\Veylo\Accounts\<id>\vault.json` | The vault as the server sent it | Items are encrypted; organization names, equivalent domains, ids and dates are not |
+| `%APPDATA%\Veylo\Accounts\<id>\pin.json` | Only with a PIN that survives a restart: the user key under the PIN and a random secret | The secret is sealed with Windows DPAPI for your user; five wrong PINs turn the PIN off |
+| `%APPDATA%\Veylo` | A cache of the two-step login directory, and website icons | Icons are encrypted |
+| Windows Credential Manager | The refresh token, extra request headers, the key of the icon cache | As Windows protects your credentials |
+| `%TEMP%\Veylo\Attachments` | Attachments you opened, **decrypted** | Deleted on lock, on start and when the app closes |
+| Files you choose | Exports, saved attachments, downloaded Sends | Only a password-protected export is encrypted |
+| Clipboard | What you copy | Left out of the clipboard history, cleared after the set time and when the app closes |
+| `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | The path of the program, when "Open at sign-in" is on | |
+| `HKCU\Software\…\NativeMessagingHosts` and manifest files beside the program | The browser connection, after you click Connect | Removed by Remove |
+| `HKCU\Software\Classes\bitwarden`, with `sso-registration.txt` as backup | Only while a single sign-on runs | The earlier value is put back |
+
+Deleting an account (log out) removes its folder and its Credential Manager entries. The master password is never written.
+
+The browser extension keeps nothing on disk. It holds, in the browser's session storage, the addresses of pages with a waiting "Save login?" card and of "Sign in with" attempts.
+
+## Network connections
+
+| To | When |
+| --- | --- |
+| Your server, or `api.`, `identity.` and `notifications.bitwarden.com` / `.eu` | Signing in, syncing, every change, live sync |
+| Addresses your server names for attachment and Send files | Uploading and downloading them |
+| `icons.bitwarden.net`, or your server's icon service | Website icons, unless turned off. The service learns the host names of your logins |
+| `api.pwnedpasswords.com` | Only when you run the breach check. The first five characters of each password's SHA-1 hash are sent |
+| `api.2fa.directory` | Opening Watchtower, at most once a week |
+
+Other pages are opened in your own browser: single sign-on, the web vault, saved websites, Send links and Veylo's source. `ssh.exe` connects to a server when you ask it to. The browser connection is a named pipe on this computer.
+
+Authorization and extra headers go only to your server's own address. A certificate that does not match the server's name is always refused. Plain `http` is refused except to local network names and private addresses, where tokens, the password hash and extra headers travel unencrypted.
+
+## Limits
+
+### Programs running as your user
+
+Veylo does not protect you against malware that runs under your Windows account. Such a program can read the app's memory, record keys, read the clipboard and press the app's buttons through UI Automation. In particular:
+
+- **Masked password fields are readable through UI Automation.** AwAUI 0.3.24 gives their text to any program that asks ([AwAUI issue 264](https://github.com/AwAUI/AwAUI/issues/264)). This covers the master password and PIN fields while something is typed in them. Veylo cannot close this without replacing the control.
+- The Credential Manager entries can be read, so the refresh token and extra headers can be taken. The vault stays encrypted, but the token lets a program call the server as you.
+- A PIN that survives a restart can be attacked: the program can unseal the DPAPI secret, or reset the count of wrong tries.
+- With the browser connection on, a program can start `Veylo.BrowserHost.exe` itself. Without any question in the app it can then list the names and user names of the logins for any site, see the emails of unlocked accounts, get generated passwords, change the generator settings within their limits, and queue and save a **new** login. It cannot get a saved password or code, or change an existing password, without your approval.
+- The name of the browser in an approval comes from the program that started the host. A program can pretend to be your browser and use an approval that browser still holds.
+
+### In the browser
+
+- An approval is remembered for the browser, not for the page, for the time you set (10 minutes by default, or every time, or until the vault locks).
+- While an approval is remembered, the page's own menu is the only thing between a site and a fill. A page can cover or move things around that menu (clickjacking). It cannot read the menu or press its buttons, and key presses that its scripts make up are ignored.
+- A login saved from the page's card is written when you press Save there; the app does not ask again. Replacing a password does ask.
+
+### In the app
+
+- Secrets are .NET strings and cannot be reliably wiped from memory.
+- "Ask for master password" on an item is a check in the app, not extra encryption. Its one-time code and notes show without it.
+- Locking does not clear the clipboard; the timer and closing the app do. With clearing set to Never, a copy stays. A program that rewrites the clipboard, such as a remote desktop client, can drop the mark that keeps it out of the history, and can carry it to another computer.
+- An attachment that another program holds open, or that a killed process left behind, stays decrypted in `%TEMP%` until the next lock or start.
+- Readable after locking, until you log out: your email, the server address, organization names, equivalent domains, ids and dates.
+- A plain export holds every password. A CSV export does not protect cells against spreadsheet formulas: do not open one from a vault others can write to in a spreadsheet.
+- Hiding from screen capture is a Windows window setting. It does not stop a camera or a program with higher rights.
+- Certificates you add are trusted for every server, including Bitwarden's own, without a revocation check.
+
+### What the server is trusted with
+
+The server cannot read your vault. These follow from the Bitwarden protocol, and a malicious server could use them:
+
+- "Log in with device" accepts the key that the server relays.
+- Organization keys are encrypted to your public key but not signed, so a server could add an organization and read what you then save into it.
+- The equivalent domain rules decide which sites a login matches, and are not encrypted.
+- On items without the newer item encryption, nothing ties an encrypted value to its field.

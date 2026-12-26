@@ -157,12 +157,25 @@ public class WebsiteHostTests
     [InlineData("ssh://web-1%0Aid")]
     [InlineData("ssh://`id`@web-1")]
     [InlineData("ssh://web-1:22;id")]
+    [InlineData(" ssh://web-1;id")]
+    [InlineData("\t\nssh://-oProxyCommand=x@web-1")]
     public void An_address_ssh_or_a_shell_could_misread_is_not_a_link(string address)
     {
         Assert.Null(Login([address]).WebsiteLink);
     }
 
     [Theory]
+    [InlineData("file:///C:/Windows/System32/calc.exe")]
+    [InlineData("search-ms://query=x&crumb=location:x")]
+    [InlineData("ms-msdt://id")]
+    [InlineData("androidapp://com.example.app")]
+    public void Only_a_web_page_or_a_server_can_be_opened(string address)
+    {
+        Assert.Null(Login([address]).WebsiteLink);
+    }
+
+    [Theory]
+    [InlineData("  ssh://root@web-1  ", "ssh://root@web-1/")]
     [InlineData("example.com/a?b=c", "https://example.com/a?b=c")]
     [InlineData("https://example.com:8443/#x", "https://example.com:8443/#x")]
     public void Other_links_are_left_alone(string address, string link)

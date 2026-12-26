@@ -63,6 +63,7 @@
 </FocusScope>
 
 @code {
+    IDisposable? _pageSetup;
     ObservableStateAdapter<int>? _revision;
 
     public AppModel App { get; set; } = null!;
@@ -94,12 +95,13 @@
 
     protected override void OnMount()
     {
-        if (Root is { } root) PageSetup.Apply(root, Platform, App);
+        if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
         Palette.Launch = async address => await Platform.Launcher.LaunchUriAsync(address);
     }
 
     protected override void OnUnmount()
     {
+        _pageSetup?.Dispose();
         Palette.Launch = null;
         _revision?.Dispose();
     }
@@ -142,6 +144,10 @@
         else if (e.PhysicalKey == PhysicalKey.KeyC && e.Modifiers == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             Palette.CopyUsername();
+        }
+        else if (e.PhysicalKey == PhysicalKey.KeyO && e.Modifiers == KeyModifiers.Control)
+        {
+            Palette.ConnectSsh();
         }
         else
         {

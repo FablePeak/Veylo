@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using AwAUI;
 using AwAUI.Platform;
 using AwAUI.UI;
+using Veylo.Bridge;
+using Veylo.Browser;
 using Veylo.Icons;
 using Veylo.Services;
 using Veylo.Sessions;
@@ -78,7 +80,21 @@ sealed class VeyloApplication : Application
         Ssh = new SshLauncher(),
         Screen = Screen(),
         OpenPage = PageReader(),
+        BrowserChannel = BrowserChannel(),
+        BrowserRegistrar = Registrar(),
+        ProgramName = ProgramFile.Name,
+        StartAtLogin = StartAtLogin(),
     };
+
+    // The host lies beside the app.
+    static PipeBrowserChannel? BrowserChannel() =>
+        OperatingSystem.IsWindows() ? new PipeBrowserChannel(AppContext.BaseDirectory) : null;
+
+    static BrowserRegistrar? Registrar() =>
+        OperatingSystem.IsWindows() ? new BrowserRegistrar(new UserRegistry(), AppContext.BaseDirectory) : null;
+
+    static RunAtLogin? StartAtLogin() =>
+        OperatingSystem.IsWindows() && System.Environment.ProcessPath is { } program ? new RunAtLogin(program) : null;
 
     static BrowserPageReader? PageReader() => OperatingSystem.IsWindows() ? new BrowserPageReader() : null;
 
@@ -116,6 +132,10 @@ sealed class VeyloApplication : Application
             Ssh = new SshLauncher(),
             Screen = Screen(),
             OpenPage = PageReader(),
+            BrowserChannel = BrowserChannel(),
+            BrowserRegistrar = Registrar(),
+            ProgramName = ProgramFile.Name,
+            StartAtLogin = StartAtLogin(),
             Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, new DpapiProtector()) : null,
         };
     }

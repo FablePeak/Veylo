@@ -53,6 +53,7 @@ public sealed class SampleVaultTests
         await demo.UpdateAsync(id, new CipherEdit { Username = "sam", Folder = new FolderChoice("work") });
         var item = Item(demo, id);
         Assert.Equal(("Forum", "sam", "made-up", "Work"), (item.Name, item.Username, item.Password, item.FolderName));
+        Assert.Equal(item.Revised, item.Created);
 
         await demo.TrashAsync([id]);
         Assert.True(Item(demo, id).IsDeleted);

@@ -1,0 +1,71 @@
+namespace Veylo.Text;
+
+public sealed partial class EnglishText
+{
+    public override string BrowserOff => "Turn on the browser extension in Veylo › Settings.";
+    public override string BrowserLocked => "The vault is locked. Unlock Veylo first.";
+    public override string BrowserNotApproved => "Not approved.";
+    public override string BrowserLoginGone => "That login is no longer in your vault.";
+    public override string BrowserUnreadable => "Veylo couldn't read the request. Is the extension from the same version?";
+    public override string BrowserUnsupported => "Veylo doesn't support this request.";
+    public override string BrowserNoAnswer => "Veylo couldn't answer.";
+    public override string BrowserNothingToSave => "Nothing to save.";
+    public override string BrowserAlreadyAnswered => "Already answered in Veylo.";
+    public override string BrowserChooseAccount => "Choose an unlocked account.";
+    public override string BrowserCouldNotSave => "Couldn't save it. It's still waiting in Veylo.";
+    public override string BrowserNotForSite(string name, string host) => $"“{name}” isn't for {host}.";
+    public override string BrowserSignsInWith(string name, string provider) => $"“{name}” signs in with {provider}: use that button on the page.";
+    public override string BrowserHasNo(string name, string what) => $"“{name}” has no {what}.";
+    public override string BrowserOpenInVeylo(string name) => $"“{name}” asks for your master password; open it in Veylo.";
+    public override string BrowserSiteNotAdded(string name) => $"Couldn't add the site to “{name}”.";
+
+    public override string BrowserFieldName(string field) => field switch
+    {
+        "username" => "username",
+        "totp" => "one-time code",
+        _ => "password",
+    };
+
+    public override string UnknownBrowser => "A program";
+    public override string BrowserAsksTitle(string browser) => $"{browser} asks";
+    public override string BrowserAsks(string browser, string action) => $"Allow {browser} to {action}?";
+    public override string BrowserShowCodes(string host) => $"show one-time codes for {host}";
+    public override string BrowserFill(string name, string host) => $"fill “{name}” on {host}";
+    public override string BrowserFillAndAdd(string name, string host) => $"fill “{name}” on {host} and add this site to the login";
+    public override string BrowserFillElsewhere(string name, string host) => $"fill “{name}” on {host}, a site it isn't saved for";
+    public override string BrowserCopy(string what, string name, string host) => $"copy the {what} of “{name}” for {host}";
+    public override string BrowserUpdatePassword(string name, string host) => $"update the password of “{name}” from {host}";
+    public override string Allow => "Allow";
+
+    public override string LoginsToSave(int count) => count == 1 ? "1 login to save" : $"{count} logins to save";
+    public override string LoginsToSaveTitle => "Logins to save";
+    public override string SaveLoginFor(string site) => $"Save the login for {site}?";
+    public override string UpdatePasswordFor(string name) => $"Update the password for “{name}”?";
+    public override string RememberSignIn(string site, string provider) => $"Remember that you sign in to {site} with {provider}?";
+    public override string Update => "Update";
+    public override string NoUsername => "No username";
+    public override string SavesTo(string account) => $"Saves to {account}";
+    public override string FromYourBrowser(string host) => $"From your browser · {host}";
+    public override string SaveForNamed(string action, string subject) => $"{action}: {subject}";
+
+    public override string BrowserExtension => "Browser extension";
+    public override string BrowserAllow => "Allow the browser extension";
+    public override string BrowserAutoShowLabel => "Show suggestions when a login field is focused";
+    public override string BrowserCopyTotpLabel => "Copy the one-time code after filling a login";
+    public override string BrowserAskLabel => "Ask before filling";
+    public override string AskEveryTime => "Every time";
+    public override string AskOncePerMinute => "Once per minute";
+    public override string AskOncePerTenMinutes => "Once per 10 minutes";
+    public override string AskUntilLock => "Once, until a vault locks";
+    public override string BrowserHint => "Suggestions show names and usernames only. Filling and copying ask you here first, and nothing is saved without your answer. The extension works while Veylo is running.";
+    public override string ConnectBrowser => "Connect a browser";
+    public override string ConnectHint => "Add the Veylo extension in the browser, then press Connect. Connect again if you move Veylo. If Brave or Vivaldi doesn't find Veylo, connect Google Chrome too.";
+    public override string BrowserIsConnected => "Connected";
+    public override string BrowserIsNotConnected => "Not connected";
+    public override string BrowserIsOtherCopy => "Connected to another copy of Veylo";
+    public override string Connect => "Connect";
+    public override string ConnectNamed(string browser) => $"Connect {browser}";
+    public override string ConnectFailed => "Couldn't change the connection. Veylo's folder or the registry didn't allow it.";
+    public override string HostMissing => "Veylo.BrowserHost.exe isn't beside this program, so no browser can be connected.";
+    public override string BrowserPipeTaken => "Another program, or another copy of Veylo, already answers the browser.";
+}

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using AwAUI;
 using AwAUI.Platform;
 using AwAUI.UI;
+using Veylo.Browser;
 using Veylo.Crypto;
 using Veylo.Services;
 using Veylo.State;
@@ -39,6 +40,15 @@ public sealed class QuickAccess : IDisposable
     Window? _palette;
     Window? _panel;
 
+    // A browser's question brought the window up: where the keyboard goes back to, and whether it was hidden.
+    nint _askedFrom;
+    bool _wasHidden;
+    bool _asking;
+
+    // The logins a notification was shown for.
+    readonly HashSet<string> _notified = [with(StringComparer.Ordinal)];
+    readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+
     public QuickAccess(AppModel app, Application application, Window main, Action quit, IForegroundWindow? foreground)
     {
         _app = app;
@@ -49,6 +59,9 @@ public sealed class QuickAccess : IDisposable
         app.ShowRequested += ShowMain;
         app.PaletteRequested += OpenPalette;
         app.PropertyChanged += OnAppChanged;
+        app.ApprovalChanged += OnApprovalChanged;
+        app.Browser.PendingSavesChanged += OnSavesChanged;
+        application.Platform.Notifications.Activated += OnNotification;
         main.ClosingRequested += OnMainClosing;
         _tray = MakeTray();
         Apply();
@@ -126,6 +139,104 @@ public sealed class QuickAccess : IDisposable
         _main.Show();
         _main.BringToFront();
         _main.Activate();
+    }
+
+    // The question of a browser is asked in the main window; answering it gives the keyboard back to the browser.
+    void OnApprovalChanged()
+    {
+        if (_app.Approval is not null)
+        {
+            if (!_asking)
+            {
+                _asking = true;
+                _askedFrom = _foreground?.OtherProgram() ?? 0;
+                _wasHidden = !_main.IsVisible;
+            }
+
+            ShowMain();
+        }
+        else if (_asking)
+        {
+            _asking = false;
+            // Before the window goes: only the program in front may hand the front to another.
+            if (_askedFrom != 0) _foreground?.Activate(_askedFrom);
+            if (_wasHidden) _main.Hide();
+        }
+    }
+
+    void OnSavesChanged()
+    {
+        var service = _application.Platform.Notifications;
+        if (!service.IsSupported) return;
+        var waiting = _app.Browser.PendingSaves.ToDictionary(save => save.Id, StringComparer.Ordinal);
+        foreach (var answered in _notified.Where(id => !waiting.ContainsKey(id)).ToList())
+        {
+            _notified.Remove(answered);
+            _ = QuietlyAsync(() => service.CloseAsync(NotificationId(answered)));
+        }
+
+        foreach (var (id, save) in waiting)
+        {
+            if (_notified.Add(id)) _ = QuietlyAsync(() => NotifyAsync(service, save));
+        }
+    }
+
+    // Names only: a notification can be read over a shoulder and stays in the list of Windows.
+    async Task NotifyAsync(NotificationService service, PendingLoginSave save)
+    {
+        if (await service.GetPermissionAsync() == NotificationPermission.NotDetermined)
+        {
+            await service.RequestPermissionAsync();
+        }
+
+        var text = _app.Text;
+        var request = new NotificationRequest
+        {
+            Id = NotificationId(save.Id),
+            Title = save.Title(text),
+            Body = save.Username.Length > 0 ? save.Username + " · " + text.FromYourBrowser(save.Host) : text.FromYourBrowser(save.Host),
+            Payload = save.Id,
+        };
+        if (service.Capabilities.HasFlag(NotificationCapabilities.Actions))
+        {
+            request.Actions.Add(new NotificationAction("save", save.Verb(text)));
+            request.Actions.Add(new NotificationAction("not-now", text.Ignore));
+        }
+
+        await service.ShowAsync(request, CancellationToken.None);
+    }
+
+    // A click on the notification, or on one of its buttons. It may arrive on any thread.
+    void OnNotification(NotificationActivatedEventArgs args)
+    {
+        void Answer()
+        {
+            if (_app.Browser.PendingSaves.FirstOrDefault(save => save.Id == args.Payload) is not { } save) return;
+            if (args.ActionId is "save" or "not-now") _app.AnswerSave(save, args.ActionId == "save");
+            else
+            {
+                ShowMain();
+                _app.ShowSaves(true);
+            }
+        }
+
+        if (_ui is null || _ui == SynchronizationContext.Current) Answer();
+        else _ui.Post(_ => Answer(), null);
+    }
+
+    static string NotificationId(string save) => "login-save-" + save;
+
+    static async Task QuietlyAsync(Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception error)
+        {
+            // The list in the app has it either way.
+            System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+        }
     }
 
     // Closing the window keeps the program when asked to, and only while there is an icon to bring it back with.
@@ -272,6 +383,9 @@ public sealed class QuickAccess : IDisposable
         _app.ShowRequested -= ShowMain;
         _app.PaletteRequested -= OpenPalette;
         _app.PropertyChanged -= OnAppChanged;
+        _app.ApprovalChanged -= OnApprovalChanged;
+        _app.Browser.PendingSavesChanged -= OnSavesChanged;
+        _application.Platform.Notifications.Activated -= OnNotification;
         _main.ClosingRequested -= OnMainClosing;
         foreach (var (_, registration) in _hotKeys.Values) registration?.Dispose();
         _hotKeys.Clear();

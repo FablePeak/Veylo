@@ -1,23 +1,24 @@
 @using AwAUI.Platform
 @using Veylo.Tray
-<div class="root" @onkeydown="OnKey">
+<div class="@(App.ReduceTransparency ? "root opaque" : "root")" @onkeydown="OnKey">
     @{ _ = Revision.State.Value; }
-    @if (ShowSettings)
+    @if (Settings is { } section)
     {
-        <SettingsView App="@App" T="@App.Text" OnDone="CloseSettings" />
+        <SettingsView App="@App" T="@App.Text" Section="@section" SectionChanged="OpenSettings" OnDone="CloseSettings" />
     }
     else
     {
         @switch (App.Phase)
         {
             case AppPhase.Vault:
-                <VaultView @key="1" App="@App" Vault="@Vault" Detail="@Detail" Actions="@Actions" T="@App.Text" OnSettings="OpenSettings" />
+                <VaultView @key="1" App="@App" Vault="@Vault" Detail="@Detail" Actions="@Actions" T="@App.Text" OnSettings="ShowSettings"
+                           SavesWaiting="@App.Browser.PendingSaves.Count" />
                 break;
             case AppPhase.Locked:
-                <UnlockView @key="2" App="@App" Unlock="@Unlock" T="@App.Text" OnSettings="OpenSettings" />
+                <UnlockView @key="2" App="@App" Unlock="@Unlock" T="@App.Text" OnSettings="ShowSettings" />
                 break;
             default:
-                <SignInView @key="3" App="@App" Phase="@App.Phase" SignIn="@SignIn" T="@App.Text" OnSettings="OpenSettings" />
+                <SignInView @key="3" App="@App" Phase="@App.Phase" SignIn="@SignIn" T="@App.Text" OnSettings="ShowSettings" />
                 break;
         }
     }
@@ -31,6 +32,14 @@
             }
         </div>
     }
+    @if (App.SavesOpen && App.Phase is AppPhase.Vault)
+    {
+        <PendingSavesView App="@App" T="@App.Text" />
+    }
+    @if (App.Approval is { } approval)
+    {
+        <BrowserApprovalView @key="approval" App="@App" Approval="@approval" T="@App.Text" />
+    }
     @if (App.SignInPrompt is { } prompt)
     {
         <SignInPromptView @key="@prompt.Request.Id" App="@App" Prompt="@prompt" T="@App.Text" />
@@ -38,13 +47,14 @@
 </div>
 
 @code {
+    IDisposable? _pageSetup;
     ObservableStateAdapter<int>? _revision;
     SignInViewModel? _signIn;
     UnlockViewModel? _unlock;
     VaultViewModel? _vault;
     DetailViewModel? _detail;
     VaultActions? _actions;
-    [State] bool _showSettings;
+    [State] SettingsSection? _settings;
 
     public AppModel App { get; set; } = null!;
 
@@ -64,13 +74,15 @@
 
     protected override void OnMount()
     {
-        if (Root is { } root) PageSetup.Apply(root, Platform, App);
+        if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
         App.Requested += Handle;
         App.StartWatching();
+        App.StartBrowser();
     }
 
     protected override void OnUnmount()
     {
+        _pageSetup?.Dispose();
         App.Requested -= Handle;
         _revision?.Dispose();
         _signIn?.Dispose();
@@ -82,26 +94,36 @@
     // What the palette or the tray asked for. Work on the vault shows the vault again if Settings is open.
     void Handle(Action<Shell> work)
     {
-        ShowSettings = false;
+        Settings = null;
         work(new Shell(Vault, Actions, OpenSettings));
     }
 
     void OnKey(KeyEvent e)
     {
-        if (e.PhysicalKey != PhysicalKey.KeyK || e.Modifiers != KeyModifiers.Control) return;
+        if (e.PhysicalKey == PhysicalKey.KeyK && e.Modifiers == KeyModifiers.Control) App.OpenPalette();
+        else if (e.PhysicalKey == PhysicalKey.F1 && e.Modifiers == KeyModifiers.None) OpenSettings(SettingsSection.Help);
+        else if (e.PhysicalKey == PhysicalKey.Slash && e.Modifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            OpenSettings(SettingsSection.Keys);
+        }
+        else return;
+
         e.PreventDefault();
-        App.OpenPalette();
     }
 
-    void OpenSettings() => ShowSettings = true;
+    void ShowSettings() => Settings = SettingsSection.General;
 
-    void CloseSettings() => ShowSettings = false;
+    void OpenSettings(SettingsSection section) => Settings = section;
+
+    void CloseSettings() => Settings = null;
 }
 
 <style global>
     .root { display: flex; flex-direction: column; height: 100%; }
     .notice { position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 15; display: flex; align-items: center;
               gap: 8px; padding: 8px 12px; background: var(--aw-surface); border: 1px solid var(--aw-border); border-radius: 8px; }
+    /* Reduce transparency: nothing of the page shows through behind a dialog. */
+    .root.opaque .overlay { background: var(--aw-bg); }
     .centered { display: flex; flex-direction: column; align-items: center; height: 100%; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding: 24px; }
     .card { display: flex; flex-direction: column; gap: 8px; width: 360px; flex-shrink: 0; margin: auto 0; }
     .title { font-size: 24px; font-weight: 700; }
@@ -118,6 +140,9 @@
     .dialog { display: flex; flex-direction: column; gap: 8px; width: 420px; max-height: 100%; padding: 16px;
               background: var(--aw-surface); border: 1px solid var(--aw-border); border-radius: 8px; }
     .dialog.editor { width: 560px; height: 100%; }
+    /* Import and export are as tall as what they show, and scroll when the window is small. */
+    .dialog.transfer { width: 520px; }
+    .dialog.transfer .editor-body { flex: 0 1 auto; }
     .editor-body { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding-right: 8px; }
     .editor-body > * { flex-shrink: 0; }
     .group { display: flex; flex-direction: column; gap: 4px; }

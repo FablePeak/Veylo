@@ -1,0 +1,87 @@
+<text class="title section">@T.BrowserExtension</text>
+<CheckBox Id="browser-enabled" IsChecked="@App.BrowserEnabled" IsCheckedChanged="@(v => App.SetBrowserEnabled(v == true))">
+    @T.BrowserAllow
+</CheckBox>
+<text class="hint">@T.BrowserHint</text>
+@if (App.BrowserEnabled)
+{
+    <CheckBox Id="browser-auto-show" IsChecked="@App.BrowserAutoShow" IsCheckedChanged="@(v => App.SetBrowserAutoShow(v == true))">
+        @T.BrowserAutoShowLabel
+    </CheckBox>
+    <CheckBox Id="browser-copy-totp" IsChecked="@App.BrowserCopyTotp" IsCheckedChanged="@(v => App.SetBrowserCopyTotp(v == true))">
+        @T.BrowserCopyTotpLabel
+    </CheckBox>
+    <text class="label">@T.BrowserAskLabel</text>
+    <ComboBox Id="browser-approval-time" AriaLabel="@T.BrowserAskLabel" ItemsSource="@Times"
+              SelectedIndex="@Math.Max(0, Array.IndexOf(Seconds, App.BrowserApprovalSeconds))" SelectedIndexChanged="ChooseTime" />
+}
+@if (App.BrowserChannelTaken)
+{
+    <text class="warning" id="browser-taken">@T.BrowserPipeTaken</text>
+}
+
+<text class="label">@T.ConnectBrowser</text>
+<text class="hint">@T.ConnectHint</text>
+@if (!Registrar.HasHost)
+{
+    <text class="warning" id="browser-host-missing">@T.HostMissing</text>
+}
+@foreach (var browser in NativeHost.Browsers)
+{
+    var state = State(browser);
+    <div @key="browser.Id" class="row">
+        <div class="group grow">
+            <text>@browser.Title</text>
+            <text class="hint" id="@($"browser-state-{browser.Id}")">@Words(state)</text>
+        </div>
+        <Button Id="@($"connect-{browser.Id}")" aria-label="@T.ConnectNamed(browser.Title)"
+                IsEnabled="@(Registrar.HasHost && state != ConnectionState.Connected)" @onclick="() => Set(browser, true)">@T.Connect</Button>
+        <Button Id="@($"disconnect-{browser.Id}")" aria-label="@T.RemoveNamed(browser.Title)"
+                IsEnabled="@(state != ConnectionState.NotConnected)" @onclick="() => Set(browser, false)">@T.Remove</Button>
+    </div>
+}
+@if (Failed)
+{
+    <text class="warning" id="browser-failed">@T.ConnectFailed</text>
+}
+
+@code {
+    static readonly int[] Seconds = [0, 60, 600, -1];
+    [State] bool _failed;
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    // The parent's revision, so that a change made here or elsewhere draws this again.
+    public int Version { get; set; }
+
+    BrowserRegistrar Registrar => App.Services.BrowserRegistrar!;
+
+    IReadOnlyList<string> Times => [T.AskEveryTime, T.AskOncePerMinute, T.AskOncePerTenMinutes, T.AskUntilLock];
+
+    void ChooseTime(int index)
+    {
+        if (index >= 0 && index < Seconds.Length) App.SetBrowserApprovalSeconds(Seconds[index]);
+    }
+
+    ConnectionState State(ConnectableBrowser browser)
+    {
+        try
+        {
+            return Registrar.State(browser);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return ConnectionState.NotConnected;
+        }
+    }
+
+    string Words(ConnectionState state) => state switch
+    {
+        ConnectionState.Connected => T.BrowserIsConnected,
+        ConnectionState.OtherCopy => T.BrowserIsOtherCopy,
+        _ => T.BrowserIsNotConnected,
+    };
+
+    void Set(ConnectableBrowser browser, bool connect) => Failed = !App.SetBrowserConnection(browser, connect);
+}

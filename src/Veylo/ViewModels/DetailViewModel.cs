@@ -15,6 +15,8 @@ public sealed class DetailViewModel : ObservableObject, IDisposable
     readonly HashSet<string> _revealed = [with(comparer: StringComparer.Ordinal)];
     (string Account, string Id)? _shown;
 
+    readonly HashSet<int> _revealedPast = [];
+
     public DetailViewModel(AppModel app, VaultViewModel vault)
     {
         _app = app;
@@ -66,6 +68,41 @@ public sealed class DetailViewModel : ObservableObject, IDisposable
             : field.Value;
     }
 
+    /// <summary>The passwords the item had before, newest first.</summary>
+    public IReadOnlyList<PastPassword> PastPasswords =>
+        Item is null ? [] : [.. Item.PasswordHistory.OrderByDescending(past => past.Date ?? DateTimeOffset.MinValue)];
+
+    public bool HistoryOpen { get; private set; }
+
+    public void ToggleHistory()
+    {
+        HistoryOpen = !HistoryOpen;
+        _revealedPast.Clear();
+        Touch();
+    }
+
+    public bool IsPastRevealed(int index) => _revealedPast.Contains(index);
+
+    public bool AllPastRevealed => _revealedPast.Count > 0 && _revealedPast.Count == PastPasswords.Count;
+
+    public void TogglePast(int index)
+    {
+        if (!_revealedPast.Remove(index)) _revealedPast.Add(index);
+        Touch();
+    }
+
+    public void ToggleAllPast()
+    {
+        var all = AllPastRevealed;
+        _revealedPast.Clear();
+        if (!all)
+        {
+            for (var index = 0; index < PastPasswords.Count; index++) _revealedPast.Add(index);
+        }
+
+        Touch();
+    }
+
     public void ToggleReveal(ItemField field)
     {
         if (!_revealed.Remove(field.Id)) _revealed.Add(field.Id);
@@ -87,7 +124,13 @@ public sealed class DetailViewModel : ObservableObject, IDisposable
         var now = Item is { } item ? (item.AccountId, item.Id) : ((string, string)?)null;
 
         // Another item starts masked again.
-        if (now != _shown) _revealed.Clear();
+        if (now != _shown)
+        {
+            _revealed.Clear();
+            _revealedPast.Clear();
+            HistoryOpen = false;
+        }
+
         _shown = now;
         Touch();
     }

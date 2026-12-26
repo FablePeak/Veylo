@@ -1,0 +1,64 @@
+@using AwAUI.Platform
+
+<div class="overlay approval">
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog" id="browser-approval" role="dialog" aria-modal="true" aria-label="@T.BrowserAsksTitle(Approval.Browser)" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@T.BrowserAsksTitle(Approval.Browser)</text>
+            <text class="notes" id="browser-approval-action">@T.BrowserAsks(Approval.Browser, Approval.Action)</text>
+            @if (Approval.Confirm is not null)
+            {
+                <text class="label">@T.MasterPassword</text>
+                <TextBox Id="browser-approval-password" aria-label="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="value => Password = value" OnSubmit="@(_ => Allow())" />
+                @if (Wrong)
+                {
+                    <text class="warning" id="browser-approval-wrong">@T.WrongMasterPassword</text>
+                }
+            }
+            <div class="row">
+                <div class="spacer"></div>
+                <Button Id="browser-deny" @onclick="Approval.Deny">@T.Deny</Button>
+                <Button Id="browser-allow" IsEnabled="@(!Checking)" @onclick="Allow">@T.Allow</Button>
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    [State] string _password = "";
+    [State] bool _wrong;
+    [State] bool _checking;
+
+    public AppModel App { get; set; } = null!;
+    public BrowserApproval Approval { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    // The window comes up while the user may be typing elsewhere, and a key still on its way must not allow anything.
+    // So Deny stands first and takes the focus, or the password box does, and Allow is never pressed by itself.
+    async void Allow()
+    {
+        if (Approval.Confirm is { } item)
+        {
+            if (Checking) return;
+            Checking = true;
+            var right = await App.ConfirmAsync(item, Password);
+            Checking = false;
+            Password = "";
+            Wrong = !right;
+            if (!right) return;
+        }
+
+        Approval.Allow();
+    }
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.PhysicalKey != PhysicalKey.Escape) return;
+        e.PreventDefault();
+        Approval.Deny();
+    }
+}
+
+<style global>
+    /* Over everything, also over a dialog or the editor. */
+    .overlay.approval { z-index: 30; }
+</style>

@@ -130,6 +130,8 @@ public sealed class SampleVaultSource : IVaultSource
         if (organizationId is not null) return Task.FromException<string>(new SessionException(SessionError.NotAllowed));
         var id = NewId("item");
         Seed(id, kind, _time.GetUtcNow(), edit);
+        // The sample data is made to look a month old; a new item is not.
+        Cipher(id)["creationDate"] = Cipher(id)["revisionDate"]!.DeepClone();
         Apply(id);
         return Task.FromResult(id);
     }
@@ -231,6 +233,58 @@ public sealed class SampleVaultSource : IVaultSource
         _files.Remove(attachmentId);
         cipher["revisionDate"] = Stamp(_time.GetUtcNow());
         return Apply(itemId);
+    }
+
+    public Task<ExportFile> ExportAsync(ExportFormat format, string? filePassword = null, string? organizationId = null) =>
+        organizationId is not null
+            ? Task.FromException<ExportFile>(new SessionException(SessionError.NotAllowed))
+            : Task.FromResult(VaultExport.File(Payload(), _key, format, filePassword));
+
+    public Task<ImportPreview> PreviewImportAsync(byte[] data, string? password = null)
+    {
+        try
+        {
+            return Task.FromResult(VaultImport.Preview(data, password, _key));
+        }
+        catch (ImportException error)
+        {
+            return Task.FromException<ImportPreview>(error);
+        }
+    }
+
+    // The requests of the real import are made and then read back, as the server would.
+    public async Task<bool> ImportAsync(
+        IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders, string? organizationId = null)
+    {
+        if (organizationId is not null) throw new SessionException(SessionError.NotAllowed);
+        var at = _time.GetUtcNow();
+        foreach (var (body, _) in VaultImport.Bodies(items, folders, _key))
+        {
+            var request = JsonNode.Parse(body)!.AsObject();
+            List<string> ids = [];
+            foreach (var folder in request["folders"]!.AsArray())
+            {
+                ids.Add(NewId("folder"));
+                _folders.Add((ids[^1], EncString.Parse(folder!["name"]!.GetValue<string>()).DecryptString(_key)));
+            }
+
+            var ciphers = request["ciphers"]!.AsArray().Select(cipher => cipher!.DeepClone().AsObject()).ToList();
+            foreach (var placed in request["folderRelationships"]!.AsArray())
+            {
+                ciphers[placed!["key"]!.GetValue<int>()]["folderId"] = ids[placed["value"]!.GetValue<int>()];
+            }
+
+            foreach (var cipher in ciphers)
+            {
+                cipher["id"] = NewId("item");
+                cipher["revisionDate"] = Stamp(at);
+                cipher["creationDate"] = Stamp(at);
+                _ciphers.Add(cipher);
+            }
+        }
+
+        await Apply([.. _ciphers.Select(Id).Except(Items.Select(item => item.Id))]);
+        return true;
     }
 
     public Uri? SendLink(SendItem send) => Account.Environment.SendLink(send.AccessId, send.KeyMaterial);
@@ -389,23 +443,25 @@ public sealed class SampleVaultSource : IVaultSource
     /// <param name="changed">The items to decrypt again, or null for all of them.</param>
     void Load(string[]? changed)
     {
-        var payload = new JsonObject
-        {
-            ["profile"] = new JsonObject { ["id"] = Account.Id, ["email"] = Account.Email, ["key"] = "2.a|b|c" },
-            ["ciphers"] = new JsonArray([.. _ciphers.Select(cipher => cipher.DeepClone())]),
-            ["folders"] = new JsonArray([.. _folders.Select(folder => (JsonNode)new JsonObject
-            {
-                ["id"] = folder.Id,
-                ["name"] = EncString.Encrypt(Encoding.UTF8.GetBytes(folder.Name), _key).ToString(),
-            })]),
-            ["sends"] = new JsonArray([.. _sends.Select(send => send.DeepClone())]),
-        };
         var unchanged = changed is null
             ? null
             : Items.Where(item => !changed.Contains(item.Id)).ToDictionary(item => item.Id, StringComparer.Ordinal);
-        using var vault = VaultDecoder.Decode(Encoding.UTF8.GetBytes(payload.ToJsonString()), _key, Account.Id, unchanged);
+        using var vault = VaultDecoder.Decode(Payload(), _key, Account.Id, unchanged);
         Items = vault.Items;
         Folders = vault.Folders;
         Sends = vault.Sends;
     }
+
+    /// <summary>The vault as a server would send it.</summary>
+    byte[] Payload() => Encoding.UTF8.GetBytes(new JsonObject
+    {
+        ["profile"] = new JsonObject { ["id"] = Account.Id, ["email"] = Account.Email, ["key"] = "2.a|b|c" },
+        ["ciphers"] = new JsonArray([.. _ciphers.Select(cipher => cipher.DeepClone())]),
+        ["folders"] = new JsonArray([.. _folders.Select(folder => (JsonNode)new JsonObject
+        {
+            ["id"] = folder.Id,
+            ["name"] = EncString.Encrypt(Encoding.UTF8.GetBytes(folder.Name), _key).ToString(),
+        })]),
+        ["sends"] = new JsonArray([.. _sends.Select(send => send.DeepClone())]),
+    }.ToJsonString());
 }

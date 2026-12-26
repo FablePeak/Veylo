@@ -80,6 +80,10 @@ public sealed class VaultActions : ObservableObject, IDisposable
     /// <summary>The form of a new or changed Send, or null.</summary>
     public SendEditorViewModel? Composer { get; private set; }
 
+    public ImportViewModel? Importer { get; private set; }
+
+    public ExportViewModel? Exporter { get; private set; }
+
     public VaultDialog? Dialog { get; private set; }
 
     public Toast? Toast { get; private set; }
@@ -459,6 +463,64 @@ public sealed class VaultActions : ObservableObject, IDisposable
         if (_app.Services.Ssh?.Start(arguments) != true) Fail(Text.NoSshClient);
     }
 
+    // Import and export
+
+    public void OpenImport()
+    {
+        if (Blocked() is { } reason)
+        {
+            Fail(reason);
+            return;
+        }
+
+        CloseTransfer();
+        Importer = new ImportViewModel(_app, _vault.AccountId);
+        Importer.PropertyChanged += OnEditorChanged;
+        ClearError();
+    }
+
+    public void OpenExport()
+    {
+        CloseTransfer();
+        Exporter = new ExportViewModel(_app, _vault.AccountId);
+        Exporter.PropertyChanged += OnEditorChanged;
+        ClearError();
+    }
+
+    /// <summary>Closes the import or export dialog. An import that is under way cannot be closed.</summary>
+    public void CancelTransfer()
+    {
+        if (Importer is { Stage: ImportStage.Importing }) return;
+        CloseTransfer();
+        Touch();
+    }
+
+    /// <param name="pick">Asks where to save a file of this name and extension; null when the user gave up.</param>
+    public async Task ExportAsync(Func<string, string, Task<Func<byte[], Task>?>> pick)
+    {
+        if (Exporter is not { } exporter || await exporter.ExportAsync(pick) is not { } file) return;
+        if (Exporter == exporter) CloseTransfer();
+        Say(Text.Exported(file.Count, file.Skipped, file.Unreadable));
+    }
+
+    void CloseTransfer()
+    {
+        if (Importer is { } importer)
+        {
+            importer.PropertyChanged -= OnEditorChanged;
+            importer.Close();
+        }
+
+        if (Exporter is { } exporter)
+        {
+            exporter.PropertyChanged -= OnEditorChanged;
+            exporter.Close();
+        }
+
+        Importer = null;
+        Exporter = null;
+    }
+
     // Sends
 
     public void NewSend(SendPrefill? prefill = null)
@@ -603,6 +665,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
         Editor = null;
         if (Composer is { } composer) composer.PropertyChanged -= OnEditorChanged;
         Composer = null;
+        CloseTransfer();
         Dialog = null;
         _undo = null;
         Error = null;
