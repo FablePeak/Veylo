@@ -21,12 +21,17 @@ pnpm compile
 ```
 
 `pnpm build` and `pnpm build:firefox` write an unpacked extension to `.output`; `pnpm zip` and `pnpm zip:firefox`
-write the archives.
+write the archives. `VEYLO_VERSION` sets the version, as the GitHub workflow does.
 
-## Try it
+## Install it
 
-1. Build, then load `.output/chrome-mv3` in `chrome://extensions` (Developer mode, "Load unpacked"), or
-   `.output/firefox-mv3/manifest.json` in `about:debugging` (This Firefox, "Load Temporary Add-on").
+1. Take the zip for your browser from a release, or build it.
+   - **Chrome, Edge and other Chromium browsers:** unpack the zip into a folder that stays where it is. Open
+     `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick that folder (`.output/chrome-mv3`
+     for your own build). To update, replace the folder's content and press Reload there.
+   - **Firefox 140 or later:** open `about:debugging`, This Firefox, "Load Temporary Add-on" and pick the zip
+     (`.output/firefox-mv3/manifest.json` for your own build). Firefox forgets it when it closes, because the add-on is
+     not signed by Mozilla.
 2. In Veylo, open Settings, turn on "Allow the browser extension" and press Connect next to the browser.
 
 ## Localization

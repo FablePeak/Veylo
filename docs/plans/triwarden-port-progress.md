@@ -1066,7 +1066,7 @@ Found and fixed there: the close button of the extension's cards had lost its st
 - There is no Safari extension.
 - In the approval dialog, Deny (or the password box) has the focus, so a key still on its way can only refuse.
 - Turning the extension on does not turn on start at login.
-- A release does not carry the extension; it is built from the source.
+- A release carries the extension's zip for Chromium browsers and for Firefox (decided 2026-12-26). It is in no store.
 
 ### New terms
 
@@ -1238,7 +1238,6 @@ The user approved these terms on 2026-12-26.
 
 - Accept or not the three missing lines.
 - Should a new login saved from the page's card also ask in the app? It would close the finding above at the cost of a second click.
-- A release does not carry the extension. Attach its zip to releases, or keep building it from source?
 
 ### Not verified
 

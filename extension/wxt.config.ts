@@ -1,18 +1,29 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'wxt';
 
+const version = process.env.VEYLO_VERSION || '0.0.0';
+
 // One source, two targets: Chrome, Edge and other Chromium browsers (MV3 service worker), and Firefox (MV3 event
-// page). The version is the release tag's, passed in as VEYLO_VERSION; without it, package.json's 0.0.0 marks a local
-// build. Locales: `locales/*.json` → `_locales/*/messages.json` via `@wxt-dev/i18n` (browser language; en first).
+// page). The version is the release tag's, passed in as VEYLO_VERSION; without it, 0.0.0 marks a local build.
+// Locales: `locales/*.json` → `_locales/*/messages.json` via `@wxt-dev/i18n` (browser language; en first).
 export default defineConfig({
   modules: ['@wxt-dev/module-solid', '@wxt-dev/i18n/module'],
   manifestVersion: 3,
-  // Name the zips after the manifest version (the release tag's), not package.json's placeholder.
   zip: {
-    artifactTemplate: '{{name}}-{{version}}-{{browser}}{{modeSuffix}}.zip',
-    sourcesTemplate: '{{name}}-{{version}}-sources{{modeSuffix}}.zip',
+    artifactTemplate: `veylo-extension-${version}-{{browser}}{{modeSuffix}}.zip`,
+    sourcesTemplate: `veylo-extension-${version}-sources{{modeSuffix}}.zip`,
+  },
+  hooks: {
+    // The archives are given out on their own, so they carry the license texts.
+    'build:publicAssets': (_, files) => {
+      for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+        files.push({ absoluteSrc: fileURLToPath(new URL(`../${name}`, import.meta.url)), relativeDest: name });
+      }
+    },
   },
   manifest: ({ browser }) => ({
-    ...(process.env.VEYLO_VERSION && { version: process.env.VEYLO_VERSION }),
+    // Browsers accept only numbers as the version. WXT takes them from the name: 1.2.3-beta.1 becomes 1.2.3.
+    version_name: version,
     default_locale: 'en',
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',

@@ -46,7 +46,7 @@ The master password, keys, tokens, passwords and one-time codes are never logged
 
 The extension in [extension/](extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It talks to Veylo through `Veylo.BrowserHost.exe`, which lies beside the program, and through a pipe that only your Windows user can open. Nothing goes over the network.
 
-It is not in any browser's store, so you build it and load it yourself, as [its README](extension/README.md) says. Then turn on "Allow the browser extension" in Settings and press Connect next to the browser.
+It is not in any browser's store. Each release carries it as `veylo-extension-…-chrome.zip` (Chrome, Edge and other Chromium browsers) and `veylo-extension-…-firefox.zip`, and you load it yourself, as [its README](extension/README.md) says. Then turn on "Allow the browser extension" in Settings and press Connect next to the browser.
 
 The connection is off until you turn it on. Suggestions show names and usernames only. Filling and copying are asked about in Veylo, in a question that names the browser, the item and the site, and nothing is saved without your answer. A program that runs under your own Windows user can start the host too: without asking you it can see the names and usernames of logins, and for anything secret you are asked, with that program's name.
 
@@ -84,8 +84,8 @@ GitHub Actions runs two workflows on Windows:
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo` and keeps it as a download for 14 days. Tests, type-checks and builds the browser extension |
-| `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the zip file and its SHA-256. Readers of the repository see it only after it is published on GitHub |
+| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo` and keeps it as a download for 14 days. Tests, type-checks and packs the browser extension, kept as a download too |
+| `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the zip files of the app and of the browser extension, each with its SHA-256. Readers of the repository see it only after it is published on GitHub |
 
 The program is not signed, so Windows SmartScreen warns when a downloaded copy is started. To make the same package on your machine:
 

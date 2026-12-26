@@ -70,8 +70,26 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm compile
-      - run: pnpm build
-      - run: pnpm build:firefox
+      - name: Build and pack for each browser
+        env:
+          VEYLO_VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
+        run: |
+          pnpm zip
+          pnpm zip:firefox
+          # A browser refuses a version with anything but numbers.
+          jq -es 'all(.[]; .version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' .output/chrome-mv3/manifest.json .output/firefox-mv3/manifest.json
+          cd .output
+          for zip in veylo-extension-*-chrome.zip veylo-extension-*-firefox.zip; do sha256sum "$zip" > "$zip.sha256"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: veylo-extension
+          path: |
+            extension/.output/*-chrome.zip
+            extension/.output/*-chrome.zip.sha256
+            extension/.output/*-firefox.zip
+            extension/.output/*-firefox.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
 
   package:
     name: Publish with Native AOT
