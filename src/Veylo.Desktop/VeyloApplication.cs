@@ -92,18 +92,23 @@ sealed class VeyloApplication : Application
     {
         var settings = new SettingsStore(DataFolder);
         var saved = settings.Load();
-        var trust = new ServerTrust(saved.TrustedCertificates);
+        // Read each time: certificates can be added while the app runs.
+        ServerTrust Trust() => new(settings.Load().TrustedCertificates);
         var sessions = new SessionServices
         {
             Store = new AccountStore(DataFolder, new PlatformSecretStore(Platform.SecureStorage)),
             MakeClient = (environment, headers) =>
-                Connection.MakeClient(environment, saved.DeviceIdentifier, headers, saved.TrustedCertificates),
+                Connection.MakeClient(environment, saved.DeviceIdentifier, headers, settings.Load().TrustedCertificates),
             MakeSocket = (environment, token, headers) => LiveSync.Connector(
-                environment, token, Connection.Headers(headers), trust.ValidationCallback),
+                environment, token, Connection.Headers(headers), Trust().ValidationCallback),
         };
         var sso = OperatingSystem.IsWindows() ? new ProtocolSsoBrowser(Platform, DataFolder) : null;
+        // For public services, apart from the server of the account: no cookies are kept or sent.
+        var web = new SocketsHttpHandler { UseCookies = false };
         return new AppServices
         {
+            Web = web,
+            TwoFactor = new TwoFactorDirectory(Path.Combine(DataFolder, "2fa-directory.json"), web, TimeProvider.System),
             Sessions = sessions,
             Settings = settings,
             Sso = sso,

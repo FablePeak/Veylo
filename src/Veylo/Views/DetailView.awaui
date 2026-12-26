@@ -49,6 +49,7 @@
                 {
                     <Button Id="collections" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Collections(item))">@T.CollectionsCommand</Button>
                 }
+                <Button Id="share-link" IsEnabled="@Writable" @onclick="() => Share(item)">@T.ShareByLink</Button>
                 <Button Id="trash" IsEnabled="@Writable" @onclick="() => Actions.AskTrash([item])">@T.MoveToTrash</Button>
             }
         </div>
@@ -127,6 +128,15 @@
             }
         }
 
+        @if (ShowInWatchtower is not null && Watchtower.PasswordIssue(item, App.Breaches) is { } issue)
+        {
+            <div class="row">
+                <text class="warning" id="password-finding">@T.PasswordFinding(issue)</text>
+                <div class="spacer"></div>
+                <Button Id="show-in-watchtower" @onclick="() => ShowInWatchtower(issue)">@T.ShowInWatchtower</Button>
+            </div>
+        }
+
         @if (item.Revised is { } revised)
         {
             <text class="hint">@T.Updated(Date(revised))</text>
@@ -159,6 +169,9 @@
     public VaultActions Actions { get; set; } = null!;
     public AppText T { get; set; } = null!;
 
+    /// <summary>Opens the Watchtower page at one issue.</summary>
+    public Action<WatchtowerIssue>? ShowInWatchtower { get; set; }
+
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Detail, nameof(Detail.Revision), vm => vm.Revision);
 
@@ -190,6 +203,8 @@
             Actions.Fail(T.CouldNotReadFile(attachment.FileName));
         }
     }
+
+    void Share(VaultItem item) => Actions.ShareByLink(item);
 
     void SaveFile(VaultItem item, VaultAttachment attachment) =>
         Actions.Guard(item, () => _ = SaveFileAsync(item, attachment));

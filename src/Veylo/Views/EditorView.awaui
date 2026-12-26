@@ -83,8 +83,12 @@
                     <div class="row">
                         <TextBox Id="editor-password" Class="grow" AriaLabel="@T.Label(FieldLabel.Password)"
                                  IsPassword="@(!Editor.ShowSecrets)" Text="@Editor.Password" TextChanged="SetPassword" />
-                        <Button Id="editor-generate" @onclick="Generate">@T.Generate</Button>
+                        <Button Id="editor-generate" @onclick="() => Generating = !Generating">@T.Generate</Button>
                     </div>
+                    @if (Generating)
+                    {
+                        <GeneratorView App="@App" Actions="@Actions" T="@T" Compact="true" Modes="@PasswordModes" Use="UseGenerated" />
+                    }
                     @if (Editor.Password.Length > 0)
                     {
                         <text class="hint">@T.Strength: @T.StrengthName(PasswordStrength.Level(PasswordStrength.Bits(Editor.Password)))</text>
@@ -603,7 +607,21 @@
         return Task.Run(() => QrScanner.Read(rgba, width, height));
     }
 
-    void Generate() => Editor.SetPassword(new PasswordGenerator().Generate());
+    static readonly IReadOnlyList<GeneratorMode> PasswordModes =
+        [GeneratorMode.Password, GeneratorMode.Passphrase, GeneratorMode.Pin];
+
+    [State] bool _generating;
+
+    protected override void OnMount()
+    {
+        if (Editor.StartsGenerating) Generating = true;
+    }
+
+    void UseGenerated(string value)
+    {
+        Editor.SetPassword(value);
+        Generating = false;
+    }
 
     void Save() => _ = Actions.SaveEditorAsync();
 

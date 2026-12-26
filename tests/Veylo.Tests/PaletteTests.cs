@@ -256,6 +256,29 @@ public sealed class PaletteTests : IDisposable
 
     PageHost Open(AppModel app) => _page = new PageHost(app);
 
+    [Theory]
+    [InlineData("new send", "new-send")]
+    [InlineData("go to sends", "go-sends")]
+    public void Sends_have_their_commands(string query, string id)
+    {
+        var palette = new PaletteViewModel(Model()) { Query = query };
+
+        Assert.Contains(id, CommandIds(palette));
+    }
+
+    [Fact]
+    public void New_Send_from_the_palette_opens_the_form()
+    {
+        var app = Model();
+        var page = Open(app);
+        var palette = new PaletteViewModel(app) { Query = "new send" };
+
+        palette.Entries.OfType<PaletteEntry.Command>().First(e => e.Value.Id == "new-send").Value.Run();
+        page.Settle();
+
+        Assert.True(page.Has("send-editor"));
+    }
+
     [Fact]
     public void The_codes_page_lists_the_items_with_a_one_time_code()
     {

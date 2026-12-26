@@ -1,0 +1,137 @@
+<div class="send-detail" id="send-detail">
+    <text class="title" id="send-title">@Send.Name</text>
+    @if (Actions.Blocked() is not null)
+    {
+        <text class="hint">@T.ChangesNeedConnection</text>
+    }
+
+    @if (Link is { } link)
+    {
+        <text class="label">@T.SendLinkLabel</text>
+        <text class="link" id="send-detail-link">@link.AbsoluteUri</text>
+        <div class="row">
+            <Button Id="send-detail-copy-link" @onclick="() => Copy(link.AbsoluteUri, T.SendLinkLabel)">@T.CopyLink</Button>
+            <Button Id="send-open-link" @onclick="() => Open(link)">@T.OpenLink</Button>
+        </div>
+    }
+
+    @if (Send.Kind == SendKind.Text)
+    {
+        <text class="label">@T.SendTypeText</text>
+        <text class="send-text" id="send-detail-text">@(Send.HideText && !IsRevealed("text") ? Bullets(Send.Text) : Send.Text)</text>
+        <div class="row">
+            @if (Send.HideText)
+            {
+                <Button Id="send-detail-reveal" @onclick="ToggleText">@(IsRevealed("text") ? T.Hide : T.Reveal)</Button>
+            }
+            <Button Id="send-detail-copy-text" IsEnabled="@(Send.Text is { Length: > 0 })" @onclick="CopyText">@T.CopySendText</Button>
+        </div>
+    }
+
+    @foreach (var field in Send.ItemFields)
+    {
+        <div @key="field.Id" class="group">
+            <text class="label">@T.Field(field.Name)</text>
+            <text class="send-text">@(field.Secret && !IsRevealed(field.Id) ? Bullets(field.Value) : field.Value)</text>
+            <div class="row">
+                @if (field.Secret)
+                {
+                    <Button AriaLabel="@(IsRevealed(field.Id) ? T.HideNamed(T.Field(field.Name)) : T.RevealNamed(T.Field(field.Name)))"
+                            @onclick="() => Toggle(field.Id)">@(IsRevealed(field.Id) ? T.Hide : T.Reveal)</Button>
+                }
+                <Button AriaLabel="@T.CopyNamed(T.Field(field.Name))" @onclick="() => Copy(field.Value, T.Field(field.Name))">@T.Copy</Button>
+            </div>
+        </div>
+    }
+
+    @if (Send.Kind == SendKind.File)
+    {
+        <text class="label">@T.SendTypeFile</text>
+        <text id="send-detail-file">@T.FileWithSize(Send.FileName ?? "", Send.SizeName)</text>
+        <div class="row">
+            <Button Id="send-download" IsEnabled="@(!Busy && Send.CanDownloadFile(Now))" @onclick="Download">@T.Download</Button>
+            @if (Busy)
+            {
+                <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Download" />
+            }
+        </div>
+    }
+
+    <text class="label">@T.ViewsLabel</text>
+    <text id="send-detail-views">@T.ViewCount(Send.AccessCount, Send.MaxAccessCount)</text>
+    @if (Send.ExpirationDate is { } expiry)
+    {
+        <text class="label">@T.Label(FieldLabel.Expires)</text>
+        <text>@Date(expiry)</text>
+    }
+    @if (Send.DeletionDate is { } deletion)
+    {
+        <text class="label">@T.DeletesOnLabel</text>
+        <text>@Date(deletion)</text>
+    }
+    <text class="label">@T.Label(FieldLabel.Password)</text>
+    <text id="send-detail-password">@(Send.HasPassword ? T.PasswordRequired : T.NoPassword)</text>
+    @if (Send.Notes is { Length: > 0 } notes)
+    {
+        <text class="label">@T.PrivateNotes</text>
+        <text class="send-text">@notes</text>
+    }
+
+    <div class="row">
+        @if (Send.Kind != SendKind.Item)
+        {
+            <Button Id="send-edit" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.EditSend(Send)">@T.Edit</Button>
+        }
+        <Button Id="send-delete" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.AskDeleteSend(Send)">@T.DeleteSend</Button>
+    </div>
+</div>
+
+@code {
+    readonly HashSet<string> _revealed = [with(comparer: StringComparer.Ordinal)];
+    [State] int _reveals;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public SendItem Send { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Revision { get; set; }
+    public bool Busy { get; set; }
+
+    DateTimeOffset Now => App.Services.Time.GetUtcNow();
+
+    Uri? Link => App.Sources.FirstOrDefault(source => source.Account.Id == Send.AccountId)?.SendLink(Send);
+
+    bool IsRevealed(string id)
+    {
+        _ = Reveals;
+        return _revealed.Contains(id);
+    }
+
+    void Toggle(string id)
+    {
+        if (!_revealed.Remove(id)) _revealed.Add(id);
+        Reveals++;
+    }
+
+    void ToggleText() => Toggle("text");
+
+    static string Bullets(string? value) => new('•', Math.Min(value?.Length ?? 0, 24));
+
+    string Date(DateTimeOffset date) => date.ToLocalTime().ToString("g", T.Culture);
+
+    // A link holds the Send's key, and a Send's text is what was meant to be secret: both are copied as secrets.
+    void Copy(string value, string name) => _ = Actions.CopyAsync(value, name);
+
+    void CopyText()
+    {
+        if (Send.Text is { } text) Copy(text, T.SendTypeText);
+    }
+
+    void Open(Uri link) => _ = Platform.Launcher.LaunchUriAsync(link);
+
+    void Download()
+    {
+        if (Send.HasPassword || Send.MaxAccessCount is not null) Actions.Ask(new VaultDialog.SendDownload(Send));
+        else _ = SendFiles.SaveAsync(Platform.Files, Actions, Send, null, T.SaveAs);
+    }
+}

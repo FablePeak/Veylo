@@ -15,9 +15,6 @@ public sealed class SearchableItem
         Username = item.Username is { } user ? TextFold.Fold(user) : "";
         Host = item.Host is { } host ? TextFold.Fold(host) : "";
         Websites = [.. item.Websites.Select(TextFold.Fold)];
-        HasIssue = item.ReuseCount > 0
-            || (item.Password is { Length: > 0 } password
-                && PasswordStrength.Level(PasswordStrength.Bits(password)) == StrengthLevel.Weak);
     }
 
     public string Name { get; }
@@ -27,9 +24,6 @@ public sealed class SearchableItem
     public string Host { get; }
 
     public IReadOnlyList<string> Websites { get; }
-
-    /// <summary>A weak or reused password. A breached one comes with Watchtower.</summary>
-    public bool HasIssue { get; }
 
     public static SearchableItem Of(VaultItem item) => Cache.GetValue(item, i => new SearchableItem(i));
 

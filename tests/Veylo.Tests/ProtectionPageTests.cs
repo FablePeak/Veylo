@@ -17,12 +17,15 @@ public sealed class ProtectionPageTests : IDisposable
     readonly ManualTime _time = new();
     readonly FakeClipboard _clipboard = new();
     readonly AccountStore _store;
-    readonly FakeServer _server = new(_ => new Reply(200, "{}"));
+    readonly FakeServer _server;
+    Func<Received, Reply> _answer = _ => new Reply(200, "{}");
+    HttpMessageHandler? _web;
     readonly SavedAccount _account = TestAccounts.Saved();
     PageHost? _page;
 
     public ProtectionPageTests()
     {
+        _server = new(request => _answer(request));
         _store = new AccountStore(_folder.Path, _secrets);
         _store.Save(_account);
         using var key = TestCrypto.Key();
@@ -48,6 +51,8 @@ public sealed class ProtectionPageTests : IDisposable
         Time = _time,
         Settings = new SettingsStore(_folder.Path),
         Clipboard = _clipboard,
+        Web = _web ?? _server,
+        TwoFactor = new TwoFactorDirectory(Path.Combine(_folder.Path, "2fa.json"), _server, _time),
         Pins = new PinStore(_folder.Path, new FakeProtector()),
         SystemCulture = CultureInfo.GetCultureInfo("en-US"),
     });
@@ -225,6 +230,106 @@ public sealed class ProtectionPageTests : IDisposable
         Assert.DoesNotContain("Bank", page.Text);
         Assert.DoesNotContain("Mail", page.Text);
         Assert.DoesNotContain("made-up-mail", page.Text);
+    }
+
+    [Fact]
+    public async Task A_lock_closes_the_Send_form_and_empties_the_generator_history()
+    {
+        // A Send can be made only while the server answers.
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
+        var saved = System.Text.Encoding.UTF8.GetString(_store.LoadCache(_account.Id)!);
+        _answer = request => new Reply(200, request.Url.AbsolutePath switch
+        {
+            var path when path.EndsWith("/connect/token", StringComparison.Ordinal) =>
+                """{"access_token":"ACCESS","refresh_token":"REFRESH","expires_in":3600}""",
+            var path when path.EndsWith("/sync", StringComparison.Ordinal) => saved,
+            _ => "{}",
+        });
+        var page = Unlocked();
+        page.WaitFor(() => page.App.Sources[0].CanWrite);
+        page.App.RememberGenerated("made-up-generated", GeneratorMode.Password);
+        page.Click(page.All().First(e => e.Role == AwAUI.UI.Role.TreeItem && e.TextContent.Trim() == "Sends"));
+        page.Click("new-send");
+        page.Type("send-name", "Door");
+        page.Type("send-text", "made-up-door-code");
+
+        _ = page.App.LockAsync();
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        Assert.False(page.Has("send-editor"));
+        Assert.DoesNotContain("made-up-door-code", page.Text);
+        Assert.Empty(page.App.Generated);
+    }
+
+    [Fact]
+    public async Task Opening_Watchtower_on_a_saved_account_asks_neither_the_server_nor_anything_but_the_2FA_list()
+    {
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
+        var saved = System.Text.Encoding.UTF8.GetString(_store.LoadCache(_account.Id)!);
+        _answer = request => new Reply(200, request.Url.AbsolutePath switch
+        {
+            var path when path.EndsWith("/connect/token", StringComparison.Ordinal) =>
+                """{"access_token":"ACCESS","refresh_token":"REFRESH","expires_in":3600}""",
+            var path when path.EndsWith("/sync", StringComparison.Ordinal) => saved,
+            _ when request.Url.Host == "api.2fa.directory" => """[["Mail",{"domain":"example.com"}]]""",
+            _ => "{}",
+        });
+        var page = Unlocked();
+        page.WaitFor(() => page.App.Sources[0] is { CanWrite: true, IsSyncing: false });
+        _server.Requests.Clear();
+
+        page.Click(page.All().First(e => e.Role == AwAUI.UI.Role.TreeItem && e.TextContent.Trim().StartsWith("Watchtower", StringComparison.Ordinal)));
+        page.WaitFor(() => page.App.TwoFactorSites.Count == 1);
+
+        Assert.Equal(TwoFactorDirectory.Source, Assert.Single(_server.Requests).Url);
+    }
+
+    [Fact]
+    public void A_lock_forgets_the_breach_results_and_a_check_still_running()
+    {
+        var held = new HeldHandler();
+        _web = held;
+        var page = Unlocked();
+        _ = page.App.CheckBreachesAsync();
+        held.Answer();
+        page.WaitFor(() => page.App.Breaches is not null);
+        _ = page.App.CheckBreachesAsync();
+        Assert.True(page.App.IsCheckingBreaches);
+
+        _ = page.App.LockAsync();
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        Assert.Null(page.App.Breaches);
+        Assert.False(page.App.IsCheckingBreaches);
+        held.Answer();
+        page.Settle();
+        Assert.Null(page.App.Breaches);
+        Assert.False(page.App.BreachCheckFailed);
+    }
+
+    /// <summary>Answers only when told to.</summary>
+    sealed class HeldHandler : HttpMessageHandler
+    {
+        readonly List<TaskCompletionSource<HttpResponseMessage>> _waiting = [];
+        bool _open;
+
+        /// <summary>Answers what is waiting; the first call also answers what comes before the next one.</summary>
+        public void Answer()
+        {
+            _open = _waiting.Count == 0;
+            foreach (var request in _waiting.ToArray()) request.TrySetResult(Found());
+            _waiting.Clear();
+        }
+
+        static HttpResponseMessage Found() => new() { Content = new StringContent("0000000000000000000000000000000000A:0") };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            if (_open) return Task.FromResult(Found());
+            var waiting = new TaskCompletionSource<HttpResponseMessage>();
+            _waiting.Add(waiting);
+            return waiting.Task;
+        }
     }
 
     static AwAUI.UI.Element Button(PageHost page, string label) =>

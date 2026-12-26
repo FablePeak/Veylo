@@ -38,6 +38,79 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
 
     public int HiddenCount => 0;
 
+    public List<SendItem> SendList { get; } = [];
+
+    public IReadOnlyList<SendItem> Sends => SendList;
+
+    /// <summary>The Sends asked for: the draft, and for a change the Send and whether to remove its password.</summary>
+    public List<(SendItem? Send, SendDraft Draft, bool RemovePassword)> SendWrites { get; } = [];
+
+    public List<(string Id, string? Password)> SendDownloads { get; } = [];
+
+    public Uri? SendLink(SendItem send) => new($"https://send.example/#{send.AccessId}");
+
+    public Task<Uri?> CreateSendAsync(SendDraft draft)
+    {
+        if (WriteFailure is { } failure) return Task.FromException<Uri?>(failure);
+        SendWrites.Add((null, draft, false));
+        var send = AddSend(draft.Name, "send-" + SendWrites.Count);
+        SendList[^1] = send = send with
+        {
+            Kind = draft.Content is SendContent.FileSend ? SendKind.File : SendKind.Text,
+            Text = draft.Content is SendContent.TextSend text ? text.Value : null,
+            HasPassword = draft.Password is not null,
+            DeletionDate = draft.DeletionDate,
+        };
+        Change();
+        return Task.FromResult(SendLink(send));
+    }
+
+    public Task UpdateSendAsync(SendItem send, SendDraft draft, bool removePassword)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        SendWrites.Add((send, draft, removePassword));
+        var index = SendList.FindIndex(existing => existing.Id == send.Id);
+        SendList[index] = SendList[index] with
+        {
+            Name = draft.Name,
+            Text = draft.Content is SendContent.TextSend text ? text.Value : null,
+        };
+        Change();
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteSendAsync(string id)
+    {
+        if (WriteFailure is { } failure) return Task.FromException(failure);
+        Calls.Add("delete-send " + id);
+        SendList.RemoveAll(send => send.Id == id);
+        Change();
+        return Task.CompletedTask;
+    }
+
+    public Task<byte[]> SendFileAsync(SendItem send, string? password)
+    {
+        SendDownloads.Add((send.Id, password));
+        return WriteFailure is { } failure ? Task.FromException<byte[]>(failure) : Task.FromResult(Files[send.Id]);
+    }
+
+    public SendItem AddSend(string name, string id, string? text = "made-up text")
+    {
+        var send = new SendItem
+        {
+            Id = id,
+            AccountId = Account.Id,
+            AccessId = id + "-access",
+            Kind = SendKind.Text,
+            Name = name,
+            Text = text,
+            KeyMaterial = new byte[16],
+            DeletionDate = FixedTimeProvider.Today.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc).AddDays(7),
+        };
+        SendList.Add(send);
+        return send;
+    }
+
     public DateTimeOffset? LastSynced => null;
 
     public bool IsSyncing => false;
@@ -123,6 +196,7 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         {
             Name = edit.Name ?? item.Name,
             Favorite = edit.Favorite ?? item.Favorite,
+            Password = edit.Password ?? item.Password,
         });
     }
 

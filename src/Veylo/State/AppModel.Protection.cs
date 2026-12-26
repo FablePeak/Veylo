@@ -85,6 +85,7 @@ public sealed partial class AppModel
         var ui = SynchronizationContext.Current;
         _watch = _services.Time.CreateTimer(
             _ => Run(ui, () => _ = ApplyTimeoutsAsync()), null, TimeoutCheck, TimeoutCheck);
+        StartSignInWatch(ui);
     }
 
     /// <summary>A key, a click or a move of the pointer in one of the app's windows.</summary>

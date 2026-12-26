@@ -7,10 +7,17 @@ internal sealed class MemorySecretStore : ISecretStore
 
     public Task<string?> GetAsync(string key, CancellationToken cancel = default) => Task.FromResult(Entries.GetValueOrDefault(key));
 
-    public Task SetAsync(string key, string value, CancellationToken cancel = default)
+    /// <summary>While true, nothing can be written, as when the Credential Manager refuses.</summary>
+    public bool RefusesWrites { get; set; }
+
+    /// <summary>Runs while a value is being written, before it is there.</summary>
+    public Func<Task>? Writing { get; set; }
+
+    public async Task SetAsync(string key, string value, CancellationToken cancel = default)
     {
+        if (RefusesWrites) throw new IOException("made-up refusal");
+        if (Writing is { } writing) await writing();
         Entries[key] = value;
-        return Task.CompletedTask;
     }
 
     public Task RemoveAsync(string key, CancellationToken cancel = default)

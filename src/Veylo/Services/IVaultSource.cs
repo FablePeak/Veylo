@@ -14,6 +14,8 @@ public interface IVaultSource : IAsyncDisposable
 
     IReadOnlyList<Grouping> Organizations { get; }
 
+    IReadOnlyList<SendItem> Sends { get; }
+
     int HiddenCount { get; }
 
     /// <summary>Sites that share sign-ins, as the account's server says.</summary>
@@ -78,4 +80,20 @@ public interface IVaultSource : IAsyncDisposable
     Task AddAttachmentAsync(string itemId, string name, byte[] contents);
 
     Task DeleteAttachmentAsync(string itemId, string attachmentId);
+
+    // Sends
+
+    /// <summary>The link that opens a Send, or null when the server has no web vault address.</summary>
+    Uri? SendLink(SendItem send);
+
+    /// <summary>Creates a Send and returns its link.</summary>
+    Task<Uri?> CreateSendAsync(SendDraft draft);
+
+    /// <summary>Changes a Send, keeping its link.</summary>
+    Task UpdateSendAsync(SendItem send, SendDraft draft, bool removePassword);
+
+    Task DeleteSendAsync(string id);
+
+    /// <summary>A file Send's contents. The server counts this as one view, and checks the password.</summary>
+    Task<byte[]> SendFileAsync(SendItem send, string? password);
 }

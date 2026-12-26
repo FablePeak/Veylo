@@ -1,0 +1,119 @@
+<div class="sends" id="sends">
+    <div class="send-pane">
+        <div class="row">
+            <div class="grow">
+                <TextBox Id="sends-search" AriaLabel="@T.SearchSends" Watermark="@T.SearchSends" Text="@Search"
+                         TextChanged="SetSearch" />
+            </div>
+            <Button Id="new-send" IsAccent="true" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.NewSend()">@T.NewSend</Button>
+        </div>
+        <div class="row">
+            <ComboBox Id="send-filter" Class="grow" AriaLabel="@T.SendFilterLabel" ItemsSource="@Filters"
+                      SelectedIndex="@((int)Filter)" SelectedIndexChanged="ChooseFilter" />
+            <ComboBox Id="send-sort" Class="grow" AriaLabel="@T.SendSortLabel" ItemsSource="@Sorts"
+                      SelectedIndex="@((int)Sort)" SelectedIndexChanged="ChooseSort" />
+        </div>
+        @{ var rows = Rows; }
+        @if (rows.Count == 0)
+        {
+            <text class="hint" id="sends-empty">@(Vault.Sends.Count == 0 ? T.NoSends : T.NoMatchingSends)</text>
+        }
+        else
+        {
+            <div class="send-list" role="list" aria-label="@T.SendList">
+                @foreach (var send in rows)
+                {
+                    <Button @key="(send.AccountId, send.Id)" Class="send-row" AriaLabel="@send.Name"
+                            IsAccent="@(IsSelected(send))" @onclick="() => Pick(send)">@($"{send.Name}\n{Status(send)}{(send.HasPassword ? " · " + T.Label(FieldLabel.Password) : "")}")</Button>
+                }
+            </div>
+        }
+    </div>
+
+    @if (Selected is { } shown)
+    {
+        <SendDetail @key="(shown.AccountId, shown.Id)" App="@App" Actions="@Actions" Send="@shown" T="@T"
+                    Revision="@Revision" Busy="@Actions.IsDownloading(shown.Id)" />
+    }
+    else
+    {
+        <div class="send-detail send-intro">
+            <text class="title">@T.SendsIntroTitle</text>
+            <text class="hint">@T.SendsIntro</text>
+            <div class="row">
+                <Button Id="new-send-intro" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.NewSend()">@T.NewSend</Button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [State] string _search = "";
+    [State] SendFilter _filter;
+    [State] SendSort _sort;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    /// <summary>The vault and actions revisions: the page is made again when either changes.</summary>
+    public int Revision { get; set; }
+
+    DateTimeOffset Now => App.Services.Time.GetUtcNow();
+
+    IReadOnlyList<SendItem> Rows =>
+        SendList.Of(Vault.Sends, Search, Filter, Sort, Now, StringComparer.Create(T.Culture, ignoreCase: true));
+
+    SendItem? Selected =>
+        Vault.SelectedSend is var (account, id)
+            ? Vault.Sends.FirstOrDefault(send => send.AccountId == account && send.Id == id)
+            : null;
+
+    bool IsSelected(SendItem send) => Vault.SelectedSend == (send.AccountId, send.Id);
+
+    void Pick(SendItem send) => Vault.SelectedSend = (send.AccountId, send.Id);
+
+    IReadOnlyList<string> Filters =>
+    [
+        T.SendFilterAll, T.SendTypeText, T.SendTypeFile, T.SendFilterPassword, T.SendFilterExpiring, T.SendFilterExpired,
+    ];
+
+    IReadOnlyList<string> Sorts =>
+    [
+        T.SortDeletesSoonest, T.SortDeletesLatest, T.SortNameAscending, T.SortNameDescending, T.SortFewestViews,
+        T.SortMostViews,
+    ];
+
+    void SetSearch(string value) => Search = value;
+
+    void ChooseFilter(int index)
+    {
+        if (index >= 0) Filter = (SendFilter)index;
+    }
+
+    void ChooseSort(int index)
+    {
+        if (index >= 0) Sort = (SendSort)index;
+    }
+
+    string Status(SendItem send)
+    {
+        if (send.Disabled) return T.SendDisabledStatus;
+        if (send.IsExpired(Now)) return T.SendExpiredStatus;
+        if (send.IsUsedUp) return T.SendViewsReached;
+        return send.DeletionDate is { } deletion ? T.DeletesOn(deletion.ToLocalTime().ToString("g", T.Culture)) : "";
+    }
+}
+
+<style global>
+    .sends { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 0; }
+    .send-pane { display: flex; flex-direction: column; gap: 6px; width: 320px; flex-shrink: 0; min-height: 0; }
+    .send-list { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+    .send-row { flex-shrink: 0; justify-content: flex-start; white-space: pre; overflow: hidden; }
+    .send-detail { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding: 0 8px; }
+    .send-detail > * { flex-shrink: 0; }
+    .send-intro { align-items: center; justify-content: center; }
+    .send-text { white-space: pre-wrap; word-break: break-word; }
+    .send-time { width: 80px; flex-shrink: 0; }
+</style>

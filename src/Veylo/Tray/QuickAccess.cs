@@ -113,7 +113,7 @@ public sealed class QuickAccess : IDisposable
                 ShowMain();
                 break;
             case HotKeyAction.Generate:
-                _ = _app.CopyAsync(new PasswordGenerator().Generate());
+                _ = _app.CopyAsync(_app.Generator.Password.Generate());
                 break;
             case HotKeyAction.Lock:
                 _ = _app.LockAsync();
@@ -260,7 +260,7 @@ public sealed class QuickAccess : IDisposable
         var menu = new NativeMenu();
         menu.Items.Add(new NativeMenuItem(text.SearchAndCommands, OpenPalette));
         menu.Items.Add(new NativeMenuItem(text.ShowVeylo, ShowMain));
-        menu.Items.Add(new NativeMenuItem(text.CopyNewPassword, () => _ = _app.CopyAsync(new PasswordGenerator().Generate())));
+        menu.Items.Add(new NativeMenuItem(text.CopyNewPassword, () => _ = _app.CopyAsync(_app.Generator.Password.Generate())));
         if (!_app.IsDemo) menu.Items.Add(new NativeMenuItem(text.LockAll, () => _ = _app.LockAsync()));
         menu.Items.Add(NativeMenuItem.Separator());
         menu.Items.Add(new NativeMenuItem(text.Quit, _quit));

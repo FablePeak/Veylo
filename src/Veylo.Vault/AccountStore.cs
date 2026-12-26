@@ -30,6 +30,11 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
 
     private readonly string _root = Path.Combine(dataFolder, "Accounts");
 
+    private readonly Lock _gate = new();
+
+    /// <summary>Accounts that were logged out. What was still under way for them may not be written any more.</summary>
+    private readonly HashSet<string> _erased = [with(StringComparer.Ordinal)];
+
     /// <summary>All saved accounts, oldest first.</summary>
     public IReadOnlyList<SavedAccount> Accounts()
     {
@@ -71,6 +76,44 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
     /// </summary>
     /// <exception cref="AccountStoreException">The files could not be written.</exception>
     public void Save(SavedAccount account)
+    {
+        lock (_gate)
+        {
+            _erased.Remove(account.Id);
+            Replace(account);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the new key and key settings of an account that is saved here. Unlike <see cref="Save"/>, it never brings
+    /// back an account that was logged out meanwhile.
+    /// </summary>
+    /// <returns>False when the account was logged out.</returns>
+    /// <exception cref="AccountStoreException">The files could not be written.</exception>
+    public bool SaveKey(SavedAccount account)
+    {
+        lock (_gate)
+        {
+            if (_erased.Contains(account.Id))
+            {
+                return false;
+            }
+
+            Replace(account);
+            return true;
+        }
+    }
+
+    /// <summary>True once the account was logged out here, until it is signed in to again.</summary>
+    public bool IsErased(string id)
+    {
+        lock (_gate)
+        {
+            return _erased.Contains(id);
+        }
+    }
+
+    private void Replace(SavedAccount account)
     {
         if (Load(account.Id) is { } existing)
         {
@@ -117,12 +160,30 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
             return;
         }
 
-        await secrets.RemoveAsync(TokenKey(id), cancel);
-        await secrets.RemoveAsync(HeadersKey(id), cancel);
-        var folder = Path.Combine(_root, id);
-        if (Directory.Exists(folder))
+        lock (_gate)
         {
-            Directory.Delete(folder, recursive: true);
+            _erased.Add(id);
+        }
+
+        try
+        {
+            await secrets.RemoveAsync(TokenKey(id), cancel);
+            await secrets.RemoveAsync(HeadersKey(id), cancel);
+            var folder = Path.Combine(_root, id);
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch
+        {
+            // Still here, so still in use.
+            lock (_gate)
+            {
+                _erased.Remove(id);
+            }
+
+            throw;
         }
     }
 
@@ -179,9 +240,10 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
 
     public Task<string?> RefreshTokenAsync(string id, CancellationToken cancel = default) => secrets.GetAsync(TokenKey(id), cancel);
 
+    /// <summary>Keeps the token, or with null removes it. Nothing is kept for an account that was logged out.</summary>
     public Task SetRefreshTokenAsync(string? token, string id, CancellationToken cancel = default) => token is null
         ? secrets.RemoveAsync(TokenKey(id), cancel)
-        : secrets.SetAsync(TokenKey(id), token, cancel);
+        : KeepAsync(TokenKey(id), token, id, cancel);
 
     /// <summary>The extra headers of this account's server.</summary>
     public async Task<IReadOnlyList<CustomHeader>> HeadersAsync(string id, CancellationToken cancel = default)
@@ -206,7 +268,22 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         CustomHeader[] named = [.. headers.Where(header => !string.IsNullOrWhiteSpace(header.Name))];
         return named.Length == 0
             ? secrets.RemoveAsync(HeadersKey(id), cancel)
-            : secrets.SetAsync(HeadersKey(id), JsonSerializer.Serialize(named, StoreJsonContext.Default.CustomHeaderArray), cancel);
+            : KeepAsync(HeadersKey(id), JsonSerializer.Serialize(named, StoreJsonContext.Default.CustomHeaderArray), id, cancel);
+    }
+
+    private async Task KeepAsync(string key, string value, string id, CancellationToken cancel)
+    {
+        if (IsErased(id))
+        {
+            return;
+        }
+
+        await secrets.SetAsync(key, value, cancel);
+        // Logged out while it was being written: the removal may have come first.
+        if (IsErased(id))
+        {
+            await secrets.RemoveAsync(key, CancellationToken.None);
+        }
     }
 
     private static string TokenKey(string id) => "refresh." + id;

@@ -1,0 +1,291 @@
+@using AwAUI.Platform
+
+<div class="overlay">
+    @{ _ = Revision.State.Value; }
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog editor" id="send-editor" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@Title</text>
+            <text class="hint">@(Editor.Original is null ? T.NewSendHint : T.EditSendHint)</text>
+
+            <div class="editor-body">
+                @if (Editor.Original is null)
+                {
+                    <TabStrip Items="@Kinds" SelectedIndex="@(Editor.IsFile ? 1 : 0)" AriaLabel="@T.SendType"
+                              SelectedIndexChanged="@(i => Editor.SetFileKind(i == 1))" />
+                    @if (Editor.Accounts.Count > 1)
+                    {
+                        <text class="label">@T.Account</text>
+                        <ComboBox Id="send-account" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                                  SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount"
+                                  Placeholder="@T.ChooseAccount" />
+                    }
+                }
+
+                <text class="label">@T.Name</text>
+                <TextBox Id="send-name" AriaLabel="@T.Name" Watermark="@T.SendNamePlaceholder" Text="@Editor.Name"
+                         TextChanged="Editor.SetName" />
+
+                @if (!Editor.IsFile)
+                {
+                    <text class="label">@T.SendTypeText</text>
+                    <TextBox Id="send-text" Class="multiline" AriaLabel="@T.SendTypeText" AcceptsReturn="true"
+                             Text="@Editor.Text" TextChanged="Editor.SetText" />
+                    <CheckBox Id="send-hide-text" IsChecked="@Editor.HideText"
+                              IsCheckedChanged="@(v => Editor.SetHideText(v == true))">@T.HideSendText</CheckBox>
+                }
+                else if (Editor.Original is not null)
+                {
+                    <text class="label">@T.SendTypeFile</text>
+                    <text id="send-file-name">@Editor.FileName</text>
+                }
+                else
+                {
+                    <text class="label">@T.SendTypeFile</text>
+                    @if (Editor.FileName is { } chosen)
+                    {
+                        <text id="send-file-name">@chosen</text>
+                    }
+                    <div class="row">
+                        <Button Id="send-choose-file" @onclick="ChooseFile">@T.ChooseSendFile</Button>
+                        <text class="hint">@T.SendFileLimit</text>
+                    </div>
+                }
+
+                @if (Editor.Original is null)
+                {
+                    <text class="label">@T.DeleteAfter</text>
+                    <ComboBox Id="send-delete-after" AriaLabel="@T.DeleteAfter" ItemsSource="@DeleteAfterNames"
+                              SelectedIndex="@DeleteAfterIndex" SelectedIndexChanged="ChooseDeleteAfter" />
+                }
+                else
+                {
+                    <text class="label">@T.DeletesOnLabel</text>
+                    <CalendarDatePicker Id="send-deletes-on" AriaLabel="@T.DeletesOnLabel" Culture="@T.Culture"
+                                        SelectedDate="@Local(Editor.DeletesOn).Date" SelectedDateChanged="ChooseDeletesOn"
+                                        DisplayDateStart="@FirstDay" DisplayDateEnd="@LastDay" />
+                }
+
+                <CheckBox Id="send-expires" IsChecked="@Editor.Expires"
+                          IsCheckedChanged="@(v => Editor.SetExpires(v == true))">@T.ExpireEarlier</CheckBox>
+                @if (Editor.Expires)
+                {
+                    <CalendarDatePicker Id="send-expiry-date" AriaLabel="@T.ExpiryDate" Culture="@T.Culture"
+                                        SelectedDate="@Local(Editor.ExpiresAt).Date" SelectedDateChanged="ChooseExpiryDate" />
+                    <div class="row">
+                        <NumericUpDown Id="send-expiry-hour" Class="send-time" AriaLabel="@T.ExpiryHour" FormatString="00"
+                                       Value="@Local(Editor.ExpiresAt).Hour" ClipValueToMinMax="true" Minimum="0" Maximum="23"
+                                       ValueChanged="ChooseExpiryHour" />
+                        <text>:</text>
+                        <NumericUpDown Id="send-expiry-minute" Class="send-time" AriaLabel="@T.ExpiryMinute" FormatString="00"
+                                       Value="@Local(Editor.ExpiresAt).Minute" ClipValueToMinMax="true" Minimum="0" Maximum="59"
+                                       ValueChanged="ChooseExpiryMinute" />
+                    </div>
+                    <text class="hint">@T.ExpireEarlierHint</text>
+                }
+
+                <CheckBox Id="send-limit-views" IsChecked="@Editor.LimitViews"
+                          IsCheckedChanged="@(v => Editor.SetLimitViews(v == true))">@T.LimitViews</CheckBox>
+                @if (Editor.LimitViews)
+                {
+                    <NumericUpDown Id="send-max-views" Class="gen-number" AriaLabel="@T.ViewsLabel" FormatString="0"
+                                   Value="@Editor.MaxViews" ClipValueToMinMax="true" Minimum="1" Maximum="100"
+                                   ValueChanged="@(v => { if (v is { } n) Editor.SetMaxViews((int)n); })" />
+                }
+
+                <text class="label">@T.Label(FieldLabel.Password)</text>
+                <div class="row">
+                    <div class="grow">
+                        <TextBox Id="send-password" AriaLabel="@T.Label(FieldLabel.Password)" IsPassword="true"
+                                 IsEnabled="@(!Editor.RemovePassword)" Watermark="@PasswordPrompt" Text="@Editor.Password"
+                                 TextChanged="Editor.SetPassword" />
+                    </div>
+                    <Button Id="send-generate" IsEnabled="@(!Editor.RemovePassword)"
+                            @onclick="() => Generating = !Generating">@T.GeneratePassword</Button>
+                </div>
+                @if (Generating && !Editor.RemovePassword)
+                {
+                    <GeneratorView App="@App" Actions="@Actions" T="@T" Compact="true" Modes="@PasswordModes" Use="UsePassword" />
+                }
+                @if (Editor.SharesItem && Editor.Password.Length > 0)
+                {
+                    <text class="hint">@T.SendPassphraseNote</text>
+                }
+                @if (Editor.Original is { HasPassword: true })
+                {
+                    <CheckBox Id="send-remove-password" IsChecked="@Editor.RemovePassword"
+                              IsCheckedChanged="@(v => Editor.SetRemovePassword(v == true))">@T.RemoveSendPassword</CheckBox>
+                }
+
+                <CheckBox Id="send-hide-email" IsChecked="@Editor.HideEmail"
+                          IsCheckedChanged="@(v => Editor.SetHideEmail(v == true))">@T.HideEmailAddress</CheckBox>
+                @if (Editor.Original is not null)
+                {
+                    <CheckBox Id="send-disabled" IsChecked="@Editor.Disabled"
+                              IsCheckedChanged="@(v => Editor.SetDisabled(v == true))">@T.DisableSend</CheckBox>
+                }
+
+                <text class="label">@T.PrivateNotes</text>
+                <TextBox Id="send-notes" AriaLabel="@T.PrivateNotes" Watermark="@T.PrivateNotesPlaceholder"
+                         Text="@Editor.Notes" TextChanged="Editor.SetNotes" />
+                <text class="hint">@T.ServerNeverSees</text>
+            </div>
+
+            @if (Editor.Problem is { } problem)
+            {
+                <text class="warning" id="send-problem">@problem</text>
+            }
+            <div class="row">
+                @if (Editor.Saving)
+                {
+                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.SavingSend" />
+                }
+                <div class="spacer"></div>
+                <Button Id="send-cancel" @onclick="Actions.CloseComposer">@T.Cancel</Button>
+                <Button Id="send-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@(Editor.Original is null ? T.CreateSend : T.Save)</Button>
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    static readonly IReadOnlyList<GeneratorMode> PasswordModes = [GeneratorMode.Password, GeneratorMode.Passphrase];
+
+    ObservableStateAdapter<int>? _revision;
+    [State] bool _generating;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public SendEditorViewModel Editor { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Editor, nameof(SendEditorViewModel.Revision), vm => vm.Revision);
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    string Title => Editor.Original is null ? T.NewSend : T.EditSend;
+
+    IReadOnlyList<TabStripItem> Kinds =>
+    [
+        new(T.SendTypeText, Key: "text") { Id = "send-kind-text" },
+        new(T.SendTypeFile, Key: "file") { Id = "send-kind-file" },
+    ];
+
+    IReadOnlyList<string> AccountNames =>
+        [.. Editor.Accounts.Select(id => App.Sources.FirstOrDefault(s => s.Account.Id == id)?.Account.Email ?? "")];
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < Editor.Accounts.Count; i++)
+            {
+                if (Editor.Accounts[i] == Editor.AccountId) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    void ChooseAccount(int index)
+    {
+        if (index >= 0 && index < Editor.Accounts.Count) Editor.SetAccount(Editor.Accounts[index]);
+    }
+
+    IReadOnlyList<string> DeleteAfterNames => [.. SendEditorViewModel.DeleteAfterChoices.Select(T.Days)];
+
+    int DeleteAfterIndex => SendEditorViewModel.DeleteAfterChoices.ToList().IndexOf(Editor.DeleteAfterDays);
+
+    void ChooseDeleteAfter(int index)
+    {
+        if (index >= 0) Editor.SetDeleteAfter(SendEditorViewModel.DeleteAfterChoices[index]);
+    }
+
+    static DateTime Local(DateTimeOffset time) => time.ToLocalTime().DateTime;
+
+    static DateTimeOffset FromLocal(DateTime time) =>
+        new(time, TimeZoneInfo.Local.GetUtcOffset(time));
+
+    DateTime FirstDay =>
+        Local(Min(App.Services.Time.GetUtcNow(), Editor.Original?.DeletionDate ?? Editor.DeletesOn)).Date;
+
+    DateTime LastDay =>
+        Local(Max(App.Services.Time.GetUtcNow().AddDays(31), Editor.Original?.DeletionDate ?? Editor.DeletesOn)).Date;
+
+    static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+
+    static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+
+    // A picked day keeps the time of day that was there.
+    void ChooseDeletesOn(DateTime? day)
+    {
+        if (day is { } value) Editor.SetDeletesOn(FromLocal(value.Date + Local(Editor.DeletesOn).TimeOfDay));
+    }
+
+    void ChooseExpiryDate(DateTime? day)
+    {
+        if (day is { } value) Editor.SetExpiresAt(FromLocal(value.Date + Local(Editor.ExpiresAt).TimeOfDay));
+    }
+
+    void ChooseExpiryHour(double? hour)
+    {
+        if (hour is { } value) SetExpiryTime((int)value, Local(Editor.ExpiresAt).Minute);
+    }
+
+    void ChooseExpiryMinute(double? minute)
+    {
+        if (minute is { } value) SetExpiryTime(Local(Editor.ExpiresAt).Hour, (int)value);
+    }
+
+    void SetExpiryTime(int hour, int minute) =>
+        Editor.SetExpiresAt(FromLocal(Local(Editor.ExpiresAt).Date + new TimeSpan(hour, minute, 0)));
+
+    string PasswordPrompt => Editor.Original is { HasPassword: true } ? T.KeepPasswordPlaceholder : T.OptionalPlaceholder;
+
+    void UsePassword(string value)
+    {
+        Editor.SetPassword(value);
+        Generating = false;
+    }
+
+    void ChooseFile() => _ = ChooseFileAsync();
+
+    async Task ChooseFileAsync()
+    {
+        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.ChooseSendFile });
+        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
+        try
+        {
+            await using var stream = await file.OpenReadAsync();
+            using var bytes = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk)) > 0)
+            {
+                // Stops early: the whole of a huge file need not be in memory to refuse it.
+                if (bytes.Length + read > SendEditorViewModel.MaxFileBytes)
+                {
+                    Editor.Fail(T.SendFileTooLarge);
+                    return;
+                }
+
+                bytes.Write(chunk, 0, read);
+            }
+
+            Editor.SetFile(file.Name, bytes.ToArray());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Editor.Fail(T.CouldNotReadFile(file.Name));
+        }
+    }
+
+    void Save() => _ = Actions.SaveSendAsync();
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.Key != "Escape" || e.DefaultPrevented) return;
+        e.PreventDefault();
+        Actions.CloseComposer();
+    }
+}

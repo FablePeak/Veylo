@@ -1,0 +1,68 @@
+<div class="group">
+    @if (Model.Organizations.Count == 0)
+    {
+        <text class="hint">@T.NoOrganizations</text>
+    }
+    else
+    {
+        <text class="label">@T.Organization</text>
+        <ComboBox Id="events-organization" AriaLabel="@T.Organization" ItemsSource="@Names"
+                  SelectedIndex="@Index" SelectedIndexChanged="ChooseOrganization" Placeholder="@T.ChooseOrganization" />
+        <text class="label">@T.Period</text>
+        <ComboBox Id="events-days" AriaLabel="@T.Period" ItemsSource="@Periods"
+                  SelectedIndex="@Array.IndexOf(DayChoices, Model.Days)" SelectedIndexChanged="ChooseDays" />
+        @if (Model.LoadingEvents)
+        {
+            <text class="hint">@T.Loading</text>
+        }
+        else if (Model.Events is { } events)
+        {
+            @if (events.Count == 0)
+            {
+                <text class="hint" id="no-events">@T.NoEvents</text>
+            }
+            @foreach (var row in events.Take(Limit))
+            {
+                <div @key="row.Index" class="entry">
+                    <text>@row.What</text>
+                    <text class="hint">@Line(row)</text>
+                </div>
+            }
+            @if (events.Count > Limit)
+            {
+                <text class="hint">@T.ShowingFirst(Limit, events.Count)</text>
+            }
+        }
+    }
+</div>
+
+@code {
+    // A long log is shown from its newest end only.
+    const int Limit = 100;
+    static readonly int[] DayChoices = [.. AccountViewModel.EventDays];
+
+    public AccountViewModel Model { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Version { get; set; }
+
+    IReadOnlyList<string> Names => [.. Model.Organizations.Select(organization => organization.Name)];
+
+    int Index => Model.Organizations.ToList().FindIndex(organization => organization.Id == Model.Organization);
+
+    IReadOnlyList<string> Periods => [.. DayChoices.Select(T.LastDays)];
+
+    static string Line(EventRow row) =>
+        string.Join(" · ", new[] { row.When, row.Who, row.Where }.Where(part => part.Length > 0));
+
+    void ChooseOrganization(int index)
+    {
+        if (index < 0 || index >= Model.Organizations.Count || index == Index) return;
+        _ = Model.ShowEventsAsync(Model.Organizations[index].Id, Model.Days);
+    }
+
+    void ChooseDays(int index)
+    {
+        if (index < 0 || DayChoices[index] == Model.Days) return;
+        _ = Model.ShowEventsAsync(Model.Organization, DayChoices[index]);
+    }
+}

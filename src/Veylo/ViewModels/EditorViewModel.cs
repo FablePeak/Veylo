@@ -71,6 +71,9 @@ public sealed class EditorViewModel : ObservableObject
     readonly List<string?> _original;
     int _keys;
 
+    /// <summary>The form opens with the password generator showing.</summary>
+    public bool StartsGenerating { get; init; }
+
     public EditorViewModel(AppModel app, EditorMode mode, string? accountId = null, string? folderPath = null)
     {
         _app = app;

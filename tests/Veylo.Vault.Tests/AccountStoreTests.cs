@@ -167,6 +167,48 @@ public sealed class AccountStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task What_was_under_way_when_an_account_is_erased_does_not_bring_it_back()
+    {
+        var account = TestAccounts.Saved();
+        var store = Store;
+        store.Save(account);
+        var written = new TaskCompletionSource();
+        _secrets.Writing = () => written.Task;
+        var renewing = store.SetRefreshTokenAsync("late", account.Id);
+
+        await store.EraseAsync(account.Id);
+        written.SetResult();
+        await renewing;
+        await store.SetHeadersAsync([new CustomHeader("X-Test", "1")], account.Id);
+
+        Assert.Empty(_secrets.Entries);
+        Assert.False(store.SaveKey(account));
+        Assert.Empty(store.Accounts());
+
+        // Signing in again is a new start.
+        store.Save(account);
+        await store.SetRefreshTokenAsync("new", account.Id);
+        Assert.Equal("new", await store.RefreshTokenAsync(account.Id));
+        Assert.True(store.SaveKey(account));
+    }
+
+    [Fact]
+    public async Task An_account_that_could_not_be_erased_stays_in_use()
+    {
+        var account = TestAccounts.Saved();
+        var store = Store;
+        store.Save(account);
+        using (File.Open(PathOf(account.Id, "account.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => store.EraseAsync(account.Id));
+        }
+
+        Assert.False(store.IsErased(account.Id));
+        await store.SetRefreshTokenAsync("token", account.Id);
+        Assert.Equal("token", await store.RefreshTokenAsync(account.Id));
+    }
+
+    [Fact]
     public async Task Extra_headers_are_read_back_and_blank_ones_are_dropped()
     {
         var account = TestAccounts.Saved();

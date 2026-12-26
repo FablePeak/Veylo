@@ -88,6 +88,14 @@ sealed class PageHost : IDisposable
         Click(All().Last(e => e.Role == Role.MenuItem && e.TextContent.Trim() == entry));
     }
 
+    /// <summary>Opens a combo box and picks one of its entries.</summary>
+    public void Pick(string id, string entry)
+    {
+        var host = ById(id);
+        Click(Descendants(host).Prepend(host).First(e => e.Role == Role.ComboBox));
+        Click(All().Last(e => e.Role == Role.Option && e.TextContent.Trim() == entry));
+    }
+
     public bool IsDisabled(string id)
     {
         var host = ById(id);

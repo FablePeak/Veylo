@@ -1,0 +1,117 @@
+<div class="group">
+    <text class="hint">@T.EmergencyHelp</text>
+
+    <text class="subheading">@T.TrustedContacts</text>
+    @if (Model.Trusted is { } trusted)
+    {
+        @if (trusted.Count == 0)
+        {
+            <text class="hint">@T.NoTrustedContacts</text>
+        }
+        @foreach (var contact in trusted)
+        {
+            <div @key="contact.Id" class="entry">
+                <text>@AccountViewModel.NameOf(contact)</text>
+                <text class="hint">@T.ContactSummary(contact.Takeover, contact.WaitDays, contact.Status)</text>
+                <div class="row">
+                    @switch (contact.Status)
+                    {
+                        case EmergencyStatus.Invited:
+                            <Button @key="1" AriaLabel="@T.ResendTo(contact.Email)" @onclick="() => Resend(contact)">@T.Resend</Button>
+                            break;
+                        case EmergencyStatus.Accepted:
+                            <Button @key="2" AriaLabel="@T.ConfirmContactNamed(contact.Email)" @onclick="() => Review(contact)">@T.ConfirmEllipsis</Button>
+                            break;
+                        case EmergencyStatus.RecoveryInitiated:
+                            <Button @key="3" AriaLabel="@T.RejectNamed(contact.Email)" @onclick="() => Reject(contact)">@T.Reject</Button>
+                            <Button @key="4" AriaLabel="@T.ApproveNamed(contact.Email)" @onclick="() => Approve(contact)">@T.Approve</Button>
+                            break;
+                        case EmergencyStatus.RecoveryApproved:
+                            <Button @key="5" AriaLabel="@T.RevokeNamed(contact.Email)" @onclick="() => Revoke(contact)">@T.Revoke</Button>
+                            break;
+                    }
+                    <div class="spacer"></div>
+                    <Button AriaLabel="@T.RemoveNamed(contact.Email)" @onclick="() => Remove(contact)">@T.Remove</Button>
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <text class="hint">@T.Loading</text>
+    }
+    <div class="row"><Button Id="add-contact" @onclick="Add">@T.AddContact</Button></div>
+
+    <text class="subheading">@T.VaultsThatTrustYou</text>
+    @if (Model.Grantors is { } grantors)
+    {
+        @if (grantors.Count == 0)
+        {
+            <text class="hint">@T.NoGrantors</text>
+        }
+        @foreach (var contact in grantors)
+        {
+            <div @key="contact.Id" class="entry">
+                <text>@AccountViewModel.NameOf(contact)</text>
+                <text class="hint">@T.ContactSummary(contact.Takeover, contact.WaitDays, contact.Status)</text>
+                <div class="row">
+                    @switch (contact.Status)
+                    {
+                        case EmergencyStatus.Confirmed:
+                            <Button @key="1" AriaLabel="@T.RequestAccessTo(contact.Email)" @onclick="() => Request(contact)">@T.RequestAccess</Button>
+                            break;
+                        case EmergencyStatus.RecoveryInitiated:
+                            <text @key="2" class="hint">@T.WaitingForAccess</text>
+                            break;
+                        case EmergencyStatus.RecoveryApproved:
+                            @if (contact.Takeover)
+                            {
+                                <Button @key="3" AriaLabel="@T.TakeOverNamed(contact.Email)" @onclick="() => TakeOver(contact)">@T.TakeOverEllipsis</Button>
+                            }
+                            else
+                            {
+                                <Button @key="4" AriaLabel="@T.ViewVaultOf(contact.Email)" @onclick="() => View(contact)">@T.ViewVault</Button>
+                            }
+                            break;
+                        default:
+                            <text @key="5" class="hint">@T.WaitingForConfirmation</text>
+                            break;
+                    }
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <text class="hint">@T.Loading</text>
+    }
+    <div class="row"><Button Id="accept-invite" @onclick="Accept">@T.AcceptInvitation</Button></div>
+</div>
+
+@code {
+    public AccountViewModel Model { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Version { get; set; }
+
+    void Resend(EmergencyContact contact) => _ = Model.ResendAsync(contact);
+
+    void Review(EmergencyContact contact) => _ = Model.ReviewContactAsync(contact);
+
+    void Remove(EmergencyContact contact) => Model.Ask("delete", contact);
+
+    void Reject(EmergencyContact contact) => Model.Ask("reject", contact);
+
+    void Approve(EmergencyContact contact) => Model.Ask("approve", contact);
+
+    void Revoke(EmergencyContact contact) => Model.Ask("revoke", contact);
+
+    void Request(EmergencyContact contact) => Model.Ask("initiate", contact);
+
+    void View(EmergencyContact contact) => _ = Model.ViewVaultAsync(contact);
+
+    void TakeOver(EmergencyContact contact) => Model.Open(new AccountDialog.TakeOver(contact));
+
+    void Add() => Model.Open(new AccountDialog.AddContact());
+
+    void Accept() => Model.Open(new AccountDialog.AcceptInvite());
+}

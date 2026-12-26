@@ -27,7 +27,19 @@ public closed record VaultFilter
     /// <summary>The items with a one-time code, shown with their codes instead of the list.</summary>
     public sealed record Codes : VaultFilter;
 
+    /// <summary>The Sends page, which shows no items.</summary>
+    public sealed record Sends : VaultFilter;
+
+    /// <summary>The generator page, which shows no items.</summary>
+    public sealed record Generator : VaultFilter;
+
+    /// <summary>The password health page, showing every issue or only one.</summary>
+    public sealed record Watchtower(WatchtowerIssue? Only = null) : VaultFilter;
+
     public sealed record Trash : VaultFilter;
+
+    /// <summary>A page of its own, without the item list and its search.</summary>
+    public bool IsTool => this is Sends or Generator or Watchtower;
 
     public bool Matches(VaultItem item)
     {
@@ -46,7 +58,7 @@ public closed record VaultFilter
             NoFolder => item.FolderId is null,
             InCollection collection => item.CollectionIds.Contains(collection.Id),
             Codes => item.Totp is not null,
-            Archive or Trash => false,
+            Archive or Trash or Sends or Generator or Watchtower => false,
         };
     }
 }

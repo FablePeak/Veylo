@@ -26,6 +26,9 @@ public sealed class ServerTrust
 
     public int CertificateCount => _anchors.Count;
 
+    /// <summary>Who each certificate names, for the list the user sees.</summary>
+    public IReadOnlyList<string> Subjects => [.. _anchors.Select(certificate => certificate.Subject)];
+
     /// <summary>The check for <see cref="SslClientAuthenticationOptions"/>, or null when no certificate was added.</summary>
     public RemoteCertificateValidationCallback? ValidationCallback => _anchors.Count == 0
         ? null

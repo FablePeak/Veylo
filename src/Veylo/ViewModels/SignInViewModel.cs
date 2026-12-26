@@ -42,6 +42,9 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
     readonly AppModel _app;
     VaultClient? _client;
     ServerEnvironment? _clientEnvironment;
+    IReadOnlyList<CustomHeader> _clientHeaders = [];
+    IReadOnlyList<CustomHeader> _savedHeaders = [];
+    ServerEnvironment? _savedFor;
     SsoSession? _ssoSession;
     (Uri Callback, SsoStart Start)? _ssoExchange;
     CancellationTokenSource? _check;
@@ -86,6 +89,23 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
     public string Code { get; set; } = "";
 
     public string SsoIdentifier { get; set; } = "";
+
+    /// <summary>Extra headers this server needs, such as those of an access proxy. Kept with the account.</summary>
+    public IReadOnlyList<CustomHeader> Headers { get; private set; } = [];
+
+    public void SetHeaders(IReadOnlyList<CustomHeader> headers)
+    {
+        Headers = headers;
+        HeadersHost = Host;
+        Touch();
+        _ = CheckServerAsync();
+    }
+
+    /// <summary>Where the typed headers may go: the host of your own server they were added for.</summary>
+    public string? HeadersHost { get; private set; }
+
+    /// <summary>The host of the typed server, when it is one of your own.</summary>
+    public string? Host => Environment() is { IsOfficialCloud: false } environment ? environment.ApiUrl.Authority : null;
 
     public bool IsBusy { get; private set; }
 
@@ -244,7 +264,7 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         try
         {
             await Task.Delay(CheckDelay, _app.Services.Time, check.Token);
-            using var probe = _app.MakeClient(environment);
+            using var probe = _app.MakeClient(environment, HeadersFor(environment));
             var config = await probe.ConfigAsync(check.Token);
             if (check.IsCancellationRequested) return;
             var name = config.ServerName is { Length: > 0 } server ? server : "Bitwarden";
@@ -291,14 +311,34 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        if (_client is null || _clientEnvironment != environment)
+        var headers = HeadersFor(environment);
+        if (_client is null || _clientEnvironment != environment || !headers.SequenceEqual(_clientHeaders))
         {
             _client?.Dispose();
-            _client = _app.MakeClient(environment);
+            _client = _app.MakeClient(environment, headers);
             _clientEnvironment = environment;
+            _clientHeaders = headers;
         }
 
         return _client;
+    }
+
+    // A header can be a secret: it goes to the server it was added or saved for, never to another address.
+    IReadOnlyList<CustomHeader> HeadersFor(ServerEnvironment environment)
+    {
+        if (environment.IsOfficialCloud) return [];
+        if (Headers.Count > 0) return environment.ApiUrl.Authority == HeadersHost ? Headers : [];
+        return _savedFor == environment ? _savedHeaders : [];
+    }
+
+    // Signing in again to a saved account: its server still needs the headers saved with it.
+    async Task LoadSavedHeadersAsync(string email)
+    {
+        _savedHeaders = [];
+        _savedFor = null;
+        if (Headers.Count > 0 || Environment() is not { IsOfficialCloud: false } environment) return;
+        _savedHeaders = await _app.HeadersAsync(SavedAccount.MakeId(environment, email));
+        _savedFor = environment;
     }
 
     CancellationToken NewWait()
@@ -320,7 +360,9 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Password.Length == 0 || Client() is not { } client || _clientEnvironment is not { } environment) return;
+        if (Password.Length == 0) return;
+        await LoadSavedHeadersAsync(email);
+        if (Client() is not { } client || _clientEnvironment is not { } environment) return;
 
         var result = await client.LoginAsync(
             email,
@@ -367,9 +409,11 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         // The session owns the client from here on.
         var client = _client!;
         _client = null;
-        await _app.FinishSignInAsync(signIn, client);
+        await _app.FinishSignInAsync(signIn with { Headers = HeadersFor(signIn.Environment) }, client);
         ForgetAttempt();
         Email = "";
+        Headers = [];
+        HeadersHost = null;
     }
 
     void ForgetAttempt()

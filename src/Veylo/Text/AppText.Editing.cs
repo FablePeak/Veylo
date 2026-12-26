@@ -173,6 +173,7 @@ public abstract partial class AppText
         ApiException { Error.IsRevisionConflict: true } => ChangedElsewhere,
         ApiException api => Error(api.Error),
         SessionException { Error: SessionError.Offline } => ChangesNeedConnection,
+        SessionException { Error: SessionError.WrongPassword } => WrongMasterPassword,
         SessionException => NotAllowedHere,
         CompatibilityException refused => Refused(refused.Error),
         IOException or UnauthorizedAccessException => error.Message,

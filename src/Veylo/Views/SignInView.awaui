@@ -32,6 +32,23 @@
                 }
             }
 
+            @if (SignIn.Host is { } host)
+            {
+                @if (ShowHeaders || SignIn.Headers.Count > 0)
+                {
+                    <text class="label">@T.ExtraHeaders</text>
+                    @if (SignIn.Headers.Count > 0 && host != SignIn.HeadersHost)
+                    {
+                        <text class="warning">@T.HeadersNotSent(SignIn.HeadersHost ?? "")</text>
+                    }
+                    <HeadersEditor Headers="@SignIn.Headers" Changed="SignIn.SetHeaders" T="@T" />
+                }
+                else
+                {
+                    <Button Id="show-headers" @onclick="() => ShowHeaders = true">@T.ExtraHeaders</Button>
+                }
+            }
+
             <text class="label">@T.Email</text>
             <TextBox Id="email" AriaLabel="@T.Email" Watermark="you@example.com" Text="@SignIn.Email"
                      TextChanged="@(v => SignIn.Email = v)" />
@@ -122,6 +139,7 @@
 @code {
     ObservableStateAdapter<int>? _revision;
     [State] bool _showCustom;
+    [State] bool _showHeaders;
 
     public AppModel App { get; set; } = null!;
     public SignInViewModel SignIn { get; set; } = null!;

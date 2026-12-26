@@ -9,6 +9,6 @@ public sealed partial class VietnameseText
     public override string AnyType => "Mọi loại";
     public override string HasOneTimeCode => "Có mã dùng một lần";
     public override string HasPasskeyFilter => "Có passkey";
-    public override string WeakOrReused => "Mật khẩu yếu hoặc dùng lại";
+    public override string WeakOrReused => "Mật khẩu cần chú ý";
     public override string AnyFolder => "Mọi thư mục";
 }

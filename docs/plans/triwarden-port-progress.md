@@ -485,7 +485,9 @@ The user also approved keeping the key of the encrypted icon cache in the Window
 
 AwAUI 0.3.24 shares the width of the star columns over the whole width of the grid, without taking off its vertical scroll bar, so the columns are wider than the room by that bar (12 px). `padding-right` and `scrollbar-gutter` on the grid do not change it. Fixed column widths would leave a gap on a wide window, so it is left as it is.
 
-### New terms, not yet approved
+### New terms
+
+The user approved these terms on 2026-12-26.
 
 | English | Vietnamese |
 | --- | --- |
@@ -575,7 +577,9 @@ After this phase: 815 tests pass (202 crypto, 398 vault, 215 app); build 0 warni
 - **Phases 13 and 14**: export and fill must ask for the master password too.
 - **Phase 15** (`docs/SECURITY.md`): a remote desktop session or a clipboard tool can still take a copy of a secret. The Settings text and the README say so.
 
-### New terms, not yet approved
+### New terms
+
+The user approved these terms on 2026-12-26.
 
 | English | Vietnamese |
 | --- | --- |
@@ -668,7 +672,9 @@ Found and fixed there: the palette offered "New login" for a vault that cannot b
 - `RootPage` answers the palette's requests and Ctrl+K; the set-up of a window's theme and clipboard moved to `Tray/PageSetup.cs`.
 - `PageHost` (tests) can show one component instead of the whole page.
 
-### New terms, not yet approved
+### New terms
+
+The user approved these terms on 2026-12-26.
 
 | English | Vietnamese |
 | --- | --- |
@@ -696,3 +702,224 @@ Found and fixed there: the palette offered "New login" for a vault that cannot b
 - **Phase 10**: add "New Send" and "Go to Sends" to the palette.
 - **Phase 11**: add the Watchtower command and count exposed passwords in `is:weak`.
 - **Phase 13**: add the import and export commands.
+
+## Phase 10: Generator and Send
+
+**Status (2026-12-26): done, except the check that needs a server.** The screens are in English and Vietnamese. See "Deliberate differences" and "Not verified".
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `GeneratorView` | `ViewModels/GeneratorViewModel.cs`, `Views/GeneratorView.awaui` (a page, and a compact form inside the item form and the Send form) |
+| `GeneratorHistory`, `SignUpEmails` | `Services/GeneratorHistory.cs`, `Services/SignUpEmails.cs`, `State/AppModel.Generator.cs` |
+| `SendView` | `ViewModels/SendList.cs`, `ViewModels/SendEditorViewModel.cs`, `Views/SendsView.awaui`, `Views/SendDetail.awaui`, `Views/SendEditorView.awaui`, `Views/SendFiles.cs` |
+| the sharing part of `AppModel` | `Services/ShareText.cs`, `ViewModels/VaultActions.cs`, `Sessions/AccountSession.cs` |
+| the generator settings | `Veylo.Vault/SettingsStore.cs` (`GeneratorSettings`, ranges clamped on load) |
+
+No package was added.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `GeneratorHistoryTests` | the upstream history and `SignUpEmails` tests |
+| `GeneratorPageTests` | new: a copy is a secret copy and goes into the history, regenerating does not, the mode and options are kept, clearing asks first, plus-addressed email, an SSH key saved as an item, the form inside the item form |
+| `GeneratorSettingsTests` | new: the settings are kept; a damaged file is clamped |
+| `SendPageTests` | new: create, the options, a file Send, editing keeps the link and a blank password, removing the password, delete with confirmation, a failed save and a failed delete, sharing an item (no one-time code), the re-prompt, download with a password, a cancelled picker costs no view, search |
+| `SendSessionTests` | new, against the fake server: the request of create (sealed), edit, remove password, delete and file download; a link is kept when the sync after it fails; a refused delete keeps the Send |
+| `ProtectionPageTests`, `PaletteTests`, `SendSealTests` | a lock closes the Send form and empties the history; "New Send" and "Go to Sends"; a disabled Send |
+
+After this phase: 955 tests pass (202 crypto, 414 vault, 339 app); build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` clean.
+
+### Checks run in the running app
+
+A development build with `--demo`: the generator page, the Send list and detail, the Send form, the generator inside the Send form and the item form, in English and Vietnamese, the Send form also dark (`awaui debug theme`). Found and fixed there: AwAUI's `TimePicker` drew as two tall columns and squeezed the date beside it, so the expiry time is two number fields.
+
+### Deliberate differences
+
+- A Send can be disabled with a checkbox when it is edited. Upstream has no such control; the plan asks for it.
+- A Send link is copied like a secret: left out of the clipboard history and cleared after the set time. Upstream copies it plainly. The link holds the key.
+- The generator inside a form is a panel below the field, not a popover.
+- A file is chosen with a button; it cannot be dropped onto the form.
+- Sends and the generator are pages of the sidebar.
+- Text shared from an item uses Veylo's own field names ("User name").
+- `SignUpEmails` is ported with its tests; nothing uses it before Phase 14.
+
+### Changes to earlier phases
+
+- The palette and the tray panel generate with the saved generator settings.
+- `VaultActions.CopyAsync` says whether the copy reached the clipboard.
+- Creating, editing and deleting a Send no longer fail when only the sync after it fails, so a new link is never lost.
+- The toast is drawn above the dialogs.
+
+### New terms
+
+The user approved these terms on 2026-12-26.
+
+| English | Vietnamese |
+| --- | --- |
+| generator | trình tạo |
+| passphrase | cụm mật khẩu |
+| PIN | mã PIN |
+| SSH key | khoá SSH |
+| link / share by link | liên kết / chia sẻ bằng liên kết |
+| expires / expired | hết hạn |
+| views / view limit | lượt xem / giới hạn lượt xem |
+| history | lịch sử |
+
+### Not verified
+
+- Against a real server: creating, editing and deleting a Send, the upload of a file, the download and decryption of a file Send, and **opening the link in a browser that is not signed in** (the plan's second "Done when").
+- In the running app: the system's file dialogs, "Open link", and copying (the tests cover them headless).
+- A file near the 500 MB limit; it is read into memory as a whole.
+
+### For later phases
+
+- **Phase 14**: rank the sign-up email addresses with `SignUpEmails`.
+
+## Phase 11: Watchtower
+
+**Status (2026-12-26): done, except the check against the real services.** The page is in English and Vietnamese. See "Deliberate differences" and "Not verified".
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `WatchtowerReport` and the `VaultItem` extensions in `Watchtower` | `Veylo.Vault/Watchtower.cs` |
+| `TwoFactorDirectory` | `Veylo.Vault/TwoFactorDirectory.cs` |
+| the views in `Watchtower` | `ViewModels/WatchtowerRows.cs`, `Views/WatchtowerView.awaui`, `Views/WatchtowerRowView.awaui` |
+| the Watchtower part of `AppModel` | `State/AppModel.Watchtower.cs`, `ViewModels/VaultActions.cs` (`ChangeReused`) |
+
+`PwnedPasswords` was ported with Phase 4. No package was added.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `WatchtowerTests` | new: each threshold on both sides of its limit (weak, insecure hosts and address ranges, 3 years, 60 days), reuse per account, copies as duplicates, the score, two-step login by domain, breach counts |
+| `TwoFactorDirectoryTests` | new: the request sends nothing of the vault, one download a week, a bad answer keeps the kept copy and waits an hour, only web addresses as guides |
+| `WatchtowerPageTests` | new: opening the page asks only for the 2FA list, the breach check runs on a click and sends only hash prefixes, a failed check says so, `is:weak` with exposed passwords, the reuse cleanup, trash asks first and never takes the kept login, the re-prompt, the archived mark, the item's finding, the palette |
+| `ProtectionPageTests` | a saved account asks neither its server nor anything but the 2FA list; a lock forgets breach results and a check still running |
+
+After this phase: 1022 tests pass (202 crypto, 466 vault, 354 app); build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` clean.
+
+### Checks run in the running app
+
+A development build with `--demo`, with weak and reused passwords put into the sample data for the run and taken out again: the page in English and Vietnamese, picking a keeper, "New password" opening the item form with the generator, the finding on an item and the page narrowed to it (also dark). Found and fixed there: the rows did not fill the width of the list.
+
+### Deliberate differences
+
+- "Change on site" always opens `https://<host>/.well-known/change-password`. Upstream first asks the site whether it has that page and opens the site itself when not. Veylo makes no request of its own, so a site without it shows its own error page.
+- Breach counts are kept by password, not by item id, so a login stays flagged until its password is one that was not found.
+- No website icons on the page: loading them would be requests.
+- After a failed download the 2FA list is asked for again only after an hour.
+- A public IPv6 address with plain `http` counts as unsecured; upstream skips every IPv6 address.
+- "Show in Watchtower" narrows the page to that issue; it does not scroll to and highlight the item.
+- The actions of a row are buttons in the row, not a menu.
+- Not ported: the Watchtower notices in the inbox, and the tag on a flagged password in the palette.
+- `seed_watchtower.py` is not ported: it fills a development server, and there is none.
+
+### Changes to earlier phases
+
+- `is:weak` and the "weak" filter now use Watchtower's rules (weak, reused, unsecured, exposed) instead of the strength meter. The filter is called "Password needing attention".
+
+### New terms
+
+The user approved these terms on 2026-12-26.
+
+| English | Vietnamese |
+| --- | --- |
+| data breach / check for breaches | vụ rò rỉ / kiểm tra lộ lọt |
+| exposed password | mật khẩu đã lộ |
+| reused password | mật khẩu dùng lại |
+| weak password | mật khẩu yếu |
+| unsecured website | website không an toàn |
+| duplicate login | thông tin đăng nhập trùng lặp |
+
+### Not verified
+
+- Real answers of `api.pwnedpasswords.com` and `api.2fa.directory`; the tests use a fake of both.
+- In the running app: the breach check and the 2FA rows, which are off with sample data.
+
+## Phase 12: Accounts and administration
+
+**Status (2026-12-26): done, except the checks against a server.** The screens are in English and Vietnamese. No request of this phase has reached a real Bitwarden or Vaultwarden server. See "Deliberate differences" and "Not verified".
+
+### Swift to C#
+
+| Swift | C# |
+| --- | --- |
+| `AccountSecurityView` | `ViewModels/AccountViewModel.cs` and `.Security.cs`, `Views/AccountView.awaui`, `Views/AccountSecurityView.awaui`, `Views/AccountDialogView.awaui` |
+| `EmergencyAccessView` | `ViewModels/AccountViewModel.Emergency.cs`, `Views/EmergencyView.awaui`, `Views/TheirVaultList.awaui` |
+| `EquivalentDomainsView` | `ViewModels/AccountViewModel.Domains.cs`, `Views/DomainsView.awaui` |
+| `EventLogView` | `ViewModels/AccountViewModel.Events.cs`, `Views/EventLogView.awaui` |
+| `SettingsView` (accounts, server) | `Views/SettingsView.awaui`, `Views/ServerSettingsView.awaui`, `Views/HeadersEditor.awaui` |
+| the account and approval parts of `AccountSession` and `AppModel` | `Sessions/AccountSession.Security.cs`, `State/AppModel.Account.cs`, `Views/SignInPromptView.awaui` |
+
+The requests of `VaultClient+More` were already in `Veylo.Vault`. No package was added.
+
+### Tests
+
+| File | Covers |
+| --- | --- |
+| `AccountRequestTests` | new: the method, path and body of the requests behind these screens |
+| `AccountTests` | new: password and KDF change and sign out everywhere lock first; the cache is untouched when the change fails or gets no answer; signing in again fails; approve, deny, an old request, a locked account, one failing account; emergency confirm, view, take over, confirmations that name their target, the invite link; a locked account empties the page; two-step off; an expired authenticator setup; equivalent domains; certificate and header removal; headers go only to their own host |
+
+After this phase: 1072 tests pass (202 crypto, 485 vault, 385 app); build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` clean.
+
+### Checks run in the running app
+
+A development build against a made-up server on `localhost`, with a made-up account that was logged out and removed afterwards: signing in, the four parts of the account page, the sign-in approval prompt (denied), a master password change that the server refused (the vault locked first and the notice said that nothing was changed), and in Vietnamese the server settings, the account page, the contact confirmation with its fingerprint and the contact removal. Found and fixed there: the "Server" heading was drawn larger than the other headings, the account page was centred vertically and so moved between sections, two files spelled "khóa" where the app spells "khoá", and the removal dialogs mixed "Xoá" and "Gỡ".
+
+### Checks run in the published app (Phases 10 to 12)
+
+`eng/publish.ps1` passed with only the known `IL2104` of `AwAUI.Controls.DataGrid` (zip 10.3 MB). With `--demo`, the Sends page and a Send, the generator, the Watchtower page and Settings were opened through Windows UI Automation and drew as in the development build. The account pages of Phase 12 need a signed-in account and were not opened in the published program.
+
+### Deliberate differences
+
+- The account screens are one page inside Settings ("Manage account"), one account at a time.
+- Changing the master password or KDF, and signing out everywhere, lock the vault before the request is sent. The outcome is shown in a notice at the bottom of the window.
+- The approval prompt also has "Not now", which leaves the request unanswered and does not ask again.
+- Extra headers belong to one account and its server, not to the whole app. They can be typed on the sign-in screen, are sent only to the host they were typed for, and never to the official cloud.
+- In another person's vault (emergency access), an item that asks for the master password again asks for yours.
+- The event log shows the newest 100 events and says how many there are.
+
+### Changes to earlier phases
+
+- `Keyring.PrivateKey` and `ServerTrust.Subjects` are public, for emergency access and the certificate list.
+- The sign-in screen has "Extra headers" for a self-hosted server.
+- The connection is made with the saved certificates and the headers of its account.
+
+### New terms
+
+The user approved these terms on 2026-12-26.
+
+| English | Vietnamese |
+| --- | --- |
+| fingerprint phrase | cụm từ vân tay |
+| two-step login | đăng nhập hai bước |
+| authenticator app | ứng dụng xác thực |
+| recovery code | mã khôi phục |
+| emergency access | truy cập khẩn cấp |
+| trusted contact | liên hệ tin cậy |
+| take over | tiếp quản |
+| event log | nhật ký sự kiện |
+| trusted certificate | chứng chỉ tin cậy |
+| extra headers | header bổ sung |
+| sites that share sign-ins | trang dùng chung đăng nhập |
+| sign out everywhere | đăng xuất mọi nơi |
+
+### Not verified
+
+- **Every request of this phase against a real server**, including the plan's "Try these on test accounts only". Most important: changing the master password and the KDF, then signing in from another client; setting up the authenticator; emergency access between two accounts; approving a sign-in from another device.
+- A private CA and extra headers against a real server or proxy.
+- In the running app: the KDF, authenticator, email and recovery dialogs, take over, another person's vault, the certificate file picker and the headers editor (the headless tests cover their logic).
+
+### Fixed after the review of Phases 10 to 12
+
+- Logging out while the master password, the key settings or the sign-ins are being changed no longer brings the account back: `AccountStore.SaveKey` never saves an account that was logged out, and the notice says so (`SecurityOutcome.LoggedOut`).
+- A token or header still being written when an account is logged out is removed again, so none stays in the Credential Manager.
+- Any 5xx answer, and a 408, now counts as "may or may not have happened"; before, 500 and Cloudflare's 52x said that nothing was changed.
+- A renewed token that the Credential Manager refuses no longer stops the request, and the "Changing…" notice always ends.
+- A vault unlocked while its master password is being changed takes the new key settings, so the new password is accepted without locking again.

@@ -351,7 +351,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         if (generate is not null)
         {
             // The same request keeps its value while the list is built again.
-            if (generate != _generate) _generated = generate.Make();
+            if (generate != _generate) _generated = generate.Make(_app.Generator);
             sections.Add(new PaletteSection(
                 generate.Passphrase ? text.GeneratedPassphrase : text.GeneratedPassword,
                 [new PaletteEntry.Generated(generate, _generated)]));
@@ -370,7 +370,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         }
         else if (query.Text.Length == 0)
         {
-            string[] first = ["unlock", "new-" + ItemKind.Login, "copy-new-password", "lock", "show", "settings"];
+            string[] first = ["unlock", "new-" + ItemKind.Login, "copy-new-password", "watchtower", "lock", "show", "settings"];
             shown = query.HasScope ? [] : [.. commands.Where(c => first.Contains(c.Id))];
         }
         else
@@ -596,13 +596,17 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
             list.Add(new PaletteCommand("new-folder", t => t.NewFolder,
                 () => ToMainWindow(shell => shell.Actions.Ask(new VaultDialog.NewFolder()))));
+            list.Add(new PaletteCommand("new-send", t => t.NewSend, () => ToMainWindow(shell => shell.Actions.NewSend()))
+            { Keywords = "new send share link file text tao chia se" });
         }
 
         if (Unlocked)
         {
             list.Add(new PaletteCommand("copy-new-password", t => t.CopyNewPassword,
-                () => CopyAndClose(new PasswordGenerator().Generate())) { Keywords = "generate generator random tao" });
+                () => CopyAndClose(_app.Generator.Password.Generate())) { Keywords = "generate generator random tao" });
             list.Add(GoCommand("codes", t => t.OneTimeCodes, new VaultFilter.Codes(), "totp 2fa otp authenticator"));
+            list.Add(GoCommand("watchtower", t => t.Watchtower, new VaultFilter.Watchtower(),
+                "weak reused breach security yeu dung lai lo bao mat"));
             list.Add(new PaletteCommand("sync", t => t.SyncNow, () =>
             {
                 Close(returnFocus: true);
@@ -639,6 +643,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
             list.Add(GoCommand("go-archive", t => t.GoTo(t.Archive), new VaultFilter.Archive()));
             list.Add(GoCommand("go-trash", t => t.GoTo(t.Trash), new VaultFilter.Trash()));
+            list.Add(GoCommand("go-sends", t => t.GoToSends, new VaultFilter.Sends(), "send share link chia se"));
             foreach (var folder in FolderScope.UniqueSortedNames(_app.Sources.SelectMany(s => s.Folders)))
             {
                 list.Add(GoCommand("go-folder-" + folder, t => t.GoToFolder(folder), new VaultFilter.InFolder(folder)));

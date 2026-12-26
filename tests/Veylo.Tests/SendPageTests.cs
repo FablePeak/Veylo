@@ -1,0 +1,316 @@
+using AwAUI.Headless;
+using AwAUI.Platform;
+using AwAUI.UI;
+using Veylo.State;
+using Veylo.Vault;
+
+namespace Veylo.Tests;
+
+/// <summary>Sends, and sharing an item by link, through the real page.</summary>
+public sealed class SendPageTests : IDisposable
+{
+    const string Master = "made-up master password";
+
+    readonly FakeVaultSource _source = new();
+    readonly FakeClipboard _clipboard = new();
+    PageHost? _page;
+
+    static readonly DateTimeOffset Now = new FixedTimeProvider().GetUtcNow();
+
+    public void Dispose() => _page?.Dispose();
+
+    PageHost Page()
+    {
+        var app = new AppModel(new AppServices
+        {
+            DemoSources = [_source],
+            Time = new FixedTimeProvider(),
+            Clipboard = _clipboard,
+            CheckMasterPassword = (_, password) => password == Master,
+            SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+        });
+        app.Start();
+        return _page = new PageHost(app);
+    }
+
+    PageHost Sends()
+    {
+        var page = Page();
+        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "Sends"));
+        return page;
+    }
+
+    static Element Row(PageHost page, string name) =>
+        page.All().Single(e => e.Tag == "button" && e.GetAttribute("aria-label") == name);
+
+    static void Replace(PageHost page, string id, string text)
+    {
+        page.ById(id).Focus();
+        page.Window.TypeKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        page.Type(id, text);
+    }
+
+    VaultItem Login(bool reprompt = false) => _source.Add(new VaultItem
+    {
+        Id = "mail",
+        AccountId = _source.Account.Id,
+        Kind = ItemKind.Login,
+        Name = "Mail",
+        Username = "alex",
+        Password = "made-up-password",
+        TotpSecret = "made-up-totp-secret",
+        Uris = ["https://mail.example.com/"],
+        Reprompt = reprompt,
+    });
+
+    [Fact]
+    public void Creating_a_text_send_saves_what_was_typed_and_shows_its_link()
+    {
+        var page = Sends();
+        page.Click("new-send");
+        Assert.True(page.IsDisabled("send-save"));
+        page.Type("send-name", "Door");
+        page.Type("send-text", "made-up-door-code");
+
+        page.Click("send-save");
+
+        var (changed, draft, _) = Assert.Single(_source.SendWrites);
+        Assert.Null(changed);
+        Assert.Equal(
+            new SendDraft("Door", new SendContent.TextSend("made-up-door-code", false), Now.AddDays(7)), draft);
+        Assert.False(page.Has("send-editor"));
+        Assert.Equal("https://send.example/#send-1-access", page.ById("send-link").TextContent);
+
+        page.Click("send-copy-link");
+        Assert.Equal("https://send.example/#send-1-access", _clipboard.Text);
+        Assert.True(_clipboard.Concealed);
+
+        page.Click("dialog-cancel");
+        Assert.False(page.Has("dialog"));
+        Assert.Equal("Door", page.ById("send-title").TextContent);
+    }
+
+    [Fact]
+    public void The_options_reach_the_send_and_the_passphrase_is_shown_only_once_and_masked()
+    {
+        var page = Sends();
+        page.Click("new-send");
+        page.Type("send-name", "Door");
+        page.Type("send-text", "made-up-door-code");
+        page.Type("send-password", "made-up-passphrase");
+        page.Click("send-hide-text");
+        page.Click("send-limit-views");
+        page.Click("send-expires");
+        page.Click("send-hide-email");
+        page.Type("send-notes", "for the plumber");
+
+        page.Click("send-save");
+
+        var draft = Assert.Single(_source.SendWrites).Draft;
+        Assert.Equal("made-up-passphrase", draft.Password);
+        Assert.Equal(new SendContent.TextSend("made-up-door-code", true), draft.Content);
+        Assert.Equal((1, true, "for the plumber"), (draft.MaxAccessCount, draft.HideEmail, draft.Notes));
+        Assert.Equal(Now.AddDays(1), draft.ExpirationDate);
+        Assert.DoesNotContain("made-up-passphrase", page.Text);
+        page.Click("send-reveal");
+        Assert.Equal("made-up-passphrase", page.ById("send-passphrase").TextContent);
+        page.Click("dialog-cancel");
+        Assert.DoesNotContain("made-up-passphrase", page.Text);
+    }
+
+    [Fact]
+    public void A_file_send_takes_the_chosen_file_and_its_name()
+    {
+        var page = Sends();
+        page.Click("new-send");
+        page.Click(page.ById("send-kind-file"));
+        Assert.True(page.IsDisabled("send-save"));
+        page.Platform.HeadlessStorageProvider.EnqueueOpenFile(new HeadlessStorageFile("map.txt", "left of the door"));
+
+        page.Click("send-choose-file");
+        page.WaitFor(() => !page.IsDisabled("send-save"));
+        page.Click("send-save");
+
+        var draft = Assert.Single(_source.SendWrites).Draft;
+        var file = Assert.IsType<SendContent.FileSend>(draft.Content);
+        Assert.Equal(("map.txt", "map.txt", "left of the door"),
+            (draft.Name, file.Name, System.Text.Encoding.UTF8.GetString(file.Contents)));
+    }
+
+    [Fact]
+    public void Editing_keeps_the_send_and_leaves_a_blank_password_alone()
+    {
+        _source.AddSend("Old", "s1");
+        _source.SendList[0] = _source.SendList[0] with { HasPassword = true, AuthType = SendAuthType.Password };
+        var page = Sends();
+        page.Click(Row(page, "Old"));
+
+        page.Click("send-edit");
+        Replace(page, "send-name", "New");
+        page.Click("send-disabled");
+        page.Click("send-save");
+
+        var (changed, draft, removePassword) = Assert.Single(_source.SendWrites);
+        Assert.Equal("s1", changed!.Id);
+        Assert.Equal(("New", null, true, false), (draft.Name, draft.Password, draft.Disabled, removePassword));
+        Assert.Equal(changed.DeletionDate, draft.DeletionDate);
+        Assert.False(page.Has("dialog"));
+        Assert.Contains("Send updated — the link is the same", page.Text);
+        Assert.Equal("New", page.ById("send-title").TextContent);
+    }
+
+    [Fact]
+    public void Removing_the_password_is_asked_for_by_name()
+    {
+        _source.AddSend("Old", "s1");
+        _source.SendList[0] = _source.SendList[0] with { HasPassword = true, AuthType = SendAuthType.Password };
+        var page = Sends();
+        page.Click(Row(page, "Old"));
+        page.Click("send-edit");
+
+        page.Click("send-remove-password");
+        Assert.True(page.IsDisabled("send-password"));
+        page.Click("send-save");
+
+        Assert.True(Assert.Single(_source.SendWrites).RemovePassword);
+    }
+
+    [Fact]
+    public void Deleting_asks_first_and_names_the_send()
+    {
+        _source.AddSend("Old", "s1");
+        var page = Sends();
+        page.Click(Row(page, "Old"));
+
+        page.Click("send-delete");
+        Assert.Contains("Delete “Old”?", page.Text);
+        Assert.Empty(_source.Calls);
+        page.Click("dialog-ok");
+
+        Assert.Equal("delete-send s1", Assert.Single(_source.Calls));
+        Assert.True(page.Has("sends-empty"));
+        Assert.Contains("Deleted “Old”", page.Text);
+    }
+
+    [Fact]
+    public void A_save_that_fails_keeps_the_form_and_says_why()
+    {
+        var page = Sends();
+        page.Click("new-send");
+        page.Type("send-name", "Door");
+        page.Type("send-text", "made-up-door-code");
+        _source.WriteFailure = new ApiException(new ApiError.Http(400, "Premium required."));
+
+        page.Click("send-save");
+
+        Assert.True(page.Has("send-editor"));
+        Assert.Contains("Premium required.", page.ById("send-problem").TextContent);
+        Assert.False(page.IsDisabled("send-save"));
+    }
+
+    [Fact]
+    public void A_delete_that_fails_keeps_the_send_and_says_so()
+    {
+        _source.AddSend("Old", "s1");
+        var page = Sends();
+        page.Click(Row(page, "Old"));
+        _source.WriteFailure = new ApiException(new ApiError.Http(500, "Out of order."));
+
+        page.Click("send-delete");
+        page.Click("dialog-ok");
+
+        Assert.True(page.Has("action-error"));
+        Assert.Contains("Out of order.", page.ById("action-error").TextContent);
+        Assert.Single(_source.SendList);
+        Assert.Equal("Old", page.ById("send-title").TextContent);
+    }
+
+    [Fact]
+    public void Sharing_an_item_fills_a_hidden_text_send_without_the_one_time_code()
+    {
+        Login();
+        var page = Page();
+        page.Select("Mail");
+
+        page.Click("share-link");
+        page.Click("send-save");
+
+        var draft = Assert.Single(_source.SendWrites).Draft;
+        Assert.Equal("Mail", draft.Name);
+        var text = Assert.IsType<SendContent.TextSend>(draft.Content);
+        Assert.True(text.Hidden);
+        Assert.Equal("User name: alex\nPassword: made-up-password\nWebsite: https://mail.example.com/", text.Value);
+    }
+
+    [Fact]
+    public void Sharing_a_protected_item_asks_for_the_master_password_first()
+    {
+        Login(reprompt: true);
+        var page = Page();
+        page.Select("Mail");
+
+        page.Click("share-link");
+        Assert.False(page.Has("send-editor"));
+        page.Type("dialog-password", "wrong");
+        page.Click("dialog-ok");
+        page.WaitFor(() => page.Text.Contains(page.App.Text.WrongMasterPassword));
+        Assert.False(page.Has("send-editor"));
+        page.Type("dialog-password", Master);
+        page.Click("dialog-ok");
+
+        page.WaitFor(() => page.Has("send-editor"));
+    }
+
+    [Fact]
+    public void A_download_with_a_password_asks_for_it_and_writes_the_chosen_file()
+    {
+        _source.AddSend("Map", "s1", text: null);
+        _source.SendList[0] = _source.SendList[0] with
+        {
+            Kind = SendKind.File, FileName = "map.txt", FileId = "f1", HasPassword = true, AuthType = SendAuthType.Password,
+        };
+        _source.Files["s1"] = "left of the door"u8.ToArray();
+        var target = new HeadlessStorageFile("saved.txt", "");
+        var page = Sends();
+        page.Click(Row(page, "Map"));
+
+        page.Click("send-download");
+        Assert.Empty(_source.SendDownloads);
+        page.Platform.HeadlessStorageProvider.EnqueueSaveFile(target);
+        page.Type("send-download-password", "made-up-passphrase");
+        page.Click("dialog-ok");
+        page.WaitFor(() => page.Text.Contains("map.txt") && _source.SendDownloads.Count == 1);
+
+        Assert.Equal(("s1", "made-up-passphrase"), Assert.Single(_source.SendDownloads));
+        page.WaitFor(() => target.ReadAllBytes().Length > 0);
+        Assert.Equal("left of the door", System.Text.Encoding.UTF8.GetString(target.ReadAllBytes()));
+    }
+
+    [Fact]
+    public void A_cancelled_choice_of_file_does_not_use_up_a_view()
+    {
+        _source.AddSend("Map", "s1", text: null);
+        _source.SendList[0] = _source.SendList[0] with { Kind = SendKind.File, FileName = "map.txt", FileId = "f1" };
+        var page = Sends();
+        page.Click(Row(page, "Map"));
+
+        // Nothing is queued, so the dialog comes back cancelled.
+        page.Click("send-download");
+        page.Settle();
+
+        Assert.Empty(_source.SendDownloads);
+    }
+
+    [Fact]
+    public void Search_and_filters_narrow_the_list()
+    {
+        _source.AddSend("Door code", "s1");
+        _source.AddSend("Wi-Fi", "s2");
+        var page = Sends();
+
+        page.Type("sends-search", "door");
+
+        Assert.NotNull(Row(page, "Door code"));
+        Assert.DoesNotContain(page.All(), e => e.GetAttribute("aria-label") == "Wi-Fi");
+    }
+}

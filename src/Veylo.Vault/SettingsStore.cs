@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Veylo.Crypto;
 
 namespace Veylo.Vault;
 
@@ -64,6 +66,60 @@ public sealed record AppSettings
     public string GenerateHotKey { get; init; } = "";
 
     public string LockHotKey { get; init; } = "";
+
+    public GeneratorSettings Generator { get; init; } = new();
+}
+
+/// <summary>What the generator page shows.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<GeneratorMode>))]
+public enum GeneratorMode
+{
+    Password,
+    Passphrase,
+    Username,
+    Pin,
+    SshKey,
+}
+
+/// <summary>The generator as it was last used. The values it made are never in here.</summary>
+public sealed record GeneratorSettings
+{
+    public GeneratorMode Mode { get; set; }
+
+    public PasswordGenerator Password { get; set; } = new();
+
+    public PassphraseGenerator Passphrase { get; set; } = new();
+
+    public UsernameGenerator Username { get; set; } = new();
+
+    public PinGenerator Pin { get; set; } = new();
+
+    /// <summary>The same, with a damaged or edited file's values brought back into range.</summary>
+    public GeneratorSettings Sanitized()
+    {
+        var password = Password ?? new();
+        var passphrase = Passphrase ?? new();
+        var username = Username ?? new();
+        var pin = Pin ?? new();
+        var separator = passphrase.Separator ?? "-";
+        return new GeneratorSettings
+        {
+            Mode = Enum.IsDefined(Mode) ? Mode : GeneratorMode.Password,
+            Password = password with
+            {
+                Length = Math.Clamp(password.Length, PasswordGenerator.MinLength, PasswordGenerator.MaxLength),
+                MinNumbers = Math.Clamp(password.MinNumbers, 0, 9),
+                MinSpecial = Math.Clamp(password.MinSpecial, 0, 9),
+            },
+            Passphrase = passphrase with
+            {
+                Words = Math.Clamp(passphrase.Words, PassphraseGenerator.MinWords, PassphraseGenerator.MaxWords),
+                Separator = separator.Length > 3 ? separator[..3] : separator,
+            },
+            Username = username with { Email = username.Email ?? "", Domain = username.Domain ?? "" },
+            Pin = pin with { Length = Math.Clamp(pin.Length, PinGenerator.MinLength, PinGenerator.MaxLength) },
+        };
+    }
 }
 
 /// <summary>Reads and writes <see cref="AppSettings"/> in the data folder.</summary>
@@ -108,6 +164,7 @@ public sealed class SettingsStore(string dataFolder)
             ShowHotKey = file?.ShowHotKey ?? "",
             GenerateHotKey = file?.GenerateHotKey ?? "",
             LockHotKey = file?.LockHotKey ?? "",
+            Generator = (file?.Generator ?? new()).Sanitized(),
         };
         if (file?.DeviceIdentifier is null)
         {
@@ -125,7 +182,7 @@ public sealed class SettingsStore(string dataFolder)
             settings.NewItemSiteOnly, settings.AutoLockMinutes, settings.TimeoutAction == TimeoutAction.LogOut,
             settings.LockOnSleep, settings.ClipboardSeconds, settings.HideFromCapture,
             settings.Filters, settings.SearchVault, [.. settings.RecentItems], settings.KeepInTray, settings.MatchOpenPage,
-            settings.PaletteHotKey, settings.ShowHotKey, settings.GenerateHotKey, settings.LockHotKey);
+            settings.PaletteHotKey, settings.ShowHotKey, settings.GenerateHotKey, settings.LockHotKey, settings.Generator);
         try
         {
             Directory.CreateDirectory(dataFolder);
@@ -144,4 +201,4 @@ internal sealed record SettingsFile(
     bool? NewItemSiteOnly = null, int? AutoLockMinutes = null, bool? LogOutOnTimeout = null, bool? LockOnSleep = null,
     int? ClipboardSeconds = null, bool? HideFromCapture = null, SearchFilters? Filters = null, string? SearchVault = null,
     string[]? RecentItems = null, bool? KeepInTray = null, bool? MatchOpenPage = null, string? PaletteHotKey = null, string? ShowHotKey = null,
-    string? GenerateHotKey = null, string? LockHotKey = null);
+    string? GenerateHotKey = null, string? LockHotKey = null, GeneratorSettings? Generator = null);

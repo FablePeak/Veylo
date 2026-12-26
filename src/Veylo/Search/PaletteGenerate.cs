@@ -1,5 +1,6 @@
 using System.Globalization;
 using Veylo.Crypto;
+using Veylo.Vault;
 
 namespace Veylo.Search;
 
@@ -27,17 +28,12 @@ public sealed record PaletteGenerate(bool Passphrase, int? Size)
         };
     }
 
-    public string Make()
+    /// <summary>A new value with the generator's saved options and the size asked for.</summary>
+    public string Make(GeneratorSettings? saved = null)
     {
-        if (Passphrase)
-        {
-            var phrase = new PassphraseGenerator();
-            if (Size is { } words) phrase.Words = words;
-            return phrase.Generate();
-        }
-
-        var password = new PasswordGenerator();
-        if (Size is { } length) password.Length = length;
-        return password.Generate();
+        saved ??= new();
+        return Passphrase
+            ? (saved.Passphrase with { Words = Size ?? saved.Passphrase.Words }).Generate()
+            : (saved.Password with { Length = Size ?? saved.Password.Length }).Generate();
     }
 }

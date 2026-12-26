@@ -33,6 +33,15 @@ public closed record VaultDialog
     {
         protected override bool PrintMembers(System.Text.StringBuilder builder) => false;
     }
+
+    /// <summary>The link of a new Send, and its passphrase, which can be shown only now.</summary>
+    public sealed record SendCreated(Uri? Link, string? Passphrase) : VaultDialog
+    {
+        protected override bool PrintMembers(System.Text.StringBuilder builder) => false;
+    }
+
+    /// <summary>What a Send's file download needs first: its password, or a word on the views it counts.</summary>
+    public sealed record SendDownload(SendItem Send) : VaultDialog;
 }
 
 /// <summary>A short word on what just happened, with a way back when there is one.</summary>
@@ -51,6 +60,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
     readonly VaultViewModel _vault;
     readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     HashSet<string> _accounts;
+    readonly HashSet<string> _downloading = [with(comparer: StringComparer.Ordinal)];
     Func<Task>? _undo;
     ITimer? _toastTimer;
 
@@ -66,6 +76,9 @@ public sealed class VaultActions : ObservableObject, IDisposable
     public int Revision { get; private set; }
 
     public EditorViewModel? Editor { get; private set; }
+
+    /// <summary>The form of a new or changed Send, or null.</summary>
+    public SendEditorViewModel? Composer { get; private set; }
 
     public VaultDialog? Dialog { get; private set; }
 
@@ -108,10 +121,20 @@ public sealed class VaultActions : ObservableObject, IDisposable
         else Guard(shown, () => ShowEditor(mode, folderPath));
     }
 
-    void ShowEditor(EditorMode mode, string? folderPath)
+    /// <summary>
+    /// A new password for one of the logins that share one: the editor opens with the generator showing, and the
+    /// login then waits on the Watchtower page until its site has the password too.
+    /// </summary>
+    public void ChangeReused(VaultItem item) => Guard(item, () =>
+    {
+        ShowEditor(new EditorMode.Edit(item), null, generating: true);
+        _app.AddReuseFollowUp(item);
+    });
+
+    void ShowEditor(EditorMode mode, string? folderPath, bool generating = false)
     {
         var accountId = _vault.AccountId;
-        Editor = new EditorViewModel(_app, mode, accountId, folderPath);
+        Editor = new EditorViewModel(_app, mode, accountId, folderPath) { StartsGenerating = generating };
         Editor.PropertyChanged += OnEditorChanged;
         ClearError();
         Touch();
@@ -202,15 +225,17 @@ public sealed class VaultActions : ObservableObject, IDisposable
         return true;
     }
 
-    public async Task CopyAsync(string value, string name)
+    /// <returns>False when the clipboard did not take it.</returns>
+    public async Task<bool> CopyAsync(string value, string name)
     {
         if (!await _app.CopyAsync(value))
         {
             Fail(Text.CouldNotCopy);
-            return;
+            return false;
         }
 
         Say(_app.ClipboardSeconds > 0 ? Text.CopiedClears(name, _app.ClipboardSeconds) : Text.Copied(name));
+        return true;
     }
 
     public async Task ClearClipboardAsync()
@@ -434,6 +459,121 @@ public sealed class VaultActions : ObservableObject, IDisposable
         if (_app.Services.Ssh?.Start(arguments) != true) Fail(Text.NoSshClient);
     }
 
+    // Sends
+
+    public void NewSend(SendPrefill? prefill = null)
+    {
+        var writable = prefill is null
+            ? Blocked() is null
+            : Source(prefill.AccountId) is { CanWrite: true };
+        if (!writable)
+        {
+            Fail(Text.ChangesNeedConnection);
+            return;
+        }
+
+        ShowComposer(new SendEditorViewModel(_app, null, prefill, _vault.AccountId));
+    }
+
+    public void EditSend(SendItem send)
+    {
+        if (Source(send.AccountId) is not { CanWrite: true })
+        {
+            Fail(Text.ChangesNeedConnection);
+            return;
+        }
+
+        ShowComposer(new SendEditorViewModel(_app, send));
+    }
+
+    /// <summary>A Send with an item's fields. It shows the item's secrets, so a protected item asks first.</summary>
+    public void ShareByLink(VaultItem item) => Guard(item, () =>
+    {
+        var text = ShareText.Of(item, Text);
+        if (text.Length == 0) Say(Text.NothingToShare);
+        else NewSend(new SendPrefill(item.AccountId, item.Name, text));
+    });
+
+    public void CloseComposer()
+    {
+        if (Composer is { } composer) composer.PropertyChanged -= OnEditorChanged;
+        Composer = null;
+        Touch();
+    }
+
+    public async Task SaveSendAsync()
+    {
+        if (Composer is not { CanSave: true } composer) return;
+        var request = composer.Request();
+        if (Source(request.AccountId) is not { } source) return;
+        composer.SetSaving(true);
+        Uri? link = null;
+        try
+        {
+            if (request.Original is { } original) await source.UpdateSendAsync(original, request.Draft, request.RemovePassword);
+            else link = await source.CreateSendAsync(request.Draft);
+        }
+        catch (Exception error)
+        {
+            composer.SetSaving(false);
+            composer.Fail(Text.Failure(error));
+            return;
+        }
+
+        // Locked or cancelled while it was being saved: nothing of it is shown.
+        if (Composer != composer) return;
+        CloseComposer();
+        if (request.Original is not null)
+        {
+            Say(Text.SendUpdated);
+            return;
+        }
+
+        if (source.Sends.FirstOrDefault(send => source.SendLink(send) == link) is { } created)
+        {
+            _vault.SelectedSend = (created.AccountId, created.Id);
+        }
+
+        Ask(new VaultDialog.SendCreated(link, request.Draft.Password));
+    }
+
+    public void AskDeleteSend(SendItem send) =>
+        Ask(new VaultDialog.Confirm(
+            Text.DeleteSendTitle(send.Name), Text.DeleteSendMessage, Text.DeleteSend, async () =>
+            {
+                if (Source(send.AccountId) is not { } source) return;
+                if (await TryAsync(() => source.DeleteSendAsync(send.Id))) Say(Text.SendDeleted(send.Name));
+            }));
+
+    public bool IsDownloading(string sendId) => _downloading.Contains(sendId);
+
+    /// <summary>Writes a file Send's contents to the file the user chose. The server counts it as a view.</summary>
+    public async Task SaveSendFileAsync(SendItem send, string? password, Func<byte[], Task> write)
+    {
+        if (Source(send.AccountId) is not { } source || !_downloading.Add(send.Id)) return;
+        Touch();
+        try
+        {
+            if (await TryAsync(async () => await write(await source.SendFileAsync(send, password))))
+            {
+                Say(Text.SavedFile(send.FileName ?? send.Name));
+            }
+        }
+        finally
+        {
+            _downloading.Remove(send.Id);
+            Touch();
+        }
+    }
+
+    void ShowComposer(SendEditorViewModel composer)
+    {
+        CloseComposer();
+        Composer = composer;
+        composer.PropertyChanged += OnEditorChanged;
+        ClearError();
+    }
+
     // Messages
 
     public void Fail(string message)
@@ -461,6 +601,8 @@ public sealed class VaultActions : ObservableObject, IDisposable
     {
         if (Editor is { } editor) editor.PropertyChanged -= OnEditorChanged;
         Editor = null;
+        if (Composer is { } composer) composer.PropertyChanged -= OnEditorChanged;
+        Composer = null;
         Dialog = null;
         _undo = null;
         Error = null;

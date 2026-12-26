@@ -1,0 +1,328 @@
+@using AwAUI.Controls
+
+<div class="@(Compact ? "generator-panel" : "generator")" id="@(Compact ? "generator-panel" : "generator")">
+    @{ _ = Revision.State.Value; }
+    <div class="gen-main">
+        @if (!Compact)
+        {
+            <text class="title">@T.Generator</text>
+        }
+        <TabStrip Items="@ModeTabs" SelectedIndex="@ModeIndex" SelectedIndexChanged="ChooseMode" AriaLabel="@T.GeneratorType" />
+
+        @if (Generator.Mode == GeneratorMode.SshKey)
+        {
+            <text class="label">@T.Label(FieldLabel.PublicKey)</text>
+            <text class="gen-key" id="gen-public-key">@Generator.Key?.PublicKey</text>
+            <text class="label">@T.Label(FieldLabel.Fingerprint)</text>
+            <text class="gen-key" id="gen-fingerprint">@Generator.Key?.Fingerprint</text>
+            <text class="hint">@T.PrivateKeyForgotten</text>
+            <div class="row">
+                <Button Id="gen-new-key" @onclick="Generator.Regenerate">@T.NewKey</Button>
+                <Button Id="gen-copy-private" @onclick="CopyPrivateKey">@T.CopyPrivateKey</Button>
+                <Button Id="gen-copy-public" @onclick="CopyPublicKey">@T.CopyPublicKey</Button>
+                <Button Id="gen-save-key" IsAccent="true" @onclick="SaveKey">@T.SaveAsSshKey</Button>
+            </div>
+            <text class="label">@T.KeyType</text>
+            <text>Ed25519</text>
+            <text class="hint">@T.Ed25519Hint</text>
+            <text class="label">@T.KeyComment</text>
+            <TextBox Id="gen-comment" AriaLabel="@T.KeyComment" Text="@Generator.Comment" TextChanged="SetComment" />
+            <text class="hint">@T.KeyCommentHint</text>
+        }
+        else
+        {
+            <text class="gen-value" id="gen-value" aria-label="@T.GeneratedValue">@Generator.Value</text>
+            @if (Generator.Mode == GeneratorMode.Pin)
+            {
+                <text class="hint">@T.PinStats(Generator.Value.Length)</text>
+            }
+            else if (Generator.Bits is { } bits)
+            {
+                <ProgressBar Value="@Meter(bits)" Maximum="4" AriaLabel="@T.Strength" />
+                <text class="hint" id="gen-strength">@StrengthLine(bits)</text>
+            }
+            else if (Generator.Value.Length == 0)
+            {
+                <text class="hint">@(Settings.Username.Kind == UsernameKind.CatchAll ? T.EnterDomain : T.EnterEmail)</text>
+            }
+            <div class="row">
+                <Button Id="gen-regenerate" @onclick="Generator.Regenerate">@T.Regenerate</Button>
+                @if (Use is not null)
+                {
+                    <Button Id="gen-use" IsAccent="true" IsEnabled="@(Generator.Value.Length > 0)" @onclick="UseValue">@T.UseGenerated(Generator.Mode)</Button>
+                }
+                else
+                {
+                    <Button Id="gen-copy" IsAccent="true" IsEnabled="@(Generator.Value.Length > 0)" @onclick="CopyValue">@T.Copy</Button>
+                }
+            </div>
+
+            @switch (Generator.Mode)
+            {
+                case GeneratorMode.Password:
+                    <text class="label">@T.Length</text>
+                    <NumericUpDown Id="gen-length" Class="gen-number" AriaLabel="@T.Length" FormatString="0"
+                                   Value="@Settings.Password.Length" ValueChanged="SetLength" ClipValueToMinMax="true"
+                                   Minimum="PasswordGenerator.MinLength" Maximum="PasswordGenerator.MaxLength" />
+                    <text class="hint">@T.LengthHint</text>
+                    <text class="label">@T.IncludeCharacters</text>
+                    <div class="row">
+                        <CheckBox Id="gen-uppercase" IsChecked="@Settings.Password.Uppercase"
+                                  IsCheckedChanged="@(v => SetPassword(Settings.Password with { Uppercase = v == true }))">A-Z</CheckBox>
+                        <CheckBox Id="gen-lowercase" IsChecked="@Settings.Password.Lowercase"
+                                  IsCheckedChanged="@(v => SetPassword(Settings.Password with { Lowercase = v == true }))">a-z</CheckBox>
+                        <CheckBox Id="gen-digits" IsChecked="@Settings.Password.Digits"
+                                  IsCheckedChanged="@(v => SetPassword(Settings.Password with { Digits = v == true }))">0-9</CheckBox>
+                        <CheckBox Id="gen-symbols" IsChecked="@Settings.Password.Symbols"
+                                  IsCheckedChanged="@(v => SetPassword(Settings.Password with { Symbols = v == true }))">@Symbols</CheckBox>
+                    </div>
+                    <text class="label">@T.MinNumbers</text>
+                    <NumericUpDown Id="gen-min-numbers" Class="gen-number" AriaLabel="@T.MinNumbers" FormatString="0"
+                                   Value="@Settings.Password.MinNumbers" ClipValueToMinMax="true" Minimum="0" Maximum="9"
+                                   IsEnabled="@Settings.Password.Digits"
+                                   ValueChanged="@(v => { if (v is { } n) SetPassword(Settings.Password with { MinNumbers = (int)n }); })" />
+                    <text class="label">@T.MinSpecial</text>
+                    <NumericUpDown Id="gen-min-special" Class="gen-number" AriaLabel="@T.MinSpecial" FormatString="0"
+                                   Value="@Settings.Password.MinSpecial" ClipValueToMinMax="true" Minimum="0" Maximum="9"
+                                   IsEnabled="@Settings.Password.Symbols"
+                                   ValueChanged="@(v => { if (v is { } n) SetPassword(Settings.Password with { MinSpecial = (int)n }); })" />
+                    <CheckBox Id="gen-ambiguous" IsChecked="@Settings.Password.AvoidAmbiguous"
+                              IsCheckedChanged="@(v => SetPassword(Settings.Password with { AvoidAmbiguous = v == true }))">@T.AvoidAmbiguous</CheckBox>
+                    break;
+                case GeneratorMode.Passphrase:
+                    <text class="label">@T.NumberOfWords</text>
+                    <NumericUpDown Id="gen-words" Class="gen-number" AriaLabel="@T.NumberOfWords" FormatString="0"
+                                   Value="@Settings.Passphrase.Words" ClipValueToMinMax="true"
+                                   Minimum="PassphraseGenerator.MinWords" Maximum="PassphraseGenerator.MaxWords"
+                                   ValueChanged="@(v => { if (v is { } n) SetPhrase(Settings.Passphrase with { Words = (int)n }); })" />
+                    <text class="hint">@T.WordsHint</text>
+                    <text class="label">@T.WordSeparator</text>
+                    <TextBox Id="gen-separator" AriaLabel="@T.WordSeparator" Text="@Settings.Passphrase.Separator"
+                             TextChanged="@(v => SetPhrase(Settings.Passphrase with { Separator = v.Length > 3 ? v[..3] : v }))" />
+                    <CheckBox Id="gen-capitalize" IsChecked="@Settings.Passphrase.Capitalize"
+                              IsCheckedChanged="@(v => SetPhrase(Settings.Passphrase with { Capitalize = v == true }))">@T.Capitalize</CheckBox>
+                    <CheckBox Id="gen-include-number" IsChecked="@Settings.Passphrase.IncludeNumber"
+                              IsCheckedChanged="@(v => SetPhrase(Settings.Passphrase with { IncludeNumber = v == true }))">@T.IncludeNumber</CheckBox>
+                    break;
+                case GeneratorMode.Username:
+                    <text class="label">@T.UsernameType</text>
+                    <ComboBox Id="gen-username-kind" AriaLabel="@T.UsernameType" ItemsSource="@UsernameKinds"
+                              SelectedIndex="@((int)Settings.Username.Kind)" SelectedIndexChanged="ChooseUsernameKind" />
+                    @switch (Settings.Username.Kind)
+                    {
+                        case UsernameKind.RandomWord:
+                            <CheckBox Id="gen-capitalize" IsChecked="@Settings.Username.Capitalize"
+                                      IsCheckedChanged="@(v => SetUsername(Settings.Username with { Capitalize = v == true }))">@T.Capitalize</CheckBox>
+                            <CheckBox Id="gen-include-number" IsChecked="@Settings.Username.IncludeNumber"
+                                      IsCheckedChanged="@(v => SetUsername(Settings.Username with { IncludeNumber = v == true }))">@T.IncludeNumber</CheckBox>
+                            break;
+                        case UsernameKind.PlusAddressed:
+                            <text class="label">@T.Label(FieldLabel.Email)</text>
+                            <TextBox Id="gen-email" AriaLabel="@T.Label(FieldLabel.Email)" Text="@Settings.Username.Email"
+                                     TextChanged="@(v => SetUsername(Settings.Username with { Email = v }))" />
+                            <text class="hint">@T.PlusHint</text>
+                            break;
+                        case UsernameKind.CatchAll:
+                            <text class="label">@T.Domain</text>
+                            <TextBox Id="gen-domain" AriaLabel="@T.Domain" Text="@Settings.Username.Domain"
+                                     TextChanged="@(v => SetUsername(Settings.Username with { Domain = v }))" />
+                            <text class="hint">@T.CatchAllHint</text>
+                            break;
+                    }
+                    break;
+                case GeneratorMode.Pin:
+                    <text class="label">@T.Length</text>
+                    <NumericUpDown Id="gen-pin-length" Class="gen-number" AriaLabel="@T.Length" FormatString="0"
+                                   Value="@Settings.Pin.Length" ClipValueToMinMax="true"
+                                   Minimum="PinGenerator.MinLength" Maximum="PinGenerator.MaxLength"
+                                   ValueChanged="@(v => { if (v is { } n) SetPin(Settings.Pin with { Length = (int)n }); })" />
+                    <text class="hint">@T.PinLengthHint</text>
+                    <CheckBox Id="gen-patterns" IsChecked="@Settings.Pin.AvoidPatterns"
+                              IsCheckedChanged="@(v => SetPin(Settings.Pin with { AvoidPatterns = v == true }))">@T.AvoidPatterns</CheckBox>
+                    <text class="hint">@T.PatternsHint</text>
+                    break;
+                case GeneratorMode.SshKey:
+                    break;
+            }
+        }
+    </div>
+
+    @if (!Compact)
+    {
+        <div class="gen-history" id="gen-history">
+            <div class="row">
+                <text class="label">@T.History</text>
+                <text class="hint">@App.Generated.Count</text>
+                <div class="spacer"></div>
+                @if (App.Generated.Count > 0)
+                {
+                    <Button Id="gen-clear-history" @onclick="AskClearHistory">@T.ClearHistory</Button>
+                }
+            </div>
+            @if (App.Generated.Count == 0)
+            {
+                <text>@T.HistoryEmptyTitle</text>
+                <text class="hint">@T.HistoryEmptyHint</text>
+            }
+            <div class="gen-entries">
+                @foreach (var entry in App.Generated)
+                {
+                    <div @key="entry.Id" class="gen-entry">
+                        <div class="gen-entry-text">
+                            <text class="gen-entry-value">@entry.Value</text>
+                            <text class="hint">@Details(entry)</text>
+                        </div>
+                        <Button AriaLabel="@T.CopyHistoryValue(Time(entry))" @onclick="() => CopyEntry(entry)">@T.Copy</Button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+    GeneratorViewModel? _generator;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    /// <summary>A panel inside a form, which takes the value instead of copying it.</summary>
+    public bool Compact { get; set; }
+
+    public Action<string>? Use { get; set; }
+
+    /// <summary>What a form offers. It is read once, when the panel is made.</summary>
+    public IReadOnlyList<GeneratorMode>? Modes { get; set; }
+
+    // Written here: the markup would read the @ in it.
+    const string Symbols = "!@#$%^&*";
+
+    GeneratorViewModel Generator => _generator ??= new GeneratorViewModel(App, Modes);
+
+    GeneratorSettings Settings => Generator.Settings;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Generator, nameof(GeneratorViewModel.Revision), vm => vm.Revision);
+
+    protected override void OnUnmount()
+    {
+        _revision?.Dispose();
+        _generator?.Dispose();
+    }
+
+    IReadOnlyList<TabStripItem> ModeTabs =>
+        [.. Generator.Modes.Select(mode => new TabStripItem(T.GeneratorModeName(mode), Key: mode) { Id = "gen-mode-" + mode })];
+
+    int ModeIndex => Math.Max(0, Generator.Modes.ToList().IndexOf(Generator.Mode));
+
+    void ChooseMode(int index)
+    {
+        if (index >= 0 && index < Generator.Modes.Count) Generator.SetMode(Generator.Modes[index]);
+    }
+
+    IReadOnlyList<string> UsernameKinds => [.. Enum.GetValues<UsernameKind>().Select(T.UsernameKindName)];
+
+    void ChooseUsernameKind(int index)
+    {
+        if (index >= 0) SetUsername(Settings.Username with { Kind = (UsernameKind)index });
+    }
+
+    void SetPassword(PasswordGenerator value) => Generator.Change(Settings with { Password = value });
+
+    void SetPhrase(PassphraseGenerator value) => Generator.Change(Settings with { Passphrase = value });
+
+    void SetUsername(UsernameGenerator value) => Generator.Change(Settings with { Username = value });
+
+    void SetPin(PinGenerator value) => Generator.Change(Settings with { Pin = value });
+
+    void SetLength(double? value)
+    {
+        if (value is { } length) SetPassword(Settings.Password with { Length = (int)length });
+    }
+
+    void SetComment(string value) => Generator.Comment = value;
+
+    // Weak, fair, strong and very strong fill one to four quarters of the bar.
+    static double Meter(double bits) => (int)PasswordStrength.Level(bits) + 1;
+
+    string StrengthLine(double bits)
+    {
+        var size = Generator.Mode == GeneratorMode.Passphrase
+            ? T.WordCount(Settings.Passphrase.Words)
+            : T.CharacterCount(Generator.Value.Length);
+        return $"{T.StrengthName(PasswordStrength.Level(bits))} · {size} · {T.CrackTime(Generator.CrackSeconds ?? 0)}";
+    }
+
+    void CopyValue() => _ = CopyAsync(Generator.Value, T.GeneratorModeName(Generator.Mode), remember: true);
+
+    async Task CopyAsync(string value, string name, bool remember)
+    {
+        if (await Actions.CopyAsync(value, name) && remember) Generator.Remember();
+    }
+
+    void UseValue()
+    {
+        var value = Generator.Value;
+        if (value.Length == 0) return;
+        Generator.Remember();
+        Use?.Invoke(value);
+    }
+
+    void CopyEntry(GeneratorHistoryEntry entry) => _ = Actions.CopyAsync(entry.Value, T.GeneratorModeName(entry.Kind));
+
+    string Time(GeneratorHistoryEntry entry) => entry.Date.ToLocalTime().ToString("g", T.Culture);
+
+    string Details(GeneratorHistoryEntry entry)
+    {
+        var kind = $"{T.GeneratorModeName(entry.Kind)} · {Time(entry)}";
+        return entry.Site is { } site ? $"{site} · {kind}" : kind;
+    }
+
+    void AskClearHistory() =>
+        Actions.Ask(new VaultDialog.Confirm(T.ClearHistoryTitle, T.ClearHistoryMessage, T.ClearHistory, () =>
+        {
+            Generator.ClearHistory();
+            return Task.CompletedTask;
+        }));
+
+    void CopyPrivateKey()
+    {
+        if (Generator.Key is { } key) _ = Actions.CopyAsync(key.PrivateKey, T.Label(FieldLabel.PrivateKey));
+    }
+
+    void CopyPublicKey()
+    {
+        if (Generator.Key is { } key) _ = Actions.CopyAsync(key.PublicKey, T.Label(FieldLabel.PublicKey));
+    }
+
+    // A new SSH key item with the pair filled in, which the user still has to save.
+    void SaveKey()
+    {
+        if (Generator.Key is not { } key) return;
+        var name = Generator.Comment.Trim();
+        Actions.OpenEditor(new EditorMode.Create(ItemKind.SshKey));
+        if (Actions.Editor is not { } editor) return;
+        editor.Prefill(name.Length > 0 ? name : T.DefaultKeyName, null);
+        editor.SetProperty("privateKey", key.PrivateKey);
+        editor.SetProperty("publicKey", key.PublicKey);
+        editor.SetProperty("keyFingerprint", key.Fingerprint);
+    }
+}
+
+<style global>
+    .generator { display: flex; gap: 16px; flex: 1; min-width: 0; min-height: 0; padding: 0 4px; }
+    .generator-panel { display: flex; flex-direction: column; flex-shrink: 0; padding: 8px; border: 1px solid var(--aw-border); border-radius: 6px; }
+    .gen-main { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+    .generator > .gen-main { overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding-right: 8px; }
+    .gen-main > * { flex-shrink: 0; }
+    .gen-value { font-family: Consolas, monospace; font-size: 22px; word-break: break-all; min-height: 30px; }
+    .gen-key { font-family: Consolas, monospace; word-break: break-all; }
+    .gen-number { width: 130px; }
+    .gen-history { display: flex; flex-direction: column; gap: 4px; width: 320px; flex-shrink: 0; min-height: 0; }
+    .gen-entries { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+    .gen-entry { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 4px 0; border-bottom: 1px solid var(--aw-border); }
+    .gen-entry-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .gen-entry-value { font-family: Consolas, monospace; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>

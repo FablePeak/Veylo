@@ -1,0 +1,159 @@
+<div class="watchtower" id="watchtower">
+    <div class="watch-header">
+        <div class="watch-score">
+            <ProgressRing Value="@Math.Round(Report.Score * 100)" Maximum="100" IsIndeterminate="false" AriaLabel="@T.WatchtowerScore" />
+            <text class="watch-number" id="watch-score">@Math.Round(Report.Score * 100)</text>
+        </div>
+        <div class="watch-summary">
+            <text class="title">@T.Watchtower</text>
+            <text id="watch-count">@T.NeedAttention(Report.ProblemCount, Report.Logins.Count)</text>
+            <div class="row">
+                <Button Id="check-breaches" IsAccent="true"
+                        IsEnabled="@(App.CanCheckBreaches && !App.IsCheckingBreaches && Report.Logins.Count > 0)"
+                        @onclick="Check">@(App.Breaches is null ? T.CheckForBreaches : T.CheckAgain)</Button>
+                @if (App.IsCheckingBreaches)
+                {
+                    <text class="hint">@T.CheckingBreaches</text>
+                }
+                else if (App.BreachesCheckedAt is { } checkedAt)
+                {
+                    <text class="hint" id="breaches-checked">@T.BreachesCheckedAt(checkedAt.ToLocalTime().ToString("g", T.Culture))</text>
+                }
+            </div>
+            <text class="hint">@(App.CanCheckBreaches ? T.BreachPrivacy : T.BreachesUnavailable)</text>
+            @if (App.BreachCheckFailed)
+            {
+                <text class="error" id="breach-failed">@T.BreachCheckFailed</text>
+            }
+        </div>
+    </div>
+
+    @if (Only is { } only)
+    {
+        <div class="row">
+            <text class="heading">@T.IssueTitle(only)</text>
+            <Button Id="watch-show-all" @onclick="ShowEveryIssue">@T.ShowAllIssues</Button>
+        </div>
+    }
+
+    @if (Rows.Count == 0)
+    {
+        <div class="watch-empty" id="watch-empty">
+            @if (Only is { } asked)
+            {
+                <text class="hint">@(asked == WatchtowerIssue.Breached && App.Breaches is null ? T.RunChecksFirst : T.NoIssuesFound)</text>
+            }
+            else
+            {
+                <text class="heading">@T.LookingGood</text>
+                <text class="hint">@(App.Breaches is null ? T.NoLocalIssues : T.NoIssuesFound)</text>
+            }
+        </div>
+    }
+    else
+    {
+        <ItemsRepeater ItemsSource="@Rows" ItemHeight="56" ItemKey="KeyOf" ItemTemplate="Row"
+                       Style="flex: 1; min-height: 0;" />
+    }
+</div>
+
+@code {
+    readonly HashSet<(string AccountId, string Id)> _selected = [];
+    List<WatchtowerRow> _rows = [];
+    (int Revision, WatchtowerIssue? Only, int Local) _drawn = (-1, null, -1);
+    string? _selecting;
+    bool _allGroups;
+
+    [State] int _local;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    /// <summary>The vault view model's revision: the findings are read again when it changes.</summary>
+    public int Revision { get; set; }
+
+    public WatchtowerIssue? Only { get; set; }
+
+    /// <summary>Opening the page asks for the 2FA list, and for nothing else.</summary>
+    protected override void OnMount() => _ = App.LoadTwoFactorSitesAsync();
+
+    WatchtowerReport Report => Vault.Report;
+
+    List<WatchtowerRow> Rows
+    {
+        get
+        {
+            var now = (Revision, Only, Local);
+            if (_drawn == now) return _rows;
+            _drawn = now;
+            return _rows = WatchtowerRow.Of(
+                Report, App, [.. App.Sources.SelectMany(source => source.Items)], Only, _allGroups, _selecting, _selected);
+        }
+    }
+
+    void Check() => _ = App.CheckBreachesAsync();
+
+    void ShowEveryIssue() => Vault.Filter = new VaultFilter.Watchtower();
+
+    public void SelectIn(ReuseGroup group)
+    {
+        _selecting = group.Id;
+        _selected.Clear();
+        Local++;
+    }
+
+    public void StopSelecting()
+    {
+        _selecting = null;
+        _selected.Clear();
+        Local++;
+    }
+
+    public void Toggle(VaultItem item)
+    {
+        if (!_selected.Remove((item.AccountId, item.Id))) _selected.Add((item.AccountId, item.Id));
+        Local++;
+    }
+
+    public void TrashSelected(ReuseGroup group)
+    {
+        VaultItem[] items = [.. group.Items.Where(item => _selected.Contains((item.AccountId, item.Id)))];
+        if (items.Length > 0) Actions.AskTrash(items);
+    }
+
+    public void ShowAllGroups()
+    {
+        _allGroups = true;
+        Local++;
+    }
+
+    static object KeyOf(object? row) => row is WatchtowerRow watch ? watch.Key : "";
+
+    Node Row(object? row) => new WatchtowerRowView
+    {
+        App = App,
+        Actions = Actions,
+        Vault = Vault,
+        Page = this,
+        Value = (WatchtowerRow)row!,
+        T = T,
+    };
+}
+
+<style global>
+    .watchtower { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 8px; padding: 0 8px; }
+    .watch-header { display: flex; gap: 16px; align-items: center; flex-shrink: 0; }
+    .watch-score { display: flex; flex-direction: column; align-items: center; width: 72px; flex-shrink: 0; gap: 4px; }
+    .watch-number { font-size: 22px; font-weight: 700; }
+    .watch-summary { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+    .watch-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px; }
+    .watch-row { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; height: 56px; padding: 0 8px; border-bottom: 1px solid var(--aw-border); }
+    .watch-heading { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; box-sizing: border-box; height: 56px; padding: 0 8px 6px; }
+    .watch-title { font-weight: 600; }
+    .watch-advice { font-size: 12px; opacity: 0.75; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .watch-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .watch-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .watch-detail { font-size: 12px; opacity: 0.75; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>

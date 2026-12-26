@@ -93,6 +93,54 @@
                         <Button Id="dialog-cancel" IsAccent="true" @onclick="Actions.CloseDialog">@T.Close</Button>
                     </div>
                     break;
+                case VaultDialog.SendCreated created:
+                    <text class="hint">@(created.Passphrase is null ? T.SendCreatedHint : T.SendCreatedPassphraseHint)</text>
+                    @if (created.Link is { } link)
+                    {
+                        <text class="label">@T.SendLinkLabel</text>
+                        <text class="link" id="send-link">@link.AbsoluteUri</text>
+                        <div class="row">
+                            <Button Id="send-copy-link" @onclick="() => CopySecret(link.AbsoluteUri, T.SendLinkLabel)">@T.CopyLink</Button>
+                        </div>
+                    }
+                    @if (created.Passphrase is { } passphrase)
+                    {
+                        <text class="label">@T.Passphrase</text>
+                        <text class="link" id="send-passphrase">@(Shown ? passphrase : new string('•', Math.Min(passphrase.Length, 24)))</text>
+                        <div class="row">
+                            <Button Id="send-reveal" @onclick="() => Shown = !Shown">@(Shown ? T.Hide : T.Reveal)</Button>
+                            <Button Id="send-copy-passphrase" @onclick="() => CopySecret(passphrase, T.Passphrase)">@T.Copy</Button>
+                        </div>
+                        <text class="hint">@T.PassphraseElsewhere</text>
+                    }
+                    @if (Actions.Error is { } copyError)
+                    {
+                        <text class="warning">@copyError</text>
+                    }
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" IsAccent="true" @onclick="Actions.CloseDialog">@T.Done</Button>
+                    </div>
+                    break;
+                case VaultDialog.SendDownload download:
+                    @if (download.Send.HasPassword)
+                    {
+                        <text class="hint">@T.DownloadNeedsPassword</text>
+                        <text class="label">@T.Label(FieldLabel.Password)</text>
+                        <TextBox Id="send-download-password" AriaLabel="@T.Label(FieldLabel.Password)" IsPassword="true"
+                                 Text="@Password" TextChanged="SetPassword" OnSubmit="@(_ => Download(download.Send))" />
+                    }
+                    @if (download.Send.MaxAccessCount is not null)
+                    {
+                        <text class="hint">@T.DownloadCountsAsView</text>
+                    }
+                    <div class="row">
+                        <div class="spacer"></div>
+                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                        <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(!download.Send.HasPassword || Password.Length > 0)"
+                                @onclick="() => Download(download.Send)">@T.Download</Button>
+                    </div>
+                    break;
                 case VaultDialog.Collections collections:
                     <text class="notes">@T.WhoCanSee(ItemOrganization(collections.Item)?.Name ?? "")</text>
                     @foreach (var collection in ItemOrganization(collections.Item)?.Children.Where(c => c.CanWrite) ?? [])
@@ -168,7 +216,23 @@
         VaultDialog.Collections => T.Collections,
         VaultDialog.Reprompt => T.ConfirmItsYou,
         VaultDialog.LargeType => T.Label(FieldLabel.Password),
+        VaultDialog.SendCreated => T.SendCreatedTitle,
+        VaultDialog.SendDownload download => T.DownloadTitle(download.Send.FileName ?? download.Send.Name),
     };
+
+    // A new Send's passphrase is masked until asked for.
+    [State] bool _shown;
+
+    void CopySecret(string value, string name) => _ = Actions.CopyAsync(value, name);
+
+    void Download(SendItem send)
+    {
+        if (send.HasPassword && Password.Length == 0) return;
+        var password = send.HasPassword ? Password : null;
+        var files = Platform.Files;
+        Actions.CloseDialog();
+        _ = SendFiles.SaveAsync(files, Actions, send, password, T.SaveAs);
+    }
 
     void SetPassword(string value)
     {

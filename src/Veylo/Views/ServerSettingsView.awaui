@@ -1,0 +1,123 @@
+@using AwAUI.Platform
+@using System.Security.Cryptography.X509Certificates
+<div class="group">
+    <text class="title section">@T.Server</text>
+
+    <text class="label">@T.TrustedCertificates</text>
+    <text class="hint">@T.CertificatesHelp</text>
+    @for (var i = 0; i < App.TrustedCertificates.Count; i++)
+    {
+        var index = i;
+        var subject = SubjectOf(App.TrustedCertificates[index]);
+        <div @key="index" class="row">
+            <text class="grow">@subject</text>
+            <Button AriaLabel="@T.RemoveNamed(subject)" @onclick="() => Removing = index">@T.Remove</Button>
+        </div>
+        @if (Removing == index)
+        {
+            <text @key="@("ask-" + index)" class="warning">@T.RemoveCertificateMessage(subject)</text>
+            <div @key="@("confirm-" + index)" class="row">
+                <Button Id="confirm-remove-certificate" @onclick="() => Remove(index)">@T.Remove</Button>
+                <Button @onclick="Keep">@T.Cancel</Button>
+            </div>
+        }
+    }
+    <div class="row"><Button Id="add-certificate" @onclick="AddCertificate">@T.AddCertificate</Button></div>
+    @if (Problem.Length > 0)
+    {
+        <text class="warning" id="certificate-problem">@Problem</text>
+    }
+
+    @foreach (var account in App.Accounts)
+    {
+        <div @key="account.Id" class="group account">
+            <text class="label">@T.HeadersFor(account.Email)</text>
+            @if (Editing == account.Id)
+            {
+                <HeadersEditor Prefix="@(account.Id + "-")" Headers="@Loaded" Changed="Save" T="@T" />
+            }
+            else
+            {
+                <div class="row">
+                    <Button Id="@("headers-" + account.Id)" AriaLabel="@T.EditHeadersFor(account.Email)" @onclick="() => Edit(account.Id)">@T.ExtraHeaders</Button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [State] int _removing = -1;
+    [State] string _editing = "";
+    [State] string _problem = "";
+    [State] IReadOnlyList<CustomHeader> _loaded = [];
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Version { get; set; }
+
+    static string SubjectOf(byte[] data) => new ServerTrust([data]).Subjects is [var subject, ..] ? subject : "?";
+
+    void Keep() => Removing = -1;
+
+    void Remove(int index)
+    {
+        Removing = -1;
+        _ = App.RemoveCertificateAsync(index);
+    }
+
+    void Edit(string accountId) => _ = EditAsync(accountId);
+
+    async Task EditAsync(string accountId)
+    {
+        try
+        {
+            Loaded = await App.HeadersAsync(accountId);
+            Editing = accountId;
+            Problem = "";
+        }
+        catch (Exception)
+        {
+            // The credential store can refuse; say so rather than show an empty list that saving would keep.
+            Problem = T.SecretStoreFailed;
+        }
+    }
+
+    void Save(IReadOnlyList<CustomHeader> headers) => _ = SaveAsync(headers);
+
+    async Task SaveAsync(IReadOnlyList<CustomHeader> headers)
+    {
+        try
+        {
+            if (await App.SaveHeadersAsync(Editing, headers))
+            {
+                Loaded = headers;
+                Problem = "";
+            }
+        }
+        catch (Exception)
+        {
+            Problem = T.SecretStoreFailed;
+        }
+    }
+
+    void AddCertificate() => _ = AddCertificateAsync();
+
+    async Task AddCertificateAsync()
+    {
+        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.AddCertificate });
+        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
+        try
+        {
+            await using var stream = await file.OpenReadAsync();
+            var data = new byte[64 * 1024];
+            var length = await stream.ReadAtLeastAsync(data, data.Length, throwOnEndOfStream: false);
+            // A certificate is a few kilobytes; a file that fills the buffer is something else.
+            Problem = length < data.Length && await App.AddCertificateAsync(data[..length]) ? "" : T.NotACertificate;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Problem = T.NotACertificate;
+        }
+    }
+}

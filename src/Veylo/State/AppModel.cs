@@ -17,6 +17,9 @@ public sealed record SignIn(
     SymmetricKeyPair UserKey,
     string? RefreshToken)
 {
+    /// <summary>The extra headers the sign-in needed; they are kept with the account.</summary>
+    public IReadOnlyList<CustomHeader> Headers { get; init; } = [];
+
     private bool PrintMembers(System.Text.StringBuilder builder) => false;
 }
 
@@ -106,9 +109,9 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         Touch();
     }
 
-    public VaultClient MakeClient(ServerEnvironment environment) =>
+    public VaultClient MakeClient(ServerEnvironment environment, IReadOnlyList<CustomHeader>? headers = null) =>
         (_services.Sessions ?? throw new InvalidOperationException("The demo makes no requests."))
-        .MakeClient(environment, []);
+        .MakeClient(environment, headers ?? []);
 
     /// <summary>Saves a signed-in account and opens its vault. A V2 account is verified by a sync first.</summary>
     public async Task FinishSignInAsync(SignIn signIn, VaultClient client)
@@ -141,6 +144,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
 
             sessions.Store.Save(account);
             await sessions.Store.SetRefreshTokenAsync(signIn.RefreshToken, account.Id);
+            // Signing in again without them keeps the ones saved before.
+            if (signIn.Headers.Count > 0) await sessions.Store.SetHeadersAsync(signIn.Headers, account.Id);
         }
         catch
         {
@@ -165,7 +170,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         var key = await Task.Run(() => sessions.Store.Unlock(accountId, password));
         if (key is null) return false;
 
-        Open(account, key);
+        // Read again: the master password may have been changed while the key was being derived.
+        Open(Accounts.FirstOrDefault(saved => saved.Id == accountId) ?? account, key);
         return true;
     }
 
@@ -179,6 +185,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
             return;
         }
 
+        if (Notice is { Outcome: not null } && Notice.AccountId == account.Id) Notice = null;
         var session = new AccountSession(account, key, _services.Sessions!);
         session.OpenCache();
         Add(session);
@@ -192,7 +199,12 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     public async Task LockAsync(string? accountId = null)
     {
         // The demo has no password to unlock with.
-        if (IsDemo || _sources.Count == 0) return;
+        if (IsDemo) return;
+        // What the generator made may be a password of the vault being closed.
+        Generated = [];
+        // Breach counts are filed by password.
+        ClearWatchtower();
+        if (_sources.Count == 0) return;
 
         // Every vault leaves the screen at once; a slow live connection does not hold the others back.
         List<Task> closing =
@@ -202,6 +214,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         ];
 
         _confirmed.Clear();
+        if (SignInPrompt is { } prompt && !IsUnlocked(prompt.AccountId)) SignInPrompt = null;
         // Icons in memory tell which sites a locked vault has.
         _services.Icons?.ClearMemory();
         // Copies of attachments that were opened are not encrypted.
@@ -246,6 +259,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     {
         _watch?.Dispose();
         _watch = null;
+        _signInWatch?.Dispose();
+        _signInWatch = null;
         // A value waiting to be cleared does not outlive the app.
         await ClearClipboardAsync(retries: 0);
         foreach (var source in _sources.ToList())

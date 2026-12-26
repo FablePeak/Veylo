@@ -1,0 +1,175 @@
+@switch (Value)
+{
+    case WatchtowerRow.Heading heading:
+        <div class="watch-heading">
+            <text class="watch-title">@T.IssueTitle(heading.Issue) @(heading.Count > 0 ? $"({heading.Count})" : "")</text>
+            <text class="watch-advice">@heading.Advice</text>
+        </div>
+        break;
+
+    case WatchtowerRow.Finding finding:
+        <div class="watch-row finding">
+            <div class="watch-names">
+                <text class="watch-line">@finding.Item.Name</text>
+                <text class="watch-detail">@finding.Detail</text>
+            </div>
+            @if (finding.Issue == WatchtowerIssue.TwoFactor)
+            {
+                @if (finding.Guide is { } guide)
+                {
+                    <Button AriaLabel="@($"{T.HowToTurnOn}: {finding.Item.Name}")" @onclick="() => Launch(guide)">@T.HowToTurnOn</Button>
+                }
+                <Button AriaLabel="@($"{T.AddCode}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
+                        @onclick="() => Edit(finding.Item)">@T.AddCode</Button>
+            }
+            else if (finding.Issue == WatchtowerIssue.CardExpiring)
+            {
+                <Button AriaLabel="@($"{T.UpdateCard}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
+                        @onclick="() => Edit(finding.Item)">@T.UpdateCard</Button>
+            }
+            else if (finding.Issue == WatchtowerIssue.Duplicate)
+            {
+                <Button AriaLabel="@($"{T.MoveToTrash}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
+                        @onclick="() => Actions.AskTrash([finding.Item])">@T.MoveToTrash</Button>
+            }
+            else if (ChangePage(finding.Item) is { } page)
+            {
+                <Button AriaLabel="@($"{T.ChangeOnSite}: {finding.Item.Name}")" @onclick="() => Launch(page)">@T.ChangeOnSite</Button>
+                <Button AriaLabel="@($"{T.Edit}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
+                        @onclick="() => Edit(finding.Item)">@T.Edit</Button>
+            }
+            else
+            {
+                <Button AriaLabel="@($"{T.ChangePasswordHere}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
+                        @onclick="() => Edit(finding.Item)">@T.ChangePasswordHere</Button>
+            }
+            <Button AriaLabel="@($"{T.ShowItem}: {finding.Item.Name}")" @onclick="() => Show(finding.Item)">@T.ShowItem</Button>
+        </div>
+        break;
+
+    case WatchtowerRow.FollowUpHeading:
+        <div class="watch-heading">
+            <text class="watch-title">@T.FinishOnEachSite</text>
+            <text class="watch-advice">@T.FinishOnEachSiteHint</text>
+        </div>
+        break;
+
+    case WatchtowerRow.FollowUp follow:
+        <div class="watch-row follow-up">
+            <div class="watch-names">
+                <text class="watch-line">@follow.Item.Name</text>
+                <text class="watch-detail">@Who(follow.Item)</text>
+            </div>
+            @if (ChangePage(follow.Item) is { } site)
+            {
+                <Button AriaLabel="@($"{T.ChangeOnSite}: {follow.Item.Name}")" @onclick="() => Launch(site)">@T.ChangeOnSite</Button>
+            }
+            <Button AriaLabel="@($"{T.Done}: {follow.Item.Name}")" @onclick="() => App.FinishReuseFollowUp(follow.Item)">@T.Done</Button>
+        </div>
+        break;
+
+    case WatchtowerRow.GroupHeading group:
+        <div class="watch-row group-heading">
+            <div class="watch-names">
+                <text class="watch-title">@T.SharingGroup(group.Group.Items.Count)</text>
+                <text class="watch-detail">@(group.KeeperChosen ? T.ChangeTheOthers(group.Group.Items.Count - 1) : T.PickTheOneToKeep)</text>
+            </div>
+            @if (group.Selecting)
+            {
+                <Button Id="cancel-select" @onclick="() => Page.StopSelecting()">@T.Cancel</Button>
+                <Button Id="trash-selected" IsEnabled="@(group.Chosen > 0)"
+                        @onclick="() => Page.TrashSelected(group.Group)">@T.MoveSelectedToTrash(group.Chosen)</Button>
+            }
+            else
+            {
+                <Button AriaLabel="@($"{T.SelectLogins}: {group.Group.Items[0].Name}")"
+                        @onclick="() => Page.SelectIn(group.Group)">@T.SelectLogins</Button>
+            }
+        </div>
+        break;
+
+    case WatchtowerRow.GroupItem entry:
+        <div class="watch-row group-item">
+            @if (entry.Selecting)
+            {
+                <CheckBox AriaLabel="@entry.Item.Name" IsChecked="@entry.Selected" IsEnabled="@(!entry.Keeper)"
+                          IsCheckedChanged="@(_ => Page.Toggle(entry.Item))" />
+            }
+            <div class="watch-names">
+                <text class="watch-line">@entry.Item.Name</text>
+                <text class="watch-detail">@Who(entry.Item)</text>
+            </div>
+            @if (!entry.Selecting)
+            {
+                @if (entry.Keeper)
+                {
+                    <text class="hint">@T.Keeping</text>
+                }
+                else if (!entry.KeeperChosen)
+                {
+                    <Button AriaLabel="@($"{T.KeepThisOne}: {entry.Item.Name}")"
+                            @onclick="() => App.KeepReused(entry.Item, entry.Group.Items)">@T.KeepThisOne</Button>
+                }
+                else
+                {
+                    @if (ChangePage(entry.Item) is { } address)
+                    {
+                        <Button AriaLabel="@($"{T.ChangeOnSite}: {entry.Item.Name}")" @onclick="() => Launch(address)">@T.ChangeOnSite</Button>
+                    }
+                    <Button AriaLabel="@($"{T.ChangeToNewPassword}: {entry.Item.Name}")" IsEnabled="@Writable(entry.Item)"
+                            @onclick="() => NewPassword(entry.Item)">@T.ChangeToNewPassword</Button>
+                }
+                <Button AriaLabel="@($"{T.ShowItem}: {entry.Item.Name}")" @onclick="() => Show(entry.Item)">@T.ShowItem</Button>
+                @if (entry.Item.Username is { Length: > 0 } username)
+                {
+                    <Button AriaLabel="@($"{T.CopyUsername}: {entry.Item.Name}")"
+                            @onclick="() => CopyName(username)">@T.CopyUsername</Button>
+                }
+                <Button AriaLabel="@($"{T.MoveToTrash}: {entry.Item.Name}")" IsEnabled="@Writable(entry.Item)"
+                        @onclick="() => Actions.AskTrash([entry.Item])">@T.MoveToTrash</Button>
+            }
+        </div>
+        break;
+
+    case WatchtowerRow.ShowAllGroups all:
+        <div class="watch-row">
+            <Button Id="show-all-groups" @onclick="() => Page.ShowAllGroups()">@T.ShowAllGroups(all.Count)</Button>
+        </div>
+        break;
+}
+
+@code {
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public VaultViewModel Vault { get; set; } = null!;
+    public WatchtowerView Page { get; set; } = null!;
+    public WatchtowerRow Value { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    string Who(VaultItem item) =>
+        WatchtowerRow.Join(item.Username, item.Host, item.IsArchived ? T.ArchivedMark : null);
+
+    bool Writable(VaultItem item) => Actions.Blocked([item]) is null;
+
+    /// <summary>Where the site lets its password be changed (RFC 8615). The browser goes there; Veylo asks nothing.</summary>
+    static Uri? ChangePage(VaultItem item) =>
+        item.Websites.Select(WebAddress.Page).FirstOrDefault(page => page is not null) is { } site
+            ? new UriBuilder(Uri.UriSchemeHttps, site.IdnHost) { Path = "/.well-known/change-password" }.Uri
+            : null;
+
+    void Launch(Uri address) => _ = Platform.Launcher.LaunchUriAsync(address);
+
+    void Show(VaultItem item)
+    {
+        Vault.SearchText = "";
+        Vault.Filter = item.IsArchived ? new VaultFilter.Archive() : new VaultFilter.AllItems();
+        Vault.Selected = Vault.Find(item.AccountId, item.Id);
+    }
+
+    /// <summary>The editor asks for the master password itself when the item wants it.</summary>
+    void Edit(VaultItem item) => Actions.OpenEditor(new EditorMode.Edit(item));
+
+    void NewPassword(VaultItem item) => Actions.ChangeReused(item);
+
+    void CopyName(string username) => _ = Actions.CopyAsync(username, T.Label(FieldLabel.Username));
+}

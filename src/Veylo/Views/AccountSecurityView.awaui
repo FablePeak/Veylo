@@ -1,0 +1,138 @@
+<div class="group">
+    <text class="subheading">@T.Fingerprint</text>
+    @if (Model.Fingerprint.Count > 0)
+    {
+        <div class="row">
+            <text class="phrase-words grow" id="fingerprint">@string.Join("-", Model.Fingerprint)</text>
+            <Button AriaLabel="@T.CopyNamed(T.Fingerprint)" @onclick="CopyFingerprint">@T.Copy</Button>
+        </div>
+        <text class="hint">@T.FingerprintHelp</text>
+    }
+    else
+    {
+        <text class="hint">@T.FingerprintNotReady</text>
+    }
+
+    <text class="subheading">@T.TwoStepLogin</text>
+    <text class="hint">@T.TwoStepHelp</text>
+    @if (Model.TwoStepWebOnly)
+    {
+        <text class="hint" id="two-step-web">@T.TwoStepWebOnly</text>
+        <div class="row"><Button Id="open-web-vault" @onclick="OpenWebVault">@T.OpenWebVault</Button></div>
+    }
+    else if (Model.Providers is { } providers)
+    {
+        @foreach (var provider in ShownProviders(providers))
+        {
+            <div @key="provider" class="row">
+                <text class="grow">@T.TwoStepMethod(provider)</text>
+                @if (providers.GetValueOrDefault(provider))
+                {
+                    <text class="hint">@T.On</text>
+                }
+                @if (provider is AccountViewModel.Authenticator or AccountViewModel.EmailProvider)
+                {
+                    @if (providers.GetValueOrDefault(provider))
+                    {
+                        <Button Id="@("turn-off-" + provider)" AriaLabel="@T.TurnOffNamed(T.TwoStepMethod(provider))" @onclick="() => TurnOff(provider)">@T.TurnOff</Button>
+                    }
+                    <Button Id="@("set-up-" + provider)" AriaLabel="@T.SetUpNamed(T.TwoStepMethod(provider))" @onclick="() => SetUp(provider)">@(providers.GetValueOrDefault(provider) ? T.Change : T.SetUp)</Button>
+                }
+                else
+                {
+                    <Button AriaLabel="@T.ManageInWebVaultNamed(T.TwoStepMethod(provider))" @onclick="OpenWebVault">@T.ManageInWebVault</Button>
+                }
+            </div>
+        }
+        @if (providers.Values.Any(on => on))
+        {
+            <div class="row">
+                <text class="grow">@T.RecoveryCode</text>
+                <Button Id="recovery-code" @onclick="ShowRecovery">@T.ShowEllipsis</Button>
+            </div>
+        }
+    }
+    else
+    {
+        <text class="hint">@T.Loading</text>
+    }
+
+    <text class="subheading">@T.MasterPasswordAndKeys</text>
+    <text class="hint">@T.PasswordChangeHelp</text>
+    <div class="row">
+        <Button Id="change-password" @onclick="ChangePassword">@T.ChangeMasterPassword</Button>
+        <Button Id="change-kdf" @onclick="ChangeKdf">@T.KeySettings</Button>
+    </div>
+
+    <text class="subheading">@T.Devices</text>
+    <text class="hint">@T.DevicesHelp</text>
+    @if (Model.Devices is { } devices)
+    {
+        @foreach (var device in Shown(devices))
+        {
+            <div @key="device.Id" class="entry">
+                <div class="row">
+                    <text class="grow">@(device.Name is { Length: > 0 } name ? name : T.DeviceKind(device.Type))</text>
+                    @if (device.IsCurrent)
+                    {
+                        <text class="hint">@T.CurrentSession</text>
+                    }
+                </div>
+                <text class="hint">@Details(device)</text>
+            </div>
+        }
+        @if (devices.Count > 3 && !Model.ShowAllDevices)
+        {
+            <div class="row"><Button Id="all-devices" @onclick="Model.ShowDevices">@T.ShowAllCount(devices.Count)</Button></div>
+        }
+    }
+    else
+    {
+        <text class="hint">@T.Loading</text>
+    }
+    <div class="row"><Button Id="sign-out-everywhere" @onclick="SignOut">@T.SignOutEverywhere</Button></div>
+</div>
+
+@code {
+    public AccountViewModel Model { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Version { get; set; }
+
+    // The two this app can set up, then whichever others are on.
+    static IEnumerable<int> ShownProviders(IReadOnlyDictionary<int, bool> providers) =>
+        ((int[])[AccountViewModel.Authenticator, AccountViewModel.EmailProvider])
+        .Concat(((int[])[7, 3, 2, 6]).Where(type => providers.GetValueOrDefault(type)));
+
+    IEnumerable<DeviceInfo> Shown(IReadOnlyList<DeviceInfo> devices) => Model.ShowAllDevices ? devices : devices.Take(3);
+
+    string Details(DeviceInfo device)
+    {
+        var parts = new List<string> { T.DeviceKind(device.Type) };
+        if (Date(device.Created) is { } first) parts.Add(T.FirstLogin(first));
+        if (Date(device.LastActive) is { } last) parts.Add(T.LastActive(last));
+        return string.Join(" · ", parts);
+    }
+
+    string? Date(string? text) =>
+        DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var date)
+            ? date.ToLocalTime().ToString("g", T.Culture)
+            : null;
+
+    void CopyFingerprint() => _ = Model.CopyAsync(string.Join("-", Model.Fingerprint));
+
+    void OpenWebVault() => _ = Platform.Launcher.LaunchUriAsync(Model.TwoStepPage);
+
+    void TurnOff(int provider) => Model.Open(new AccountDialog.TurnOff(provider));
+
+    void SetUp(int provider) => Model.Open(provider == AccountViewModel.Authenticator
+        ? new AccountDialog.Authenticator()
+        : new AccountDialog.EmailTwoStep());
+
+    void ShowRecovery() => Model.Open(new AccountDialog.Recovery());
+
+    void ChangePassword() => Model.Open(new AccountDialog.ChangePassword());
+
+    void ChangeKdf() => Model.Open(new AccountDialog.ChangeKdf());
+
+    void SignOut() => Model.Open(new AccountDialog.SignOutEverywhere());
+}

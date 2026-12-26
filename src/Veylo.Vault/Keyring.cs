@@ -14,12 +14,18 @@ public sealed class Keyring : IDisposable
     private readonly HashSet<string> _failedOrganizations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string? Organization, string ItemKey), SymmetricKeyPair> _itemKeys = new();
 
+    /// <summary>The account's RSA private key, for what others wrapped for it; null when it does not open.</summary>
+    public static RsaPrivateKey? PrivateKey(SyncResponse.ProfileData profile, SymmetricKeyPair userKey)
+    {
+        var wrapped = profile.PrivateKey ?? (userKey.IsV2 ? profile.AccountKeys?.WrappedPrivateKey : null);
+        return wrapped is null ? null : OpenPrivateKey(wrapped, userKey);
+    }
+
     public Keyring(SymmetricKeyPair userKey, SyncResponse.ProfileData profile)
     {
         UserKey = userKey;
         var organizations = profile.Organizations ?? [];
-        var wrappedPrivateKey = profile.PrivateKey ?? (userKey.IsV2 ? profile.AccountKeys?.WrappedPrivateKey : null);
-        using var privateKey = wrappedPrivateKey is null ? null : OpenPrivateKey(wrappedPrivateKey, userKey);
+        using var privateKey = PrivateKey(profile, userKey);
         foreach (var organization in organizations)
         {
             if (privateKey is not null && organization.Key is { } wrapped && OpenOrganizationKey(wrapped, privateKey) is { } key)

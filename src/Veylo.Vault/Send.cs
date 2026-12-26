@@ -76,6 +76,9 @@ public sealed record SendDraft(string Name, SendContent Content, DateTimeOffset 
 
     public bool HideEmail { get; init; }
 
+    /// <summary>A disabled Send stays in the list, but its link does not open.</summary>
+    public bool Disabled { get; init; }
+
     /// <summary>Encrypts the Send.</summary>
     /// <param name="keyMaterial">
     /// The existing Send's when editing it, so that its link keeps working; null makes a new one.
@@ -99,7 +102,7 @@ public sealed record SendDraft(string Name, SendContent Content, DateTimeOffset 
             ["expirationDate"] = ExpirationDate is { } expiration ? CipherEditor.PreciseTimestamp(expiration) : null,
             ["maxAccessCount"] = MaxAccessCount,
             ["hideEmail"] = HideEmail,
-            ["disabled"] = false,
+            ["disabled"] = Disabled,
             ["authType"] = SendAuthType.RequestValue(keyMaterial is null, settingPassword, existingAuthType),
         };
 

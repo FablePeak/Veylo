@@ -1,0 +1,61 @@
+<div class="group">
+    <text class="hint">@T.HeadersHelp</text>
+    @foreach (var header in Headers)
+    {
+        <div @key="header.Name" class="row">
+            <text class="grow">@header.Name</text>
+            <text class="hint">••••••</text>
+            <Button AriaLabel="@T.RemoveNamed(header.Name)" @onclick="() => Removing = header.Name">@T.Remove</Button>
+        </div>
+        @if (Removing == header.Name)
+        {
+            <text @key="@("ask-" + header.Name)" class="warning">@T.RemoveHeaderMessage(header.Name)</text>
+            <div @key="@("confirm-" + header.Name)" class="row">
+                <Button Id="confirm-remove-header" @onclick="() => Remove(header)">@T.Remove</Button>
+                <Button @onclick="Keep">@T.Cancel</Button>
+            </div>
+        }
+    }
+    <TextBox Id="@(Prefix + "header-name")" AriaLabel="@T.HeaderName" Watermark="@T.HeaderName" Text="@Name" TextChanged="@(v => Name = v)" />
+    <TextBox Id="@(Prefix + "header-value")" AriaLabel="@T.HeaderValue" Watermark="@T.HeaderValue" IsPassword="true" Text="@Value"
+             TextChanged="@(v => Value = v)" OnSubmit="@(_ => Add())" />
+    @if (Invalid)
+    {
+        <text class="warning">@T.InvalidHeader</text>
+    }
+    <div class="row">
+        <Button Id="@(Prefix + "add-header")" IsEnabled="@(Name.Trim().Length > 0)" @onclick="Add">@T.AddHeader</Button>
+    </div>
+</div>
+
+@code {
+    [State] string _name = "";
+    [State] string _value = "";
+    [State] string _removing = "";
+    [State] bool _invalid;
+
+    /// <summary>Sets the ids apart when the editor shows more than once.</summary>
+    public string Prefix { get; set; } = "";
+    public IReadOnlyList<CustomHeader> Headers { get; set; } = [];
+    public Action<IReadOnlyList<CustomHeader>> Changed { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    void Add()
+    {
+        var header = new CustomHeader(Name.Trim(), Value);
+        if (header.Name.Length == 0) return;
+        Invalid = !Connection.IsValidHeader(header.Name, header.Value);
+        if (Invalid) return;
+        Changed([.. Headers.Where(other => !other.Name.Equals(header.Name, StringComparison.OrdinalIgnoreCase)), header]);
+        Name = "";
+        Value = "";
+    }
+
+    void Keep() => Removing = "";
+
+    void Remove(CustomHeader header)
+    {
+        Removing = "";
+        Changed([.. Headers.Where(other => other != header)]);
+    }
+}

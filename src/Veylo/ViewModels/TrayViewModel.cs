@@ -36,7 +36,7 @@ public sealed class TrayViewModel : ObservableObject, IDisposable
     public bool Unlocked => _app.Phase is AppPhase.Vault;
 
     /// <summary>The new password on offer, made when it is first asked for.</summary>
-    public string Password => _password ??= new PasswordGenerator().Generate();
+    public string Password => _password ??= _app.Generator.Password.Generate();
 
     string? _password;
 

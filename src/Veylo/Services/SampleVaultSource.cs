@@ -26,6 +26,7 @@ public sealed class SampleVaultSource : IVaultSource
     readonly List<JsonObject> _ciphers = [];
     readonly List<(string Id, string Name)> _folders = [];
     readonly Dictionary<string, byte[]> _files = [with(comparer: StringComparer.Ordinal)];
+    readonly List<JsonObject> _sends = [];
     int _next;
 
     public SampleVaultSource(TimeProvider time, int logins = 40)
@@ -89,6 +90,8 @@ public sealed class SampleVaultSource : IVaultSource
         Seed("old", CipherKind.Login, now, new CipherEdit { Name = "Old portal" });
         Cipher("old")["deletedDate"] = Stamp(now.AddDays(-3));
         Attach("note", "visitor-map.txt", "Front desk, then the second door on the left.\n"u8.ToArray());
+        _sends.Add(SendEntry("send-wifi", new SendDraft(
+            "Guest Wi-Fi", new SendContent.TextSend("made-up-guest-network", Hidden: true), now.AddDays(7)).Seal(_key)));
         Load(changed: null);
     }
 
@@ -99,6 +102,8 @@ public sealed class SampleVaultSource : IVaultSource
     public IReadOnlyList<Grouping> Folders { get; private set; } = [];
 
     public IReadOnlyList<Grouping> Organizations => [];
+
+    public IReadOnlyList<SendItem> Sends { get; private set; } = [];
 
     public int HiddenCount => 0;
 
@@ -228,10 +233,65 @@ public sealed class SampleVaultSource : IVaultSource
         return Apply(itemId);
     }
 
+    public Uri? SendLink(SendItem send) => Account.Environment.SendLink(send.AccessId, send.KeyMaterial);
+
+    public async Task<Uri?> CreateSendAsync(SendDraft draft)
+    {
+        var id = NewId("send");
+        _sends.Add(SendEntry(id, draft.Seal(_key)));
+        await Apply();
+        return SendLink(Sends.First(send => send.Id == id));
+    }
+
+    public Task UpdateSendAsync(SendItem send, SendDraft draft, bool removePassword)
+    {
+        var index = SendIndex(send.Id);
+        var old = _sends[index];
+        var changed = JsonNode.Parse(draft.Seal(_key, send.KeyMaterial, send.AuthType).Body)!.AsObject();
+        changed["id"] = send.Id;
+        changed["accessId"] = send.AccessId;
+        changed["accessCount"] = old["accessCount"]!.DeepClone();
+        // As the server does: the file stays, and so does a password that was not typed again.
+        if (old["file"] is { } file) changed["file"] = file.DeepClone();
+        if (!changed.ContainsKey("password")) changed["password"] = old["password"]?.DeepClone();
+        if (removePassword)
+        {
+            changed["password"] = null;
+            changed["authType"] = SendAuthType.None;
+        }
+
+        _sends[index] = changed;
+        return Apply();
+    }
+
+    public Task DeleteSendAsync(string id)
+    {
+        _sends.RemoveAt(SendIndex(id));
+        return Apply();
+    }
+
+    public async Task<byte[]> SendFileAsync(SendItem send, string? password)
+    {
+        var entry = _sends[SendIndex(send.Id)];
+        var hash = password is null ? null : SendCrypto.PasswordHash(password, send.KeyMaterial);
+        if (entry["password"]?.GetValue<string>() != hash || send.FileId is not { } fileId
+            || !_files.TryGetValue(fileId, out var encrypted))
+        {
+            throw new SessionException(SessionError.NotAllowed);
+        }
+
+        entry["accessCount"] = entry["accessCount"]!.GetValue<int>() + 1;
+        using var key = SendCrypto.Key(send.KeyMaterial);
+        var contents = EncArrayBuffer.Decrypt(encrypted, key);
+        await Apply();
+        return contents;
+    }
+
     public ValueTask DisposeAsync()
     {
         _key.Dispose();
         Items = [];
+        Sends = [];
         return ValueTask.CompletedTask;
     }
 
@@ -243,6 +303,35 @@ public sealed class SampleVaultSource : IVaultSource
         time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     string NewId(string kind) => string.Create(CultureInfo.InvariantCulture, $"new-{kind}-{_next++}");
+
+    /// <summary>A sealed Send as the server would list it.</summary>
+    JsonObject SendEntry(string id, SealedSend sealedSend)
+    {
+        var entry = JsonNode.Parse(sealedSend.Body)!.AsObject();
+        entry["id"] = id;
+        entry["accessId"] = id + "-access";
+        entry["accessCount"] = 0;
+        if (sealedSend.EncryptedFile is { } file)
+        {
+            var fileId = NewId("file");
+            entry["file"] = new JsonObject
+            {
+                ["id"] = fileId,
+                ["fileName"] = entry["file"]!["fileName"]!.DeepClone(),
+                ["size"] = file.Length.ToString(CultureInfo.InvariantCulture),
+                ["sizeName"] = string.Create(CultureInfo.InvariantCulture, $"{file.Length} bytes"),
+            };
+            _files[fileId] = file;
+        }
+
+        return entry;
+    }
+
+    int SendIndex(string id)
+    {
+        var index = _sends.FindIndex(send => Id(send) == id);
+        return index >= 0 ? index : throw new SessionException(SessionError.NotAllowed);
+    }
 
     int Index(string id)
     {
@@ -309,6 +398,7 @@ public sealed class SampleVaultSource : IVaultSource
                 ["id"] = folder.Id,
                 ["name"] = EncString.Encrypt(Encoding.UTF8.GetBytes(folder.Name), _key).ToString(),
             })]),
+            ["sends"] = new JsonArray([.. _sends.Select(send => send.DeepClone())]),
         };
         var unchanged = changed is null
             ? null
@@ -316,5 +406,6 @@ public sealed class SampleVaultSource : IVaultSource
         using var vault = VaultDecoder.Decode(Encoding.UTF8.GetBytes(payload.ToJsonString()), _key, Account.Id, unchanged);
         Items = vault.Items;
         Folders = vault.Folders;
+        Sends = vault.Sends;
     }
 }

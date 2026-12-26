@@ -32,6 +32,12 @@ public sealed class AppServices
 
     public IClipboardAccess? Clipboard { get; set; }
 
+    /// <summary>Reaches the public services, such as the breach check; null where nothing may go to the network.</summary>
+    public HttpMessageHandler? Web { get; init; }
+
+    /// <summary>The list of sites that offer two-step login; null where there is no network or disk.</summary>
+    public TwoFactorDirectory? TwoFactor { get; init; }
+
     /// <summary>Null when there is no PIN unlock.</summary>
     public PinStore? Pins { get; init; }
 

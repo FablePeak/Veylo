@@ -1,0 +1,88 @@
+<div class="group">
+    <text class="hint">@T.SharedSitesHelp</text>
+    @if (Model.Rules is { } rules)
+    {
+        <text class="subheading">@T.YourGroups</text>
+        @if (rules.Custom.Count == 0)
+        {
+            <text class="hint">@T.NoGroups</text>
+        }
+        @for (var i = 0; i < rules.Custom.Count; i++)
+        {
+            var index = i;
+            var sites = string.Join(", ", rules.Custom[index]);
+            <div @key="sites" class="entry">
+                <div class="row">
+                    <text class="grow">@sites</text>
+                    <Button AriaLabel="@T.EditNamed(sites)" @onclick="() => Edit(index, sites)">@T.Edit</Button>
+                    <Button AriaLabel="@T.RemoveNamed(sites)" @onclick="() => Model.AskRemoveGroup(index)">@T.Remove</Button>
+                </div>
+            </div>
+        }
+        <text class="label">@(Editing < 0 ? T.NewGroup : T.EditGroup)</text>
+        <TextBox Id="group-sites" AriaLabel="@T.GroupSites" Watermark="apple.com, icloud.com" Text="@Sites"
+                 TextChanged="@(v => Sites = v)" OnSubmit="@(_ => SaveGroup())" />
+        <div class="row">
+            <Button Id="group-save" IsEnabled="@(Sites.Trim().Length > 0)" @onclick="SaveGroup">@(Editing < 0 ? T.AddGroup : T.UpdateGroup)</Button>
+            @if (Editing >= 0)
+            {
+                <Button Id="group-cancel" @onclick="CancelEdit">@T.Cancel</Button>
+            }
+        </div>
+
+        <div class="row">
+            <text class="subheading grow">@T.BuiltInGroups</text>
+            @if (rules.BuiltIn.Any(group => group.Excluded))
+            {
+                <Button Id="turn-all-on" @onclick="Model.TurnAllOn">@T.TurnAllOn</Button>
+            }
+        </div>
+        @foreach (var group in rules.BuiltIn)
+        {
+            <CheckBox @key="group.Type" Id="@("built-in-" + group.Type)" IsChecked="@(!group.Excluded)"
+                      IsCheckedChanged="@(v => Model.SetBuiltIn(group.Type, v == true))">
+                @string.Join(", ", group.Domains)
+            </CheckBox>
+        }
+
+        <div class="row">
+            <Button Id="save-rules" IsAccent="true" IsEnabled="@(Model.RulesChanged && !Model.Busy)" @onclick="Save">@T.Save</Button>
+        </div>
+    }
+    else if (Model.Problem.Length == 0)
+    {
+        <text class="hint">@T.Loading</text>
+    }
+</div>
+
+@code {
+    [State] string _sites = "";
+    [State] int _editing = -1;
+
+    public AccountViewModel Model { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Version { get; set; }
+
+    void Edit(int index, string sites)
+    {
+        Editing = index;
+        Sites = sites;
+    }
+
+    void CancelEdit()
+    {
+        Editing = -1;
+        Sites = "";
+    }
+
+    void SaveGroup()
+    {
+        if (Sites.Trim().Length > 0 && Model.SetGroup(Editing, Sites)) CancelEdit();
+    }
+
+    void Save()
+    {
+        CancelEdit();
+        _ = Model.SaveRulesAsync();
+    }
+}

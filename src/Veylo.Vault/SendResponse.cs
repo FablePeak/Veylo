@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Veylo.Vault;
 
-/// <summary>A Send as the server lists it. Creating and opening Sends is not ported yet.</summary>
+/// <summary>A Send as the server lists it.</summary>
 public sealed record SendResponse(
     string Id,
     string? AccessId,

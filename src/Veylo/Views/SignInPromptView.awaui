@@ -1,0 +1,48 @@
+@using System
+@using System.Globalization
+
+<div class="overlay">
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog" id="sign-in-prompt" role="dialog" aria-modal="true" aria-label="@T.SignInRequestTitle" tabindex="-1">
+            <text class="title">@T.SignInRequestTitle</text>
+            <text class="notes">@T.SignInRequestFrom(Prompt.Request.DeviceType, Prompt.Request.IpAddress, Prompt.Email)</text>
+            @if (Asked is { } asked)
+            {
+                <text class="hint" id="request-time">@T.SignInAsked(asked)</text>
+            }
+            <text class="hint">@T.CompareRequestPhrase</text>
+            <text class="phrase-words" id="request-phrase">@string.Join("-", Prompt.Phrase)</text>
+            <text class="warning">@T.ApproveWarning</text>
+            @if (Prompt.Failed)
+            {
+                <text class="warning" id="approval-failed">@T.AnswerFailed</text>
+            }
+            <div class="row">
+                <Button Id="ignore-sign-in" @onclick="App.IgnoreSignIn">@T.Ignore</Button>
+                <div class="spacer"></div>
+                <Button Id="deny-sign-in" IsEnabled="@(!Prompt.Busy)" @onclick="Deny">@T.Deny</Button>
+                <Button Id="approve-sign-in" IsEnabled="@(!Prompt.Busy)" @onclick="Approve">@T.Approve</Button>
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    public AppModel App { get; set; } = null!;
+    public SignInPrompt Prompt { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    // When the other device asked: a request you did not just make is one to deny.
+    string? Asked =>
+        DateTimeOffset.TryParse(Prompt.Request.Created, CultureInfo.InvariantCulture, out var date)
+            ? date.ToLocalTime().ToString("t", T.Culture)
+            : null;
+
+    void Approve() => _ = App.AnswerSignInAsync(true);
+
+    void Deny() => _ = App.AnswerSignInAsync(false);
+}
+
+<style global>
+    .phrase-words { font-family: Consolas, monospace; font-size: 15px; word-break: break-all; }
+</style>

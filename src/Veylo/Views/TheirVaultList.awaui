@@ -1,0 +1,95 @@
+<div class="group">
+    <text class="hint">@T.TheirVaultHelp</text>
+    <TextBox Id="their-search" AriaLabel="@T.SearchVault" Watermark="@T.SearchVault" Text="@Query" TextChanged="@(v => Query = v)" />
+    @foreach (var item in Shown)
+    {
+        <div @key="item.Id" class="entry">
+            <text>@item.Name</text>
+            @if (item.Username is { Length: > 0 } user)
+            {
+                <text class="hint">@user</text>
+            }
+            <div class="row">
+                @if (item.Username is { Length: > 0 })
+                {
+                    <Button AriaLabel="@T.CopyNamed(item.Name + " " + T.Label(FieldLabel.Username))" @onclick="() => Copy(item, item.Username)">@T.Label(FieldLabel.Username)</Button>
+                }
+                @if (item.Password is { Length: > 0 })
+                {
+                    <Button AriaLabel="@T.CopyNamed(item.Name + " " + T.Label(FieldLabel.Password))" @onclick="() => Copy(item, item.Password)">@T.Label(FieldLabel.Password)</Button>
+                }
+                @if (item.Notes is { Length: > 0 })
+                {
+                    <Button AriaLabel="@T.CopyNamed(item.Name + " " + T.Notes)" @onclick="() => Copy(item, item.Notes)">@T.Notes</Button>
+                }
+            </div>
+            @if (Asking == item.Id)
+            {
+                <text class="hint">@T.AsksForMasterPassword(item.Name)</text>
+                <TextBox Id="their-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" OnSubmit="@(_ => Confirm(item))" />
+                @if (Wrong)
+                {
+                    <text class="warning">@T.WrongMasterPassword</text>
+                }
+                <div class="row"><Button Id="their-confirm" IsEnabled="@(Password.Length > 0)" @onclick="() => Confirm(item)">@T.Continue</Button></div>
+            }
+        </div>
+    }
+    @if (Matches.Count > Limit)
+    {
+        <text class="hint">@T.ShowingFirst(Limit, Matches.Count)</text>
+    }
+</div>
+
+@code {
+    const int Limit = 50;
+
+    [State] string _query = "";
+    [State] string _asking = "";
+    [State] string _password = "";
+    [State] bool _wrong;
+    string? _wanted;
+
+    public AccountViewModel Model { get; set; } = null!;
+    public IReadOnlyList<VaultItem> Items { get; set; } = [];
+    public AppText T { get; set; } = null!;
+
+    IReadOnlyList<VaultItem> Matches => Query.Trim() is { Length: > 0 } text
+        ? [.. Items.Where(item => item.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
+            || item.Username?.Contains(text, StringComparison.OrdinalIgnoreCase) == true)]
+        : Items;
+
+    IEnumerable<VaultItem> Shown => Matches.Take(Limit);
+
+    void Copy(VaultItem item, string value)
+    {
+        Wrong = false;
+        Password = "";
+        if (Model.NeedsPassword(item))
+        {
+            _wanted = value;
+            Asking = item.Id;
+            return;
+        }
+
+        Asking = "";
+        _ = Model.CopyAsync(value);
+    }
+
+    void Confirm(VaultItem item) => _ = ConfirmAsync(item);
+
+    async Task ConfirmAsync(VaultItem item)
+    {
+        if (_wanted is not { } value || Password.Length == 0) return;
+        if (!await Model.ConfirmItemAsync(item, Password))
+        {
+            Wrong = true;
+            return;
+        }
+
+        _wanted = null;
+        Asking = "";
+        Password = "";
+        await Model.CopyAsync(value);
+    }
+}

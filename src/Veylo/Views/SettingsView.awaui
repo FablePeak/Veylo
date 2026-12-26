@@ -1,4 +1,10 @@
 @using Veylo.Tray
+@if (AccountPage.Length > 0)
+{
+    <AccountView App="@App" AccountId="@AccountPage" T="@T" OnBack="ClosePage" />
+}
+else
+{
 <div class="centered">
     @{ _ = Revision.State.Value; }
     <div class="card">
@@ -60,6 +66,15 @@
                             <Button @onclick="Stay">@T.Cancel</Button>
                         </div>
                     }
+
+                    <div class="row">
+                        <Button Id="@("account-page-" + account.Id)" AriaLabel="@T.ManageAccountNamed(account.Email)"
+                                IsEnabled="@(App.IsUnlocked(account.Id))" @onclick="() => AccountPage = account.Id">@T.ManageAccount</Button>
+                        @if (!App.IsUnlocked(account.Id))
+                        {
+                            <text class="hint">@T.UnlockToManage</text>
+                        }
+                    </div>
 
                     <text class="hint">@T.LockAfterInactivity</text>
                     <ComboBox Id="@("account-lock-after-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)"
@@ -124,6 +139,11 @@
             }
         }
 
+        @if (!App.IsDemo)
+        {
+            <ServerSettingsView App="@App" T="@T" Version="@App.Revision" />
+        }
+
         <text class="title section">@T.Shortcuts</text>
         <CheckBox Id="keep-in-tray" IsChecked="@App.KeepInTray" IsCheckedChanged="@(v => App.SetKeepInTray(v == true))">
             @T.KeepInTray
@@ -167,6 +187,7 @@
         </div>
     </div>
 </div>
+}
 
 @code {
     static readonly int[] Minutes = [1, 5, 15, 30, 60, 0];
@@ -174,6 +195,7 @@
 
     ObservableStateAdapter<int>? _revision;
     [State] string _leaving = "";
+    [State] string _accountPage = "";
     [State] string _pinFor = "";
     [State] string _firstPin = "";
     [State] string _secondPin = "";
@@ -270,6 +292,8 @@
 
     void Stay() => Leaving = "";
 
+    void ClosePage() => AccountPage = "";
+
     void ChooseLanguage(int index)
     {
         if (index < 0 || index == LanguageIndex) return;
@@ -342,7 +366,7 @@
     }
 }
 
-<style>
+<style global>
     .section { font-size: 16px; margin-top: 12px; }
     .account { border-top: 1px solid var(--aw-border); padding-top: 8px; margin-top: 8px; }
 </style>

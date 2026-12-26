@@ -7,44 +7,47 @@
     @{ _ = Revision.State.Value; _ = Changes.State.Value; }
     <div class="vault-page">
         <div class="row">
-            <div class="search" @onkeydown="OnSearchKey">
-                <TextBox Id="vault-search" AriaLabel="@T.SearchVault" Watermark="@T.SearchVault" Style="width: 280px;"
-                         Text="@Vault.SearchText" TextChanged="Type" OnSubmit="@(_ => SubmitSearch())" />
-                @if (Suggestions.Count > 0)
-                {
-                    <div class="suggestions" id="search-suggestions">
-                        @foreach (var suggestion in Suggestions)
-                        {
-                            <Button @key="suggestion.Text" Class="suggestion" AriaLabel="@T.AddFilter(ChipName(suggestion))"
-                                    IsAccent="@(suggestion == Picked)"
-                                    @onclick="() => Vault.Accept(suggestion)">@($"{ChipName(suggestion)}   {suggestion.Text}")</Button>
-                        }
-                    </div>
-                }
-            </div>
-            <DropDownButton Id="filters" MenuAriaLabel="@T.Filters">
-                @(Vault.Chips.Count > 0 ? $"{T.Filters} ({Vault.Chips.Count})" : T.Filters)
-                <Items>
-                    <MenuFlyoutItem @key="@("any-type")" OnClick="@(_ => SetFilters(App.Filters with { Type = null }))">@Checked(App.Filters.Type is null, T.AnyType)</MenuFlyoutItem>
-                    @foreach (var kind in NewKinds)
+            @if (!Vault.Filter.IsTool)
+            {
+                <div class="search" @onkeydown="OnSearchKey">
+                    <TextBox Id="vault-search" AriaLabel="@T.SearchVault" Watermark="@T.SearchVault" Style="width: 280px;"
+                             Text="@Vault.SearchText" TextChanged="Type" OnSubmit="@(_ => SubmitSearch())" />
+                    @if (Suggestions.Count > 0)
                     {
-                        <MenuFlyoutItem @key="@("type-" + kind)" OnClick="@(_ => SetFilters(App.Filters with { Type = kind }))">@Checked(App.Filters.Type == kind, VaultViewModel.KindName(kind, T))</MenuFlyoutItem>
+                        <div class="suggestions" id="search-suggestions">
+                            @foreach (var suggestion in Suggestions)
+                            {
+                                <Button @key="suggestion.Text" Class="suggestion" AriaLabel="@T.AddFilter(ChipName(suggestion))"
+                                        IsAccent="@(suggestion == Picked)"
+                                        @onclick="() => Vault.Accept(suggestion)">@($"{ChipName(suggestion)}   {suggestion.Text}")</Button>
+                            }
+                        </div>
                     }
-                    <MenuFlyoutItem @key="@("favorites")" OnClick="@(_ => SetFilters(App.Filters with { Favorites = !App.Filters.Favorites }))">@Checked(App.Filters.Favorites, T.Favorites)</MenuFlyoutItem>
-                    <MenuFlyoutItem @key="@("code")" OnClick="@(_ => SetFilters(App.Filters with { HasCode = !App.Filters.HasCode }))">@Checked(App.Filters.HasCode, T.HasOneTimeCode)</MenuFlyoutItem>
-                    <MenuFlyoutItem @key="@("passkey")" OnClick="@(_ => SetFilters(App.Filters with { HasPasskey = !App.Filters.HasPasskey }))">@Checked(App.Filters.HasPasskey, T.HasPasskeyFilter)</MenuFlyoutItem>
-                    <MenuFlyoutItem @key="@("issue")" OnClick="@(_ => SetFilters(App.Filters with { HasIssue = !App.Filters.HasIssue }))">@Checked(App.Filters.HasIssue, T.WeakOrReused)</MenuFlyoutItem>
-                    @if (Vault.Organizations.Count > 0)
-                    {
-                        <MenuFlyoutItem @key="@("vault-all")" OnClick="@(_ => App.SetFilters(App.Filters, null))">@Checked(App.SearchVault is null, T.AllVaults)</MenuFlyoutItem>
-                        <MenuFlyoutItem @key="@("vault-personal")" OnClick="@(_ => App.SetFilters(App.Filters, VaultSearch.Personal))">@Checked(App.SearchVault == VaultSearch.Personal, T.MyVault)</MenuFlyoutItem>
-                        @foreach (var organization in Vault.Organizations)
+                </div>
+                <DropDownButton Id="filters" MenuAriaLabel="@T.Filters">
+                    @(Vault.Chips.Count > 0 ? $"{T.Filters} ({Vault.Chips.Count})" : T.Filters)
+                    <Items>
+                        <MenuFlyoutItem @key="@("any-type")" OnClick="@(_ => SetFilters(App.Filters with { Type = null }))">@Checked(App.Filters.Type is null, T.AnyType)</MenuFlyoutItem>
+                        @foreach (var kind in NewKinds)
                         {
-                            <MenuFlyoutItem @key="organization.Id" OnClick="@(_ => App.SetFilters(App.Filters, organization.Id))">@Checked(App.SearchVault == organization.Id, organization.Name)</MenuFlyoutItem>
+                            <MenuFlyoutItem @key="@("type-" + kind)" OnClick="@(_ => SetFilters(App.Filters with { Type = kind }))">@Checked(App.Filters.Type == kind, VaultViewModel.KindName(kind, T))</MenuFlyoutItem>
                         }
-                    }
-                </Items>
-            </DropDownButton>
+                        <MenuFlyoutItem @key="@("favorites")" OnClick="@(_ => SetFilters(App.Filters with { Favorites = !App.Filters.Favorites }))">@Checked(App.Filters.Favorites, T.Favorites)</MenuFlyoutItem>
+                        <MenuFlyoutItem @key="@("code")" OnClick="@(_ => SetFilters(App.Filters with { HasCode = !App.Filters.HasCode }))">@Checked(App.Filters.HasCode, T.HasOneTimeCode)</MenuFlyoutItem>
+                        <MenuFlyoutItem @key="@("passkey")" OnClick="@(_ => SetFilters(App.Filters with { HasPasskey = !App.Filters.HasPasskey }))">@Checked(App.Filters.HasPasskey, T.HasPasskeyFilter)</MenuFlyoutItem>
+                        <MenuFlyoutItem @key="@("issue")" OnClick="@(_ => SetFilters(App.Filters with { HasIssue = !App.Filters.HasIssue }))">@Checked(App.Filters.HasIssue, T.WeakOrReused)</MenuFlyoutItem>
+                        @if (Vault.Organizations.Count > 0)
+                        {
+                            <MenuFlyoutItem @key="@("vault-all")" OnClick="@(_ => App.SetFilters(App.Filters, null))">@Checked(App.SearchVault is null, T.AllVaults)</MenuFlyoutItem>
+                            <MenuFlyoutItem @key="@("vault-personal")" OnClick="@(_ => App.SetFilters(App.Filters, VaultSearch.Personal))">@Checked(App.SearchVault == VaultSearch.Personal, T.MyVault)</MenuFlyoutItem>
+                            @foreach (var organization in Vault.Organizations)
+                            {
+                                <MenuFlyoutItem @key="organization.Id" OnClick="@(_ => App.SetFilters(App.Filters, organization.Id))">@Checked(App.SearchVault == organization.Id, organization.Name)</MenuFlyoutItem>
+                            }
+                        }
+                    </Items>
+                </DropDownButton>
+            }
             <DropDownButton Id="new-item" MenuAriaLabel="@T.NewItem" IsEnabled="@(Actions.Blocked() is null)">
                 @T.NewItem
                 <Items>
@@ -73,7 +76,7 @@
             <Button Id="settings" @onclick="OnSettings">@T.Settings</Button>
         </div>
 
-        @if (Vault.Chips.Count > 0)
+        @if (Vault.Chips.Count > 0 && !Vault.Filter.IsTool)
         {
             <div class="row chips" id="filter-chips">
                 @foreach (var chip in Vault.Chips)
@@ -108,7 +111,7 @@
                               SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount" />
                 }
                 <TreeView Items="@Vault.Sidebar(T)" AriaLabel="@T.Sidebar" IsSelectionControlled="true"
-                          SelectedKey="@Vault.Filter" SelectedKeyChanged="ChooseFilter" ItemTemplate="SidebarEntry" DefaultExpandedKeys="@ExpandedFirst" />
+                          SelectedKey="@SidebarKey" SelectedKeyChanged="ChooseFilter" ItemTemplate="SidebarEntry" DefaultExpandedKeys="@ExpandedFirst" />
                 <div class="sidebar-actions">
                     <Button Id="new-folder" IsEnabled="@(Actions.Blocked() is null)"
                             @onclick="() => Actions.Ask(new VaultDialog.NewFolder())">@T.NewFolder</Button>
@@ -139,6 +142,18 @@
             {
                 <CodesView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" T="@T" />
             }
+            else if (Vault.Filter is VaultFilter.Sends)
+            {
+                <SendsView App="@App" Actions="@Actions" Vault="@Vault" Revision="@(Vault.Revision + Actions.Revision)" T="@T" />
+            }
+            else if (Vault.Filter is VaultFilter.Watchtower watch)
+            {
+                <WatchtowerView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" Only="@watch.Only" T="@T" />
+            }
+            else if (Vault.Filter is VaultFilter.Generator)
+            {
+                <GeneratorView App="@App" Actions="@Actions" T="@T" />
+            }
             else
             {
                 <DragArea Press="PressRow" Move="DragRows">
@@ -164,13 +179,16 @@
                 }
                 else
                 {
-                    <DetailView App="@App" Detail="@Detail" Actions="@Actions" T="@T" />
+                    <DetailView App="@App" Detail="@Detail" Actions="@Actions" T="@T" ShowInWatchtower="ShowInWatchtower" />
                 }
             }
         </div>
 
         <div class="row status">
-            <text>@T.ItemCount(Vault.View.Count, Vault.ActiveCount)</text>
+            @if (!Vault.Filter.IsTool)
+            {
+                <text>@T.ItemCount(Vault.View.Count, Vault.ActiveCount)</text>
+            }
             @if (Vault.HiddenCount > 0)
             {
                 <text>@T.HiddenItems(Vault.HiddenCount)</text>
@@ -202,6 +220,10 @@
     {
         <EditorView @key="editor" App="@App" Actions="@Actions" Editor="@editor" T="@T" />
     }
+    @if (Actions.Composer is { } composer)
+    {
+        <SendEditorView @key="composer" App="@App" Actions="@Actions" Editor="@composer" T="@T" />
+    }
     @if (Actions.Dialog is { } dialog)
     {
         <DialogView @key="dialog" App="@App" Actions="@Actions" Vault="@Vault" Dialog="@dialog" T="@T" />
@@ -229,6 +251,8 @@
 
     // The folders are open from the start: they are where rows are dragged to.
     static readonly IReadOnlyCollection<object> ExpandedFirst = ["folders"];
+
+    void ShowInWatchtower(WatchtowerIssue issue) => Vault.Filter = new VaultFilter.Watchtower(issue);
 
     static readonly ItemKind[] NewKinds =
     [
@@ -401,6 +425,9 @@
         Vault.AccountId = index == 0 ? null : App.Sources[index - 1].Account.Id;
     }
 
+    /// <summary>Watchtower narrowed to one issue still has its entry marked.</summary>
+    VaultFilter SidebarKey => Vault.Filter is VaultFilter.Watchtower ? new VaultFilter.Watchtower() : Vault.Filter;
+
     void ChooseFilter(object? key)
     {
         // A group heading has a text key and filters nothing.
@@ -428,7 +455,7 @@
 
     void OnKey(KeyEvent e)
     {
-        if (e.DefaultPrevented || Actions.Editor is not null || Actions.Dialog is not null) return;
+        if (e.DefaultPrevented || Actions.Editor is not null || Actions.Composer is not null || Actions.Dialog is not null) return;
         if (e.Key is "z" or "Z" && e.Modifiers == KeyModifiers.Control && Actions.CanUndo)
         {
             e.PreventDefault();
@@ -500,7 +527,7 @@
     .chips { flex-wrap: wrap; flex-shrink: 0; gap: 4px; }
     .grid-area { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
     .sidebar-actions { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; }
-    .toast { position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 10; display: flex;
+    .toast { position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 25; display: flex;
              align-items: center; gap: 12px; padding: 8px 16px; border-radius: 6px; background: var(--aw-surface);
              border: 1px solid var(--aw-border); }
     .vault-page .aw-datagrid-cell { white-space: nowrap; overflow: hidden; }

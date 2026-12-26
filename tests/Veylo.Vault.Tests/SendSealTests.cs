@@ -23,6 +23,13 @@ public class SendSealTests
 
     private static int AuthType(JsonObject body) => (int)body["authType"]!;
 
+    [Fact]
+    public void A_send_is_disabled_only_when_asked()
+    {
+        Assert.False((bool)Body(Draft(), null)["disabled"]!);
+        Assert.True((bool)Body(Draft() with { Disabled = true }, s_existingKey, SendAuthType.None)["disabled"]!);
+    }
+
     /// <summary>
     /// Editing with the field left blank must not touch the server's hash: sending null would wipe the password and
     /// leave the link open to anyone holding it. Vaultwarden 1.38 would also drop the hash if <c>authType</c> were none.

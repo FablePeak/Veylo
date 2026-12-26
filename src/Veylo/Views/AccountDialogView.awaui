@@ -1,0 +1,310 @@
+<div class="overlay">
+    @{ _ = Version; }
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog" id="account-dialog" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@Title</text>
+            <div class="dialog-body">
+                @switch (Dialog)
+                {
+                    case AccountDialog.Confirm confirm:
+                        <text @key="1" class="notes">@confirm.Message</text>
+                        break;
+                    case AccountDialog.TurnOff turnOff:
+                        <text @key="2" class="notes">@T.TurnOffMessage(T.TwoStepMethod(turnOff.Provider), Model.Email)</text>
+                        <text class="label">@T.MasterPassword</text>
+                        <TextBox Id="account-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" />
+                        break;
+                    case AccountDialog.Recovery:
+                        @if (Model.RecoveryCode is { } recovery)
+                        {
+                            <text @key="3" class="hint">@T.RecoveryCodeHelp</text>
+                            <text class="phrase-words" id="recovery-value">@recovery</text>
+                            <div class="row"><Button AriaLabel="@T.CopyNamed(T.RecoveryCode)" @onclick="() => CopyValue(recovery)">@T.Copy</Button></div>
+                        }
+                        else
+                        {
+                            <text @key="4" class="label">@T.MasterPassword</text>
+                            <TextBox Id="account-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" OnSubmit="@(_ => Run())" />
+                        }
+                        break;
+                    case AccountDialog.Authenticator:
+                        @if (IsOn(AccountViewModel.Authenticator))
+                        {
+                            <text class="warning">@T.ReplacesSetup(T.TwoStepMethod(AccountViewModel.Authenticator), Model.Email)</text>
+                        }
+                        @if (Model.AuthenticatorSetup is { } setup)
+                        {
+                            <text @key="5" class="hint">@(Model.KeyReplaced ? T.KeyReplaced : T.AuthenticatorHelp)</text>
+                            <text class="phrase-words" id="setup-key">@Grouped(setup.Key)</text>
+                            <div class="row"><Button AriaLabel="@T.CopyNamed(T.SetupKey)" @onclick="() => CopyValue(setup.Key)">@T.Copy</Button></div>
+                            <text class="label">@T.VerificationCode</text>
+                            <TextBox Id="account-code" AriaLabel="@T.VerificationCode" Text="@Code" TextChanged="@(v => Code = v)" OnSubmit="@(_ => Run())" />
+                        }
+                        else
+                        {
+                            <text @key="6" class="label">@T.MasterPassword</text>
+                            <TextBox Id="account-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" OnSubmit="@(_ => Run())" />
+                        }
+                        break;
+                    case AccountDialog.EmailTwoStep:
+                        @if (IsOn(AccountViewModel.EmailProvider))
+                        {
+                            <text class="warning">@T.ReplacesSetup(T.TwoStepMethod(AccountViewModel.EmailProvider), Model.Email)</text>
+                        }
+                        <text @key="7" class="label">@T.Email</text>
+                        <TextBox Id="account-email" AriaLabel="@T.Email" Text="@Email" TextChanged="@(v => Email = v)" />
+                        @if (Model.EmailSent)
+                        {
+                            <text class="hint">@T.CodeSentTo(Email)</text>
+                            <text class="label">@T.VerificationCode</text>
+                            <TextBox Id="account-code" AriaLabel="@T.VerificationCode" Text="@Code" TextChanged="@(v => Code = v)" OnSubmit="@(_ => Run())" />
+                        }
+                        else
+                        {
+                            <text class="label">@T.MasterPassword</text>
+                            <TextBox Id="account-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" OnSubmit="@(_ => Run())" />
+                        }
+                        break;
+                    case AccountDialog.ChangePassword:
+                        <text @key="8" class="warning">@T.ChangePasswordWarning(Model.Email)</text>
+                        <text class="label">@T.CurrentMasterPassword</text>
+                        <TextBox Id="account-password" AriaLabel="@T.CurrentMasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" />
+                        <text class="label">@T.NewMasterPassword</text>
+                        <TextBox Id="new-password" AriaLabel="@T.NewMasterPassword" IsPassword="true" Text="@Next" TextChanged="@(v => Next = v)" />
+                        <text class="label">@T.NewMasterPasswordAgain</text>
+                        <TextBox Id="new-password-again" AriaLabel="@T.NewMasterPasswordAgain" IsPassword="true" Text="@Again" TextChanged="@(v => Again = v)" />
+                        <text class="label">@T.HintLabel</text>
+                        <TextBox Id="password-hint" AriaLabel="@T.HintLabel" Watermark="@T.HintOptional" Text="@Hint" TextChanged="@(v => Hint = v)" />
+                        <text class="hint">@NewPasswordNote</text>
+                        break;
+                    case AccountDialog.ChangeKdf:
+                        <text @key="9" class="warning">@T.ChangeKdfWarning(Model.Email)</text>
+                        <text class="label">@T.KdfAlgorithm</text>
+                        <ComboBox Id="kdf-type" AriaLabel="@T.KdfAlgorithm" ItemsSource="@KdfNames" SelectedIndex="@KdfType" SelectedIndexChanged="ChooseKdf" />
+                        @if (KdfType == 0)
+                        {
+                            <text @key="10" class="label">@T.KdfIterations</text>
+                            <NumericUpDown Id="kdf-iterations" AriaLabel="@T.KdfIterations" FormatString="0" Value="@Iterations" Increment="50000"
+                                           ClipValueToMinMax="true" Minimum="600000" Maximum="2000000" ValueChanged="@(v => Iterations = (int)(v ?? 600000))" />
+                        }
+                        else
+                        {
+                            <text @key="11" class="label">@T.KdfIterations</text>
+                            <NumericUpDown Id="kdf-iterations" AriaLabel="@T.KdfIterations" FormatString="0" Value="@ArgonIterations"
+                                           ClipValueToMinMax="true" Minimum="2" Maximum="10" ValueChanged="@(v => ArgonIterations = (int)(v ?? 3))" />
+                            <text class="label">@T.KdfMemory</text>
+                            <NumericUpDown Id="kdf-memory" AriaLabel="@T.KdfMemory" FormatString="0" Value="@Memory" Increment="16"
+                                           ClipValueToMinMax="true" Minimum="16" Maximum="1024" ValueChanged="@(v => Memory = (int)(v ?? 64))" />
+                            <text class="label">@T.KdfParallelism</text>
+                            <NumericUpDown Id="kdf-parallelism" AriaLabel="@T.KdfParallelism" FormatString="0" Value="@Parallelism"
+                                           ClipValueToMinMax="true" Minimum="1" Maximum="16" ValueChanged="@(v => Parallelism = (int)(v ?? 4))" />
+                        }
+                        <text class="label">@T.MasterPassword</text>
+                        <TextBox Id="account-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" />
+                        break;
+                    case AccountDialog.SignOutEverywhere:
+                        <text @key="12" class="notes">@T.SignOutEverywhereMessage(Model.Email)</text>
+                        <text class="label">@T.MasterPassword</text>
+                        <TextBox Id="account-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Password" TextChanged="@(v => Password = v)" />
+                        break;
+                    case AccountDialog.AddContact:
+                        <text @key="13" class="label">@T.Email</text>
+                        <TextBox Id="account-email" AriaLabel="@T.Email" Text="@Email" TextChanged="@(v => Email = v)" />
+                        <text class="label">@T.Access</text>
+                        <ComboBox Id="contact-access" AriaLabel="@T.Access" ItemsSource="@AccessNames" SelectedIndex="@Access" SelectedIndexChanged="@(v => Access = Math.Max(v, 0))" />
+                        <text class="label">@T.WaitTime</text>
+                        <ComboBox Id="contact-wait" AriaLabel="@T.WaitTime" ItemsSource="@WaitNames" SelectedIndex="@Wait" SelectedIndexChanged="@(v => Wait = Math.Max(v, 0))" />
+                        <text class="hint">@(Access == 1 ? T.TakeoverHelp : T.ViewAccessHelp)</text>
+                        break;
+                    case AccountDialog.ConfirmContact contact:
+                        <text @key="14" class="notes">@T.CompareContactPhrase(contact.Contact.Email)</text>
+                        <text class="phrase-words" id="contact-phrase">@string.Join("-", contact.Phrase)</text>
+                        break;
+                    case AccountDialog.AcceptInvite:
+                        <text @key="15" class="hint">@T.PasteInviteLink</text>
+                        <TextBox Id="invite-link" AriaLabel="@T.InvitationLink" Text="@Email" TextChanged="@(v => Email = v)" />
+                        break;
+                    case AccountDialog.TakeOver takeOver:
+                        <text @key="16" class="warning">@T.TakeOverWarning(takeOver.Contact.Email)</text>
+                        <text class="label">@T.NewMasterPassword</text>
+                        <TextBox Id="new-password" AriaLabel="@T.NewMasterPassword" IsPassword="true" Text="@Next" TextChanged="@(v => Next = v)" />
+                        <text class="label">@T.NewMasterPasswordAgain</text>
+                        <TextBox Id="new-password-again" AriaLabel="@T.NewMasterPasswordAgain" IsPassword="true" Text="@Again" TextChanged="@(v => Again = v)" />
+                        <text class="hint">@NewPasswordNote</text>
+                        break;
+                    case AccountDialog.TheirVault vault:
+                        <TheirVaultList @key="17" Model="@Model" Items="@vault.Items" T="@T" />
+                        break;
+                }
+                @if (Model.Error.Length > 0)
+                {
+                    <text class="warning" id="account-error">@Model.Error</text>
+                }
+            </div>
+            <div class="row">
+                @if (Model.Busy)
+                {
+                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                }
+                <div class="spacer"></div>
+                <Button Id="account-cancel" @onclick="Model.Close">@(IsDone ? T.Close : T.Cancel)</Button>
+                @if (!IsDone)
+                {
+                    <Button Id="account-ok" IsAccent="true" IsEnabled="@CanRun" @onclick="Run">@Ok</Button>
+                }
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    [State] string _password = "";
+    [State] string _next = "";
+    [State] string _again = "";
+    [State] string _code = "";
+    [State] string _email = "";
+    [State] string _hint = "";
+    [State] int _access;
+    [State] int _wait = 3;
+    [State] int _kdfType = -1;
+    [State] int _iterations = 600_000;
+    [State] int _argonIterations = 3;
+    [State] int _memory = 64;
+    [State] int _parallelism = 4;
+
+    public AccountViewModel Model { get; set; } = null!;
+    public AccountDialog Dialog { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public int Version { get; set; }
+
+    protected override void OnMount()
+    {
+        // The key settings start from what the account uses now.
+        if (Dialog is not AccountDialog.ChangeKdf) return;
+        switch (Model.Kdf)
+        {
+            case KdfConfig.Pbkdf2 pbkdf2:
+                KdfType = 0;
+                Iterations = pbkdf2.Iterations;
+                break;
+            case KdfConfig.Argon2Id argon:
+                KdfType = 1;
+                ArgonIterations = argon.Iterations;
+                Memory = argon.MemoryMiB;
+                Parallelism = argon.Parallelism;
+                break;
+        }
+    }
+
+    bool IsOn(int provider) => Model.Providers?.GetValueOrDefault(provider) == true;
+
+    // Answers that only show something: there is nothing left to confirm.
+    bool IsDone => Dialog is AccountDialog.TheirVault || Dialog is AccountDialog.Recovery && Model.RecoveryCode is not null;
+
+    string Title => Dialog switch
+    {
+        AccountDialog.Confirm confirm => confirm.Title,
+        AccountDialog.TurnOff turnOff => T.TurnOffNamed(T.TwoStepMethod(turnOff.Provider)),
+        AccountDialog.Recovery => T.RecoveryCode,
+        AccountDialog.Authenticator => T.TwoStepMethod(AccountViewModel.Authenticator),
+        AccountDialog.EmailTwoStep => T.TwoStepMethod(AccountViewModel.EmailProvider),
+        AccountDialog.ChangePassword => T.ChangeMasterPassword,
+        AccountDialog.ChangeKdf => T.KeySettings,
+        AccountDialog.SignOutEverywhere => T.SignOutEverywhere,
+        AccountDialog.AddContact => T.AddContact,
+        AccountDialog.ConfirmContact => T.ConfirmContactTitle,
+        AccountDialog.AcceptInvite => T.AcceptInvitation,
+        AccountDialog.TakeOver takeOver => T.TakeOverNamed(takeOver.Contact.Email),
+        AccountDialog.TheirVault vault => T.VaultOf(vault.Contact.Email),
+    };
+
+    string Ok => Dialog switch
+    {
+        AccountDialog.Confirm confirm => confirm.Button,
+        AccountDialog.TurnOff => T.TurnOff,
+        AccountDialog.Recovery => T.Continue,
+        AccountDialog.Authenticator => Model.AuthenticatorSetup is null ? T.Continue : T.TurnOn,
+        AccountDialog.EmailTwoStep => Model.EmailSent ? T.TurnOn : T.SendCode,
+        AccountDialog.ChangePassword => T.ChangeMasterPassword,
+        AccountDialog.ChangeKdf => T.ChangeKeySettings,
+        AccountDialog.SignOutEverywhere => T.SignOutEverywhere,
+        AccountDialog.AddContact => T.Invite,
+        AccountDialog.ConfirmContact => T.PhraseMatches,
+        AccountDialog.AcceptInvite => T.Accept,
+        AccountDialog.TakeOver => T.SetNewPassword,
+        AccountDialog.TheirVault => T.Close,
+    };
+
+    bool IsNewPasswordValid => Next.Length >= AccountViewModel.MinimumPasswordLength && Next == Again;
+
+    string NewPasswordNote => Again.Length > 0 && Next != Again ? T.PasswordMismatch
+        : Dialog is AccountDialog.ChangePassword && Next.Length > 0 && Next == Password ? T.PasswordUnchanged
+        : T.PasswordMinimum(AccountViewModel.MinimumPasswordLength);
+
+    bool CanRun => !Model.Busy && Dialog switch
+    {
+        AccountDialog.Confirm or AccountDialog.ConfirmContact => true,
+        AccountDialog.TurnOff or AccountDialog.Recovery or AccountDialog.ChangeKdf or AccountDialog.SignOutEverywhere =>
+            Password.Length > 0,
+        AccountDialog.Authenticator => Model.AuthenticatorSetup is null ? Password.Length > 0 : Code.Trim().Length >= 6,
+        AccountDialog.EmailTwoStep => Email.Trim().Length > 0 && (Model.EmailSent ? Code.Trim().Length >= 6 : Password.Length > 0),
+        AccountDialog.ChangePassword => Password.Length > 0 && IsNewPasswordValid && Next != Password,
+        AccountDialog.AddContact => Email.Contains('@'),
+        AccountDialog.AcceptInvite => Email.Trim().Length > 0,
+        AccountDialog.TakeOver => IsNewPasswordValid,
+        AccountDialog.TheirVault => false,
+    };
+
+    void Run()
+    {
+        if (!CanRun) return;
+        _ = Dialog switch
+        {
+            AccountDialog.Confirm => Model.ConfirmAsync(),
+            AccountDialog.TurnOff turnOff => Model.TurnOffAsync(turnOff.Provider, Password),
+            AccountDialog.Recovery => Model.ShowRecoveryCodeAsync(Password),
+            AccountDialog.Authenticator => Model.AuthenticatorSetup is null
+                ? Model.StartAuthenticatorAsync(Password)
+                : Model.EnableAuthenticatorAsync(Code),
+            AccountDialog.EmailTwoStep => Model.EmailSent
+                ? Model.EnableTwoStepEmailAsync(Email, Code)
+                : Model.SendTwoStepEmailAsync(Email, Password),
+            AccountDialog.ChangePassword => Model.ChangePasswordAsync(Password, Next, Hint),
+            AccountDialog.ChangeKdf => Model.ChangeKdfAsync(Password, ChosenKdf),
+            AccountDialog.SignOutEverywhere => Model.SignOutEverywhereAsync(Password),
+            AccountDialog.AddContact => Model.AddContactAsync(Email, Access == 1, AccountViewModel.WaitChoices[Wait]),
+            AccountDialog.ConfirmContact => Model.ConfirmContactAsync(),
+            AccountDialog.AcceptInvite => Model.AcceptInviteAsync(Email),
+            AccountDialog.TakeOver => Model.TakeOverAsync(Next),
+            AccountDialog.TheirVault => Task.CompletedTask,
+        };
+    }
+
+    KdfConfig ChosenKdf => KdfType == 1
+        ? new KdfConfig.Argon2Id(ArgonIterations, Memory, Parallelism)
+        : new KdfConfig.Pbkdf2(Iterations);
+
+    static IReadOnlyList<string> KdfNames => ["PBKDF2 SHA-256", "Argon2id"];
+
+    IReadOnlyList<string> AccessNames => [T.ViewAccess, T.TakeoverAccess];
+
+    IReadOnlyList<string> WaitNames => [.. AccountViewModel.WaitChoices.Select(T.Days)];
+
+    void ChooseKdf(int index)
+    {
+        if (index >= 0) KdfType = index;
+    }
+
+    void CopyValue(string value) => _ = Model.CopyAsync(value);
+
+    // The setup key in groups of four, to type it by hand.
+    static string Grouped(string key) =>
+        string.Join(" ", Enumerable.Range(0, (key.Length + 3) / 4).Select(i => key.Substring(i * 4, Math.Min(4, key.Length - i * 4))));
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.Key != "Escape" || e.DefaultPrevented) return;
+        e.PreventDefault();
+        Model.Close();
+    }
+}

@@ -24,6 +24,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     string? _accountId;
     VaultFilter _filter = new VaultFilter.AllItems();
     IReadOnlyList<VaultItem> _selection = [];
+    (string AccountId, string Id)? _selectedSend;
+    WatchtowerReport? _report;
 
     public VaultViewModel(AppModel app)
     {
@@ -31,6 +33,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         View = new CollectionView<VaultItem>(_items) { Filter = Matches };
         app.SourcesChanged += Reload;
         app.FiltersChanged += ApplyFilter;
+        app.WatchtowerChanged += OnWatchtowerChanged;
         Reload();
     }
 
@@ -116,6 +119,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         {
             if (_accountId == value) return;
             _accountId = value;
+            _report = null;
             ApplyFilter();
         }
     }
@@ -139,6 +143,21 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     }
 
     public IReadOnlyList<VaultItem> Selection => _selection;
+
+    /// <summary>The Send shown on the Sends page.</summary>
+    public (string AccountId, string Id)? SelectedSend
+    {
+        get => _selectedSend;
+        set
+        {
+            if (_selectedSend == value) return;
+            _selectedSend = value;
+            Touch();
+        }
+    }
+
+    /// <summary>The Sends of the accounts in view.</summary>
+    public IReadOnlyList<SendItem> Sends => [.. Shown.SelectMany(source => source.Sends)];
 
     public void Select(IReadOnlyList<VaultItem> items)
     {
@@ -177,6 +196,10 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             Entry(new VaultFilter.AllItems(), text.AllItems),
             Entry(new VaultFilter.Favorites(), text.Favorites),
             Entry(new VaultFilter.Codes(), text.OneTimeCodes),
+            Entry(new VaultFilter.Sends(), text.Sends),
+            Entry(new VaultFilter.Generator(), text.Generator),
+            Entry(new VaultFilter.Watchtower(),
+                Report.ProblemCount > 0 ? $"{text.Watchtower} ({Report.ProblemCount})" : text.Watchtower),
         ];
         foreach (var kind in Kinds)
         {
@@ -216,6 +239,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     {
         _app.SourcesChanged -= Reload;
         _app.FiltersChanged -= ApplyFilter;
+        _app.WatchtowerChanged -= OnWatchtowerChanged;
         View.Dispose();
     }
 
@@ -241,6 +265,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         {
             _searchText = "";
             _filter = new VaultFilter.AllItems();
+            _selectedSend = null;
         }
 
         var selection = _selection;
@@ -249,6 +274,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             .SelectMany(source => source.Items)
             .Where(item => item.IsSupported)
             .OrderBy(item => item.Name, names));
+
+        _report = null;
 
         // The same items keep the selection, as the new objects the sync decoded.
         _selection = [.. selection.Select(item => Find(item.AccountId, item.Id)).OfType<VaultItem>()];
@@ -260,10 +287,28 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         if (AccountId is not null && item.AccountId != AccountId) return false;
         if (!Filter.Matches(item)) return false;
         if (!VaultSearch.InVault(item, _app.SearchVault)) return false;
-        if (!_app.Filters.IsEmpty && !_app.Filters.Matches(item, i => SearchableItem.Of(i).HasIssue)) return false;
+        if (!_app.Filters.IsEmpty
+            && !_app.Filters.Matches(item, i => Watchtower.PasswordIssue(i, _app.Breaches) is not null))
+        {
+            return false;
+        }
 
         var words = TextFold.Words(SearchText);
         return words.Length == 0 || SearchableItem.Of(item).HasEvery(words);
+    }
+
+    /// <summary>The findings of Watchtower over the accounts in view, worked out when they are first asked for.</summary>
+    public WatchtowerReport Report => _report ??= WatchtowerReport.Of(
+        _items.Where(item => AccountId is null || item.AccountId == AccountId),
+        _app.Services.Time.GetUtcNow(),
+        _app.Breaches,
+        _app.TwoFactorSites,
+        StringComparer.Create(_app.Text.Culture, ignoreCase: true));
+
+    void OnWatchtowerChanged()
+    {
+        _report = null;
+        ApplyFilter();
     }
 
     /// <summary>Every change of a filter comes here, so that a hidden row does not stay selected.</summary>

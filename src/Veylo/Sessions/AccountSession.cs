@@ -32,6 +32,9 @@ public enum SessionError
 
     /// <summary>The item, organization or collection is not there, or not this account's to write.</summary>
     NotAllowed,
+
+    /// <summary>The master password does not open this account.</summary>
+    WrongPassword,
 }
 
 /// <summary>What sessions need from outside.</summary>
@@ -58,7 +61,7 @@ public sealed class SessionServices
 /// One unlocked account: its key, decrypted vault, server connection and live sync. Use it from the thread that made
 /// it (the UI thread); <see cref="Changed"/> is raised there.
 /// </summary>
-public sealed class AccountSession : IVaultSource
+public sealed partial class AccountSession : IVaultSource
 {
     /// <summary>Beyond this many changed items, one full sync is cheaper than fetching each.</summary>
     private const int MaxSingleReloads = 20;
@@ -74,6 +77,7 @@ public sealed class AccountSession : IVaultSource
     private VaultClient? _client;
     private IReadOnlyList<CustomHeader>? _headers;
     private Keyring? _keyring;
+    private SyncResponse.ProfileData? _profile;
     private byte[] _payload = [];
     private Dictionary<string, CipherMeta> _ciphers = [with(StringComparer.Ordinal)];
     private IReadOnlyDictionary<string, CipherFingerprint> _fingerprints = new Dictionary<string, CipherFingerprint>();
@@ -532,13 +536,16 @@ public sealed class AccountSession : IVaultSource
 
     // Sends
 
+    public Uri? SendLink(SendItem send) => Account.Environment.SendLink(send.AccessId, send.KeyMaterial);
+
     /// <summary>Creates a Send and returns its link.</summary>
     public async Task<Uri?> CreateSendAsync(SendDraft draft)
     {
         var client = Client();
         var sealedSend = draft.Seal(_userKey);
         var created = await client.CreateSendAsync(sealedSend, _closed);
-        await RefreshAsync();
+        // The Send exists from here on: a sync that fails must not lose its link.
+        await SyncAfterSendAsync();
         return created.AccessId is { } accessId ? Account.Environment.SendLink(accessId, sealedSend.KeyMaterial) : null;
     }
 
@@ -552,13 +559,49 @@ public sealed class AccountSession : IVaultSource
             await client.RemoveSendPasswordAsync(send.Id, _closed);
         }
 
-        await RefreshAsync();
+        await SyncAfterSendAsync();
     }
 
     public async Task DeleteSendAsync(string id)
     {
         await Client().DeleteSendAsync(id, _closed);
-        await RefreshAsync();
+        // Gone from the list even when the sync that follows fails.
+        Sends = [.. Sends.Where(send => send.Id != id)];
+        Changed?.Invoke();
+        await SyncAfterSendAsync();
+    }
+
+    /// <summary>
+    /// A file Send's contents. An owner has no download route of their own: this opens it as a recipient, so the
+    /// server counts a view and checks the password.
+    /// </summary>
+    public async Task<byte[]> SendFileAsync(SendItem send, string? password)
+    {
+        var client = Client();
+        var fileId = send.FileId ?? throw new SessionException(SessionError.NotAllowed);
+        var hash = password is null ? null : SendCrypto.PasswordHash(password, send.KeyMaterial);
+        // Bitwarden's route takes the access id; Vaultwarden's takes the Send's UUID.
+        var id = Account.Environment.IsOfficialCloud ? send.AccessId : send.Id;
+        var encrypted = await client.AccessSendFileAsync(id, fileId, hash, _closed);
+        using var key = SendCrypto.Key(send.KeyMaterial);
+        var contents = EncArrayBuffer.Decrypt(encrypted, key);
+        // The view count just went up. The file is here, so a failed sync is not worth an error.
+        await SyncAfterSendAsync();
+        return contents;
+    }
+
+    /// <summary>Brings a changed Send into the list. A failure shows as the usual sync problem.</summary>
+    private async Task SyncAfterSendAsync()
+    {
+        try
+        {
+            // A sync already downloading may not have the change.
+            await _fullSync.WaitAsync();
+            await RefreshAsync();
+        }
+        catch (ApiException)
+        {
+        }
     }
 
     /// <summary>Seals this account's key with a PIN. Slow on purpose.</summary>
@@ -695,6 +738,7 @@ public sealed class AccountSession : IVaultSource
         var vault = VaultDecoder.Decode(data, _userKey, Id, unchanged, reusable);
         _keyring?.Dispose();
         _keyring = vault.Keyring;
+        _profile = vault.Sync.Profile;
         _payload = data;
         _ciphers = vault.Sync.Ciphers.DistinctBy(cipher => cipher.Id)
             .ToDictionary(cipher => cipher.Id, CipherMeta.Of, StringComparer.Ordinal);
