@@ -1,10 +1,16 @@
 # Veylo
 
-A dense desktop view of vault entries: search and filter them, sort by any column, and mark a password as rotated. Built with [AwAUI](https://awaui.com) 0.3.24, its DataGrid and its MVVM package.
+A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.24, its DataGrid and its MVVM package.
 
 ## Data, files and network
 
-Veylo is being turned into a Vaultwarden and Bitwarden client, following the [port plan](docs/plans/triwarden-port.md). Today it still shows made-up sample data: it stores no password, writes no file and makes no network call. The lists below are everything the finished port is allowed to do. Anything else needs approval first.
+> **Do not use Veylo with a real vault yet.** It has only been tested against made-up servers, never against a real Bitwarden or Vaultwarden server.
+
+Veylo signs in to your account, keeps a copy of your vault on this computer, still encrypted, and sends your changes to the server. With `--demo` it shows made-up sample data instead.
+
+It is a port that is not finished: import and export, the browser extension, unlocking with Windows Hello and starting at login are still missing. What is done and what was not verified is in the [progress notes](docs/plans/triwarden-port-progress.md), what comes next in the [port plan](docs/plans/triwarden-port.md).
+
+The lists below are everything the finished port is allowed to do. Anything else needs approval first.
 
 ### Network connections
 
@@ -35,7 +41,7 @@ The master password, keys, tokens, passwords and one-time codes are never logged
 
 ## Languages
 
-The app's texts will exist in English and Vietnamese. All documentation is in English.
+The app is in English and Vietnamese. All documentation is in English.
 
 ## Requirements
 
@@ -79,10 +85,10 @@ The program is not signed, so Windows SmartScreen warns when a downloaded copy i
 
 | Folder | Contents |
 |---|---|
-| `src/Veylo` | Page, view model, grid columns, data source |
-| `src/Veylo.Desktop` | Desktop executable |
-| `src/Veylo.Crypto` | Cryptography of the [port](docs/plans/triwarden-port.md), empty so far |
-| `src/Veylo.Vault` | Server API and vault logic of the port, empty so far |
+| `src/Veylo` | The app: pages, view models, sessions, search, tray, texts and sample data |
+| `src/Veylo.Desktop` | Desktop executable, and what needs Windows: the registry, DPAPI, screen capture, SSH |
+| `src/Veylo.Crypto` | Cryptography: keys, encrypted values, one-time codes, the generators |
+| `src/Veylo.Vault` | Server API, vault data, saved accounts and settings, Watchtower |
 | `src/Veylo.Bridge` | Messages between the app and the browser host, empty so far |
 | `src/Veylo.BrowserHost` | Native-messaging host for the browser extension, does nothing so far |
 | `tests/Veylo.Tests` | View model tests and headless UI tests |
