@@ -1136,7 +1136,7 @@ Found when this was brought together with `main`, and fixed: a program that open
 
 The other limits the review listed are in `docs/SECURITY.md`. Logs are `Debug.WriteLine` of exceptions only; secret records hide their `ToString`.
 
-**AwAUI issue 264** (masked fields are readable through UI Automation): Veylo cannot close it. Setting `aria-valuetext` on the inner input hides the value, but AwAUI's text information still holds the whole password. Only replacing the password box would help.
+**AwAUI issue 264** (masked fields are readable through UI Automation): Veylo cannot close it. Setting `aria-valuetext` on the inner input hides the value, but AwAUI's text information still holds the whole password. Only replacing the password box would help. AwAUI 0.3.25 fixed it: `Masked_fields_do_not_tell_assistive_technology_what_is_in_them` checks it.
 
 ### Parity: "Features that must exist"
 

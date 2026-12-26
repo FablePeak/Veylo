@@ -314,6 +314,24 @@ public sealed class SettingsPageTests : IDisposable
         Assert.True(controls > 4, $"only {controls} controls were looked at");
     }
 
+    [Fact]
+    public void Masked_fields_do_not_tell_assistive_technology_what_is_in_them()
+    {
+        var page = Page();
+        page.Choose("new-item", "Login");
+        page.Type("editor-password", "made-up-secret");
+        var field = Nodes(page.Host.Root.Accessibility.Root).Single(node => node.Text?.Value == new string('\u2022', 14));
+
+        Assert.True(field.State.HasFlag(AccessibilityState.Password));
+        Assert.DoesNotContain(Nodes(page.Host.Root.Accessibility.Root), node =>
+            Tells(node.Name) || Tells(node.Value) || Tells(node.Description) || Tells(node.Text?.Value) || Tells(node.Text?.SelectedText)
+            || Tells(node.TextPattern?.Value));
+
+        static bool Tells(string? text) => text?.Contains("made-up", StringComparison.Ordinal) == true;
+
+        static IEnumerable<AccessibilityNode> Nodes(AccessibilityNode node) => node.Children.SelectMany(Nodes).Prepend(node);
+    }
+
     static readonly string[] Controls =
         ["button", "checkbox", "combobox", "textbox", "searchbox", "menuitem", "treeitem", "link", "slider", "switch", "radio", "tab", "spinbutton"];
 
@@ -324,7 +342,7 @@ public sealed class SettingsPageTests : IDisposable
         if (Controls.Contains(node.Role.ToString(), StringComparer.OrdinalIgnoreCase))
         {
             count = 1;
-            // AwAUI 0.3.24 names a number box on the group around it, and gives no way to name the box itself.
+            // AwAUI names a number box on the group around it, and gives no way to name the box itself.
             var name = node.Role.ToString().Equals("spinbutton", StringComparison.OrdinalIgnoreCase) ? node.Parent?.Name : node.Name;
             if (string.IsNullOrWhiteSpace(name)) nameless.Add($"{where}: {node.Role} {node.Element?.Id} {node.Element?.TextContent}");
         }

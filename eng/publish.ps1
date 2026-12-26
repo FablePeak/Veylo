@@ -76,9 +76,7 @@ if (Get-ChildItem $check -Recurse -Filter *.dll) { throw 'The check was publishe
 & (Join-Path $check 'Veylo.AotCheck.exe')
 if ($LASTEXITCODE -ne 0) { throw "The Native AOT check found $LASTEXITCODE problems." }
 
-# One trimming warning is known (see AGENTS.md). The same warning for another assembly would not fail the build.
-$other = Select-String $log -Pattern 'warning [A-Z]+\d+' |
-    Where-Object Line -NotMatch "IL2104: Assembly 'AwAUI\.Controls\.DataGrid'"
+$other = Select-String $log -Pattern 'warning [A-Z]+\d+'
 if ($other) { throw "Unexpected warnings:`n$($other.Line -join "`n")" }
 
 # Problems of trimming only show in the published program. The demo uses no network and writes no file.

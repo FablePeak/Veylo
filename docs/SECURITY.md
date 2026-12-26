@@ -48,7 +48,7 @@ Authorization and extra headers go only to your server's own address. A certific
 
 Veylo does not protect you against malware that runs under your Windows account. Such a program can read the app's memory, record keys, read the clipboard and press the app's buttons through UI Automation. In particular:
 
-- **Masked password fields are readable through UI Automation.** AwAUI 0.3.24 gives their text to any program that asks ([AwAUI issue 264](https://github.com/AwAUI/AwAUI/issues/264)). This covers the master password and PIN fields while something is typed in them. Veylo cannot close this without replacing the control.
+- Masked fields give UI Automation only dots, since AwAUI 0.3.25 ([AwAUI issue 264](https://github.com/AwAUI/AwAUI/issues/264)). What the app shows on screen, such as a revealed password, can be read that way.
 - The Credential Manager entries can be read, so the refresh token and extra headers can be taken. The vault stays encrypted, but the token lets a program call the server as you.
 - A PIN that survives a restart can be attacked: the program can unseal the DPAPI secret, or reset the count of wrong tries.
 - With the browser connection on, a program can start `Veylo.BrowserHost.exe` itself. Without any question in the app it can then list the names and user names of the logins for any site, see the emails of unlocked accounts, get generated passwords, change the generator settings within their limits, and queue and save a **new** login. It cannot get a saved password or code, or change an existing password, without your approval.

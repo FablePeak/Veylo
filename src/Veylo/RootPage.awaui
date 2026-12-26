@@ -1,6 +1,6 @@
 @using AwAUI.Platform
 @using Veylo.Tray
-<div class="@(App.ReduceTransparency ? "root opaque" : "root")" @onkeydown="OnKey">
+<div class="@(App.ReduceTransparency ? "root opaque" : "root")" @onkeydown="OnKey" @onwheel="Wheel.Turn">
     <SharedStyles />
     @{ _ = Revision.State.Value; }
     @if (Settings is { } section)
@@ -60,6 +60,7 @@
     VaultViewModel? _vault;
     DetailViewModel? _detail;
     VaultActions? _actions;
+    SmoothWheel? _wheel;
     [State] SettingsSection? _settings;
 
     public AppModel App { get; set; } = null!;
@@ -78,6 +79,8 @@
 
     VaultActions Actions => _actions ??= new VaultActions(App, Vault);
 
+    SmoothWheel Wheel => _wheel ??= new SmoothWheel(() => PageSetup.IsStill(Platform, App));
+
     protected override void OnMount()
     {
         if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
@@ -89,6 +92,7 @@
     protected override void OnUnmount()
     {
         _pageSetup?.Dispose();
+        _wheel?.Dispose();
         App.Requested -= Handle;
         _revision?.Dispose();
         _signIn?.Dispose();

@@ -1,6 +1,6 @@
 # Veylo
 
-A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.24, its DataGrid and its MVVM package.
+A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.25, its DataGrid and its MVVM package.
 
 ## Install
 

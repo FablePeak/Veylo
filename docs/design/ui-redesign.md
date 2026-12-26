@@ -137,6 +137,7 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 
 - The shade behind a dialog is light (10 % in light colours): a dark one made the whole window flash with each small question.
 - Rows have no transition for the pointer: while a list scrolls, every row that passes it would fade in and out.
+- The wheel glides: a list or form speeds up and slows down softly to where the wheel sends it (`SmoothWheel`), about 0.2 s, over the same way as before. Not with less motion.
 - The headings of the list and its panel share one solid colour, `--v-list`: the rows scroll away under the headings.
 
 ## 5. Main window

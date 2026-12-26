@@ -24,6 +24,10 @@ public static class PageSetup
         return new Look(root, platform, app);
     }
 
+    /// <summary>Whether Windows or the app's own setting asks for less movement.</summary>
+    public static bool IsStill(PlatformServices platform, AppModel app) =>
+        app.ReduceMotion || platform.Get<IReducedMotionPreference>() is { PrefersReducedMotion: true };
+
     /// <summary>
     /// The colours the app is set to, and less movement when Windows or the app's own setting asks for it.
     /// The high contrast of Windows goes before the colours of the app.
@@ -75,7 +79,7 @@ public static class PageSetup
 
         void Set()
         {
-            _root.Host?.Pipeline.SetPrefersReducedMotion(_app.ReduceMotion || (_system?.PrefersReducedMotion ?? false));
+            _root.Host?.Pipeline.SetPrefersReducedMotion(IsStill(_platform, _app));
             FluentTheme.SetVariant(_root, _platform.Settings?.HighContrast == true ? FluentThemeVariant.System : _app.Theme switch
             {
                 ColorTheme.Light => FluentThemeVariant.Light,

@@ -1,6 +1,6 @@
 # Veylo agent guide
 
-A dense desktop view of vault entries, written in **C# 15 / .NET 11** on **AwAUI 0.3.24** (Fluent theme, DataGrid, MVVM), published as one **Native AOT** program.
+A dense desktop view of vault entries, written in **C# 15 / .NET 11** on **AwAUI 0.3.25** (Fluent theme, DataGrid, MVVM), published as one **Native AOT** program.
 
 | Folder | Contents |
 | --- | --- |
@@ -42,7 +42,7 @@ The AwAUI command line tool is a local tool of this repository: where a skill sa
 - Build grid columns from typed delegates (`DataGridTextColumn.Create`, `DataGridCheckBoxColumn.Create`, `DataGridTemplateColumn`), as `VaultColumns` does. No `Binding` or `SortMemberPath` strings, and no `AutoGenerateColumns`.
 - JSON, if it is ever needed, goes through a source-generated context.
 - Never hide a warning with a pragma or a suppression attribute.
-- One warning is expected when publishing: `IL2104` for `AwAUI.Controls.DataGrid`, whose string-binding code Veylo does not call. After changing the grid or the AwAUI version, list the single warnings and check that all of them still come from that code:
+- Publishing gives no warning either. If a new version of AwAUI brings one, list the single warnings to see where they come from:
   `dotnet publish src/Veylo.Desktop -c Release -r win-x64 -p:TrimmerSingleWarn=false -p:TreatWarningsAsErrors=false`
 - Before finishing a larger change, publish and run the program. A problem of trimming does not show in `dotnet test`.
 
