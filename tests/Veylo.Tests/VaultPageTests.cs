@@ -10,22 +10,25 @@ public sealed class VaultPageTests : IDisposable
         Folders = [new Grouping("w", "Work"), new Grouping("ws", "Work/Servers")],
     };
 
-    readonly PageHost _page;
+    readonly AppModel _app;
+    PageHost? _opened;
 
     public VaultPageTests()
     {
         _vault.Add("Mail", "1", "mail-secret");
         _vault.Add("Bank", "2");
         _vault.Add(_vault.Add("Server", "3") with { Id = "4", Name = "Old portal", IsDeleted = true });
-        var app = new AppModel(new AppServices
+        _app = new AppModel(new AppServices
         {
             Time = new FixedTimeProvider(),
             DemoSources = [_vault],
             SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
         });
-        app.Start();
-        _page = new PageHost(app);
+        _app.Start();
     }
+
+    // Opened in the test, not in the constructor: xUnit sets its own synchronization context in between.
+    PageHost _page => _opened ??= new PageHost(_app);
 
     public void Dispose() => _page.Dispose();
 
@@ -134,6 +137,7 @@ public sealed class VaultPageTests : IDisposable
     [Fact]
     public void A_thousand_items_draw_only_the_rows_in_view()
     {
+        Assert.Equal(3, _page.RowNames().Count());
         for (var i = 0; i < 1_000; i++) _vault.Add($"Item {i:0000}", "bulk-" + i);
         _vault.Change();
         _page.Settle();

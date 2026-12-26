@@ -122,6 +122,9 @@ sealed class PageHost : IDisposable
 
     public void Settle()
     {
+        // Without it, the app's work would go on beside the page, on another thread. An async helper that opens the
+        // page loses it when it returns.
+        Assert.Same(_queue, SynchronizationContext.Current);
         _queue.Run();
         _platform.RunFrame();
         _host.Root.RunUntilIdle();

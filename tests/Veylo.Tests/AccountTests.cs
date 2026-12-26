@@ -123,11 +123,12 @@ public sealed class AccountTests : IDisposable
     });
 
     /// <summary>The page with the accounts unlocked and connected.</summary>
-    async Task<PageHost> Connected(params SavedAccount[] others)
+    // Not async: the caller would lose the page's synchronization context.
+    Task<PageHost> Connected(params SavedAccount[] others)
     {
         foreach (var account in (SavedAccount[])[_account, .. others])
         {
-            await _store.SetRefreshTokenAsync("REFRESH-" + account.Email, account.Id);
+            Done(_store.SetRefreshTokenAsync("REFRESH-" + account.Email, account.Id));
         }
 
         var app = Model();
@@ -140,7 +141,7 @@ public sealed class AccountTests : IDisposable
         }
 
         _server.Requests.Clear();
-        return page;
+        return Task.FromResult(page);
     }
 
     static T Finish<T>(PageHost page, Task<T> task)

@@ -20,6 +20,7 @@ public sealed class WatchtowerPageTests : IDisposable
     readonly TemporaryFolder _folder = new();
     readonly FakeServer _web;
     Func<Received, Reply> _answer;
+    TwoFactorDirectory? _sites;
     PageHost? _page;
 
     public WatchtowerPageTests()
@@ -34,6 +35,8 @@ public sealed class WatchtowerPageTests : IDisposable
     public void Dispose()
     {
         _page?.Dispose();
+        // The page downloads the list in the background; it must not write into the folder while that is removed.
+        _sites?.LoadAsync().GetAwaiter().GetResult();
         _folder.Dispose();
     }
 
@@ -67,7 +70,7 @@ public sealed class WatchtowerPageTests : IDisposable
             Clipboard = _clipboard,
             SystemCulture = CultureInfo.GetCultureInfo("en-US"),
             Web = web ? _web : null,
-            TwoFactor = web
+            TwoFactor = _sites = web
                 ? new TwoFactorDirectory(Path.Combine(_folder.Path, "2fa.json"), _web, new FixedTimeProvider())
                 : null,
         });

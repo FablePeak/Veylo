@@ -14,19 +14,22 @@ public sealed class SyncAllTests : IDisposable
     };
 
     readonly FakeVaultSource _working = new("two", "sam@example.com");
-    readonly PageHost _page;
+    readonly AppModel _app;
+    PageHost? _opened;
 
     public SyncAllTests()
     {
-        var app = new AppModel(new AppServices
+        _app = new AppModel(new AppServices
         {
             Time = new FixedTimeProvider(),
             DemoSources = [_expired, _working],
             SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
         });
-        app.Start();
-        _page = new PageHost(app);
+        _app.Start();
     }
+
+    // Opened in the test, not in the constructor: xUnit sets its own synchronization context in between.
+    PageHost _page => _opened ??= new PageHost(_app);
 
     public void Dispose() => _page.Dispose();
 
