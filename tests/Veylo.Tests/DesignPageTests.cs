@@ -304,6 +304,72 @@ public sealed class DesignPageTests : IDisposable
     }
 
     [Fact]
+    public void A_form_ends_in_line_with_its_buttons_whether_or_not_it_scrolls()
+    {
+        var page = Open();
+        page.Choose("new-item", "Driver's license");
+        Assert.Equal(Right("editor-save"), Right("editor-name"), 0.01);
+        page.Click("editor-cancel");
+
+        page.Click(page.Entry("Sends"));
+        page.Click("new-send");
+        Assert.Equal(Right("send-save"), Right("send-name"), 0.01);
+
+        double Right(string id)
+        {
+            var element = page.ById(id);
+            var box = (element.Tag == "input" ? element.Parent! : element).GetBoundingClientRect();
+            return box.X + box.Width;
+        }
+    }
+
+    [Fact]
+    public void The_fields_of_a_form_stay_as_they_are_while_it_scrolls_under_the_pointer()
+    {
+        var page = Open(motion: true);
+        page.Choose("new-item", "Driver's license");
+        page.Wait(TimeSpan.FromMilliseconds(400));
+        var form = page.All().First(e => e.HasClass("editor-body"));
+        var box = form.GetBoundingClientRect();
+        var middle = new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
+        page.Pointer(RawPointerEventType.Move, middle, PointerButtons.None, PointerButtons.None);
+        // One of them has the focus, and is written in meanwhile.
+        page.All().Last(e => e.Tag == "input").Focus();
+        page.Wait(TimeSpan.FromMilliseconds(300));
+        form.ScrollController!.JumpTo(0, 0);
+        page.Settle();
+        var height = form.ScrollController.ContentSize.Height;
+        var (edges, passed) = (new HashSet<Color>(), new HashSet<Element>());
+
+        for (var step = 0; step < 24; step++)
+        {
+            if (step < 6) page.Window.WheelNotches(middle, 1);
+            page.Window.TypeText("w");
+            page.Settle();
+            Assert.Equal(height, form.ScrollController.ContentSize.Height);
+            foreach (var field in Fields())
+            {
+                var at = field.GetBoundingClientRect();
+                if (at.Y < box.Y + 4 || at.Y + at.Height > box.Y + box.Height - 4) continue;
+                edges.Add(page.Window.Framebuffer!.GetPixel((int)(at.X + at.Width / 2), (int)Math.Round(at.Y)));
+                if (at.Y <= middle.Y && middle.Y <= at.Y + at.Height) passed.Add(field);
+                var name = Before(field)!.GetBoundingClientRect();
+                Assert.Equal(6, at.Y - (name.Y + name.Height), 0.01);
+            }
+        }
+
+        Assert.True(form.ScrollController.OffsetY > 300);
+        Assert.True(passed.Count > 1);
+        Assert.Single(edges);
+
+        // Those with a name above them, without the one in use.
+        IEnumerable<Element> Fields() => page.All().Where(e => e.HasClass("aw-textbox")
+            && Before(e)?.HasClass("label") == true && !PageHost.Descendants(e).Any(i => i.IsFocused));
+
+        static Element? Before(Element field) => field.Parent!.Children.TakeWhile(e => e != field).LastOrDefault();
+    }
+
+    [Fact]
     public void A_picked_picture_is_shown_and_another_file_has_an_icon()
     {
         var page = Open();

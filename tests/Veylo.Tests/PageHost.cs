@@ -28,6 +28,8 @@ sealed class PageHost : IDisposable
         SynchronizationContext.SetSynchronizationContext(_queue);
         App = app;
         _window = (HeadlessWindow)_platform.CreateWindow(new WindowOptions { Size = new Size(1240, 820) });
+        // As on Windows, where the bar takes room of its own.
+        _window.ScrollbarStyle = ScrollbarStyle.Classic;
         _host = new UIHost(_window, new SoftwareRenderBackend(), new TestTextEngine(), _platform.Dispatcher);
         _host.UseFluentTheme();
         _host.Mount(page ?? new RootPage { App = app });

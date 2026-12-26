@@ -77,7 +77,7 @@ Sentence case everywhere. No text under 12 px, no uppercase, no letter spacing.
 ### Space, shape, depth
 
 - Steps: 4, 6, 8, 10, 14, 20, 26. Between panels and to the edge of the window 10.
-- Forms: 6 from a name to its field and to the hint below it, 10 to a button that belongs to the field, 14 to the next name,
+- Forms: 6 from a name to its field and to the hint below it, 10 to a button that belongs to the field, 18 to the next name,
   26 to the next heading.
 - Radius: 9 rows of the sidebar, 10 inputs and rows of the list, 12 menus, 14 panels, 18 dialogs. Buttons are pills.
 - A shadow only on what floats, and a faint one under the toolbar's search box.
@@ -106,7 +106,7 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 | Danger | Quiet red text in a page; filled red as the last step of a dialog that deletes. |
 | Segments (generator modes, Text / File, account pages, tray tabs) | One group on a `--v-hover` track; the chosen one is a panel-coloured tab with accent text. Never filled accent. |
 | Text box, number box, combo box, date box, text area | All 32 high (area from 72), surface colour, 1 px `--aw-input-edge` on all sides, radius 10, padding 10. In a dialog the same. No thicker bottom line. |
-| Input states | Hover: edge as text colour. Focus: accent edge plus one 1 px outer ring. Error: red edge and a red sentence under it. Disabled: ground colour, muted text, still readable. Read-only: no edge. |
+| Input states | Hover: nothing but the shape of the pointer, or each field that scrolls past it would light up. Focus: accent edge plus one 1 px outer ring. Error: red edge and a red sentence under it. Disabled: ground colour, muted text, still readable. Read-only: no edge. |
 | Password, PIN and secret boxes | Mono when revealed, reveal as an icon button inside the right end where the box already offers it. |
 | Search boxes | Search icon in the left end, clear button in the right end when there is text. |
 | Number box | Left-aligned digits, width for its value (96), range as help under it. |
@@ -223,7 +223,7 @@ A row is done when it follows sections 2 to 4 and its own note, in light and dar
 ### Dialogs over the vault
 
 A dialog: raised, 440 wide, padding 24, title 18, text, fields, footer with the buttons at the right, cancel quiet, primary last.
-Forms are 600 wide with a fixed header and footer; only the body scrolls, with a hairline above the footer while it can.
+Forms are 600 wide with a fixed header and footer; only the body scrolls, between a hairline under the header and one above the footer.
 
 | # | Screen | View | Note |
 | --- | --- | --- | --- |

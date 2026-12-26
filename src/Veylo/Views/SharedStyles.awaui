@@ -463,10 +463,11 @@
         border: 1px solid var(--aw-input-edge);
         border-bottom: 1px solid var(--aw-input-edge);
         background-color: var(--aw-surface);
-        transition: border-color 120ms ease-out;
     }
 
-    .aw-textbox:hover { border-color: var(--aw-text); background-color: var(--aw-surface); }
+    /* As without the pointer, whose shape says enough: in a form that scrolls, each field that passes under it would
+       light up and fade. */
+    .aw-textbox:hover { border-color: var(--aw-input-edge); background-color: var(--aw-surface); }
     .aw-textbox:focus-within { border-color: var(--aw-accent); outline: 1px solid var(--aw-accent); outline-offset: 0; }
     .aw-textbox[data-invalid="true"] { border-color: var(--aw-danger); }
     .aw-textbox[aria-disabled="true"] { border-color: var(--aw-disabled-border); background-color: var(--aw-disabled-surface); }
@@ -484,8 +485,8 @@
     .aw-calendar-date-picker [part="field"]:focus-within { border-color: var(--aw-accent); outline: 1px solid var(--aw-accent); outline-offset: 0; }
     .aw-calendar-date-picker [part="button"] { background-color: var(--aw-surface); }
 
-    .aw-combobox { min-height: 32px; padding: 4px 10px; border-radius: 10px; transition: border-color 120ms ease-out; border-color: var(--aw-input-edge); background-color: var(--aw-surface); }
-    .aw-combobox:hover { border-color: var(--aw-text); background-color: var(--aw-surface); }
+    .aw-combobox { min-height: 32px; padding: 4px 10px; border-radius: 10px; border-color: var(--aw-input-edge); background-color: var(--aw-surface); }
+    .aw-combobox:hover { border-color: var(--aw-input-edge); background-color: var(--aw-surface); }
     .aw-combobox:focus-visible { border-color: var(--aw-accent); outline: 1px solid var(--aw-accent); }
     .aw-combobox:disabled { border-color: var(--aw-disabled-border); background-color: var(--aw-disabled-surface); }
 
@@ -626,6 +627,8 @@
     .editor-body { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; margin: 0 0 0 -12px; overflow-y: auto; padding: 3px 8px 8px 12px; }
     /* The room at the left and the foot is for the focus ring, which the scrolling would cut. */
     .editor-body > * { flex-shrink: 0; }
+    /* From one edge of the window to the other and between two lines, so that what scrolls does not run into the title. */
+    .dialog.editor > .editor-body { margin: 0 -24px -12px; padding: 14px 16px 14px 24px; border-top: 1px solid var(--aw-border); overflow-y: scroll; }
 
     /* ---- the fields of a record: name over value, what can be done at the right ---- */
     .record-group { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--v-panel-edge); border-radius: 14px; background-color: var(--v-panel); }
@@ -637,7 +640,7 @@
     .field:last-child { border-bottom: 0; }
     .field-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
     /* The name and the value are one large target: a click on them copies, as the button at the end does. */
-    .field.copies { transition: background-color 120ms ease-out; }
+    /* No transition, as in the list: the fields pass the pointer while the entry scrolls. */
     .field.copies:hover { background-color: var(--v-hover); }
     .field.copies > .field-body { cursor: pointer; }
     .field-actions { display: flex; flex-shrink: 0; gap: 2px; }
@@ -651,9 +654,9 @@
     .dialog-list > * { flex-shrink: 0; }
 
     /* ---- forms: one measure for all of them ----
-       6 from a name to its field and to the hint below it, 10 to a button that belongs to the field, 14 to the next
+       6 from a name to its field and to the hint below it, 10 to a button that belongs to the field, 18 to the next
        name, 26 to the next heading. The gap of 6 is part of each. */
-    .editor-body > .label { margin-top: 8px; }
+    .editor-body > .label { margin-top: 12px; }
     .editor-body > .row, .editor-body > .aw-checkbox, .editor-body > .property-grid { margin-top: 4px; }
     .editor-body > .label + .row { margin-top: 0; }
     .editor-body > .form-section { margin-top: 20px; }
@@ -670,7 +673,7 @@
     .drop-area { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 8px; padding: 24px; border: 1px dashed var(--aw-input-edge); border-radius: 14px; text-align: center; }
     .drop-area > .app-icon { width: 24px; height: 24px; color: var(--aw-text-muted); }
     .count-row { padding: 6px 0; border-bottom: 1px solid var(--aw-border); }
-    .property-grid { display: flex; flex-wrap: wrap; gap: 14px 12px; }
+    .property-grid { display: flex; flex-wrap: wrap; gap: 18px 12px; }
     .property-grid > .group { flex: 1 1 100%; }
     .property-grid > .group.short { flex: 1 1 40%; min-width: 0; }
     .editor-footer { display: flex; flex-direction: column; flex-shrink: 0; gap: 8px; margin: 0 -24px; padding: 12px 24px 0; border-top: 1px solid var(--aw-border); }
@@ -811,7 +814,7 @@
     @keyframes v-tick { from { transform: scale(0.5); } to { transform: scale(1); } }
 
     @media (prefers-reduced-motion: reduce) {
-        .aw-button, .aw-textbox, .aw-combobox, .aw-datagrid-column-header[data-sortable="true"], .field.copies { transition: none; }
+        .aw-button, .aw-datagrid-column-header[data-sortable="true"] { transition: none; }
         .aw-button:active, .aw-button.icon-button:active { transform: none; }
         .overlay, .dialog, .toast, .card, .notice, .suggestions, .turn-a, .turn-b, .page-in, .aw-button.icon-button.done .app-icon, .aw-progress-ring[data-indeterminate], .aw-combobox-popup[data-state="open"], .aw-menu-content, .aw-menu-flyout-content, .aw-popup[part="content"], .aw-tooltip[part="content"] {
             animation: none;
