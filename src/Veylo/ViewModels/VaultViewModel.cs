@@ -198,8 +198,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             Entry(new VaultFilter.Codes(), text.OneTimeCodes),
             Entry(new VaultFilter.Sends(), text.Sends),
             Entry(new VaultFilter.Generator(), text.Generator),
-            Entry(new VaultFilter.Watchtower(),
-                Report.ProblemCount > 0 ? $"{text.Watchtower} ({Report.ProblemCount})" : text.Watchtower),
+            Entry(new VaultFilter.Watchtower(), text.Watchtower),
         ];
         foreach (var kind in Kinds)
         {

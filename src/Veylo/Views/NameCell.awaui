@@ -1,23 +1,27 @@
 <div class="name-cell">
-    @if (Host.Length > 0 && Environment is not null)
+    @if (Store is not null && Host.Length > 0 && Environment is not null)
     {
-        <SiteIcon @key="Host" Store="@Store" Host="@Host" Environment="@Environment" />
+        <SiteIcon @key="Host" Fallback="Icon" Store="@Store" Host="@Host" Environment="@Environment" />
     }
     else
     {
-        <div class="no-icon"></div>
+        <AppIcon Icon="Icon" Class="kind-icon" />
     }
-    <text>@Name</text>
+    <text class="name">@Name</text>
 </div>
 
 @code {
-    public IconStore Store { get; set; } = null!;
+    /// <summary>The icon of the item's type, for where no website icon stands.</summary>
+    public IconName Icon { get; set; }
+
+    public IconStore? Store { get; set; }
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";
     public ServerEnvironment? Environment { get; set; }
 }
 
-<style>
-    .name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .no-icon { width: 16px; flex-shrink: 0; }
+<style global>
+    .name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--aw-text); }
+    .name-cell .name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .name-cell .kind-icon { color: var(--aw-text-muted); }
 </style>

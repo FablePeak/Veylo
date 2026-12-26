@@ -42,11 +42,6 @@
                         <text class="hint">@T.ProtectedExportHint</text>
                     }
                 }
-                else
-                {
-                    <InfoBar Severity="InfoBarSeverity.Warning" Title="@T.NotEncrypted" Message="@T.NotEncryptedWarning"
-                             IsOpen="true" IsClosable="false" />
-                }
 
                 <text class="label">@T.MasterPassword</text>
                 <TextBox Id="export-master-password" AriaLabel="@T.MasterPassword" IsPassword="true"
@@ -58,13 +53,17 @@
                 }
             </div>
 
-            <div class="row">
-                <div class="spacer"></div>
+            @if (Exporter.Format != ExportFormat.EncryptedJson)
+            {
+                <InfoBar Severity="InfoBarSeverity.Warning" Title="@T.NotEncrypted" Message="@T.NotEncryptedWarning"
+                         IsOpen="true" IsClosable="false" />
+            }
+            <div class="dialog-footer">
                 @if (Exporter.Busy)
                 {
                     <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
                 }
-                <Button Id="export-cancel" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                <Button Id="export-cancel" Class="quiet" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
                 <Button Id="export-run" IsAccent="true" IsEnabled="@Exporter.CanExport" @onclick="Export">@T.Export</Button>
             </div>
         </div>

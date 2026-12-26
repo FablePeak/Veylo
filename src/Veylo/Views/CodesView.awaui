@@ -1,11 +1,11 @@
-<div class="codes" id="codes">
+<div class="codes panel" id="codes">
     @if (Rows.Count == 0)
     {
         <text class="hint">@T.NoCodes</text>
     }
     else
     {
-        <ItemsRepeater ItemsSource="@Rows" ItemHeight="52" ItemKey="KeyOf" ItemTemplate="Row"
+        <ItemsRepeater ItemsSource="@Rows" ItemHeight="52" ItemKey="KeyOf" ItemTemplate="Row" Plain="true"
                        Style="flex: 1; min-height: 0;" />
     }
 </div>
@@ -47,10 +47,11 @@
 }
 
 <style global>
-    .codes { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; padding: 0 4px; }
-    .code-row { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px; border-bottom: 1px solid var(--aw-border); }
-    .code-names { display: flex; flex-direction: column; width: 260px; min-width: 0; }
+    .codes { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+    .codes > .hint { margin: auto; }
+    .code-row { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 12px; border-bottom: 1px solid var(--aw-border); }
+    .code-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
     .code-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .code-value { font-family: Consolas, monospace; font-size: 20px; flex-shrink: 0; }
-    .code-seconds { width: 34px; flex-shrink: 0; text-align: right; }
+    .code-value { flex-shrink: 0; font-family: var(--v-mono); font-size: 20px; line-height: 28px; font-weight: 500; }
+    .code-seconds { flex-shrink: 0; width: 34px; text-align: right; }
 </style>

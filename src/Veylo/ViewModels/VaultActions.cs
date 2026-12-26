@@ -14,7 +14,11 @@ public closed record VaultDialog
     {
     }
 
-    public sealed record Confirm(string Title, string Message, string Button, Func<Task> Action) : VaultDialog;
+    public sealed record Confirm(string Title, string Message, string Button, Func<Task> Action) : VaultDialog
+    {
+        /// <summary>Whether agreeing takes something away: the button for it is red.</summary>
+        public bool Deletes { get; init; }
+    }
 
     /// <summary>The master password, asked for again before <see cref="Then"/>.</summary>
     public sealed record Reprompt(VaultItem Item, Action Then) : VaultDialog;
@@ -271,7 +275,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     public void AskTrash(IReadOnlyList<VaultItem> items) =>
         Ask(new VaultDialog.Confirm(
-            Text.TrashTitle(items.Count), Text.TrashMessage, Text.MoveToTrash, () => TrashAsync(items)));
+            Text.TrashTitle(items.Count), Text.TrashMessage, Text.MoveToTrash, () => TrashAsync(items)) { Deletes = true });
 
     public async Task TrashAsync(IReadOnlyList<VaultItem> items)
     {
@@ -290,7 +294,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     public void AskDeleteForever(IReadOnlyList<VaultItem> items) =>
         Ask(new VaultDialog.Confirm(
-            Text.DeleteTitle(items.Count), Text.CantUndo, Text.DeleteForever, () => DeleteForeverAsync(items)));
+            Text.DeleteTitle(items.Count), Text.CantUndo, Text.DeleteForever, () => DeleteForeverAsync(items)) { Deletes = true });
 
     public async Task DeleteForeverAsync(IReadOnlyList<VaultItem> items)
     {
@@ -398,7 +402,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     public void AskDeleteFolder(string path) =>
         Ask(new VaultDialog.Confirm(
-            Text.DeleteFolderTitle(path), Text.DeleteFolderMessage, Text.DeleteFolder, () => DeleteFolderAsync(path)));
+            Text.DeleteFolderTitle(path), Text.DeleteFolderMessage, Text.DeleteFolder, () => DeleteFolderAsync(path)) { Deletes = true });
 
     async Task DeleteFolderAsync(string path)
     {
@@ -427,7 +431,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
                     _vault.Filter = new VaultFilter.AllItems();
                     Say(Text.LeftOrganization(organization.Name));
                 }
-            }));
+            }) { Deletes = true });
 
     // Attachments and SSH
 
@@ -605,7 +609,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
             {
                 if (Source(send.AccountId) is not { } source) return;
                 if (await TryAsync(() => source.DeleteSendAsync(send.Id))) Say(Text.SendDeleted(send.Name));
-            }));
+            }) { Deletes = true });
 
     public bool IsDownloading(string sendId) => _downloading.Contains(sendId);
 

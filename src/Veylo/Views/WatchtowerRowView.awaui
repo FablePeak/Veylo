@@ -19,8 +19,15 @@
                 {
                     <Button AriaLabel="@($"{T.HowToTurnOn}: {finding.Item.Name}")" @onclick="() => Launch(guide)">@T.HowToTurnOn</Button>
                 }
-                <Button AriaLabel="@($"{T.AddCode}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
-                        @onclick="() => Edit(finding.Item)">@T.AddCode</Button>
+                @if (finding.Guide is null)
+                {
+                    <Button AriaLabel="@($"{T.AddCode}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
+                            @onclick="() => Edit(finding.Item)">@T.AddCode</Button>
+                }
+                else
+                {
+                    <IconButton Icon="IconName.Timer" Label="@($"{T.AddCode}: {finding.Item.Name}")" IsDisabled="@(!Writable(finding.Item))" Click="@(() => Edit(finding.Item))" />
+                }
             }
             else if (finding.Issue == WatchtowerIssue.CardExpiring)
             {
@@ -35,15 +42,14 @@
             else if (ChangePage(finding.Item) is { } page)
             {
                 <Button AriaLabel="@($"{T.ChangeOnSite}: {finding.Item.Name}")" @onclick="() => Launch(page)">@T.ChangeOnSite</Button>
-                <Button AriaLabel="@($"{T.Edit}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
-                        @onclick="() => Edit(finding.Item)">@T.Edit</Button>
+                <IconButton Icon="IconName.Pencil" Label="@($"{T.Edit}: {finding.Item.Name}")" IsDisabled="@(!Writable(finding.Item))" Click="@(() => Edit(finding.Item))" />
             }
             else
             {
                 <Button AriaLabel="@($"{T.ChangePasswordHere}: {finding.Item.Name}")" IsEnabled="@Writable(finding.Item)"
                         @onclick="() => Edit(finding.Item)">@T.ChangePasswordHere</Button>
             }
-            <Button AriaLabel="@($"{T.ShowItem}: {finding.Item.Name}")" @onclick="() => Show(finding.Item)">@T.ShowItem</Button>
+            <IconButton Icon="IconName.Eye" Label="@($"{T.ShowItem}: {finding.Item.Name}")" Click="@(() => Show(finding.Item))" />
         </div>
         break;
 
@@ -64,7 +70,7 @@
             {
                 <Button AriaLabel="@($"{T.ChangeOnSite}: {follow.Item.Name}")" @onclick="() => Launch(site)">@T.ChangeOnSite</Button>
             }
-            <Button AriaLabel="@($"{T.Done}: {follow.Item.Name}")" @onclick="() => App.FinishReuseFollowUp(follow.Item)">@T.Done</Button>
+            <IconButton Icon="IconName.Check" Label="@($"{T.Done}: {follow.Item.Name}")" Click="@(() => App.FinishReuseFollowUp(follow.Item))" />
         </div>
         break;
 
@@ -76,7 +82,7 @@
             </div>
             @if (group.Selecting)
             {
-                <Button Id="cancel-select" @onclick="() => Page.StopSelecting()">@T.Cancel</Button>
+                <Button Id="cancel-select" Class="quiet" @onclick="() => Page.StopSelecting()">@T.Cancel</Button>
                 <Button Id="trash-selected" IsEnabled="@(group.Chosen > 0)"
                         @onclick="() => Page.TrashSelected(group.Group)">@T.MoveSelectedToTrash(group.Chosen)</Button>
             }
@@ -116,24 +122,29 @@
                     {
                         <Button AriaLabel="@($"{T.ChangeOnSite}: {entry.Item.Name}")" @onclick="() => Launch(address)">@T.ChangeOnSite</Button>
                     }
-                    <Button AriaLabel="@($"{T.ChangeToNewPassword}: {entry.Item.Name}")" IsEnabled="@Writable(entry.Item)"
-                            @onclick="() => NewPassword(entry.Item)">@T.ChangeToNewPassword</Button>
+                    @if (ChangePage(entry.Item) is null)
+                    {
+                        <Button AriaLabel="@($"{T.ChangeToNewPassword}: {entry.Item.Name}")" IsEnabled="@Writable(entry.Item)"
+                                @onclick="() => NewPassword(entry.Item)">@T.ChangeToNewPassword</Button>
+                    }
+                    else
+                    {
+                        <IconButton Icon="IconName.RefreshCw" Label="@($"{T.ChangeToNewPassword}: {entry.Item.Name}")" IsDisabled="@(!Writable(entry.Item))" Click="@(() => NewPassword(entry.Item))" />
+                    }
                 }
-                <Button AriaLabel="@($"{T.ShowItem}: {entry.Item.Name}")" @onclick="() => Show(entry.Item)">@T.ShowItem</Button>
+                <IconButton Icon="IconName.Eye" Label="@($"{T.ShowItem}: {entry.Item.Name}")" Click="@(() => Show(entry.Item))" />
                 @if (entry.Item.Username is { Length: > 0 } username)
                 {
-                    <Button AriaLabel="@($"{T.CopyUsername}: {entry.Item.Name}")"
-                            @onclick="() => CopyName(username)">@T.CopyUsername</Button>
+                    <IconButton Icon="IconName.UserRound" Label="@($"{T.CopyUsername}: {entry.Item.Name}")" Click="@(() => CopyName(username))" />
                 }
-                <Button AriaLabel="@($"{T.MoveToTrash}: {entry.Item.Name}")" IsEnabled="@Writable(entry.Item)"
-                        @onclick="() => Actions.AskTrash([entry.Item])">@T.MoveToTrash</Button>
+                <IconButton Icon="IconName.Trash" Label="@($"{T.MoveToTrash}: {entry.Item.Name}")" IsDisabled="@(!Writable(entry.Item))" Click="@(() => Actions.AskTrash([entry.Item]))" />
             }
         </div>
         break;
 
     case WatchtowerRow.ShowAllGroups all:
         <div class="watch-row">
-            <Button Id="show-all-groups" @onclick="() => Page.ShowAllGroups()">@T.ShowAllGroups(all.Count)</Button>
+            <Button Id="show-all-groups" Class="quiet" @onclick="() => Page.ShowAllGroups()">@T.ShowAllGroups(all.Count)</Button>
         </div>
         break;
 }

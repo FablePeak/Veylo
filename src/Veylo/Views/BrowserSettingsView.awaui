@@ -1,8 +1,7 @@
-<text class="title section">@T.BrowserExtension</text>
 <CheckBox Id="browser-enabled" IsChecked="@App.BrowserEnabled" IsCheckedChanged="@(v => App.SetBrowserEnabled(v == true))">
     @T.BrowserAllow
 </CheckBox>
-<text class="hint">@T.BrowserHint</text>
+<text class="hint check-help">@T.BrowserHint</text>
 @if (App.BrowserEnabled)
 {
     <CheckBox Id="browser-auto-show" IsChecked="@App.BrowserAutoShow" IsCheckedChanged="@(v => App.SetBrowserAutoShow(v == true))">
@@ -11,16 +10,18 @@
     <CheckBox Id="browser-copy-totp" IsChecked="@App.BrowserCopyTotp" IsCheckedChanged="@(v => App.SetBrowserCopyTotp(v == true))">
         @T.BrowserCopyTotpLabel
     </CheckBox>
-    <text class="label">@T.BrowserAskLabel</text>
-    <ComboBox Id="browser-approval-time" AriaLabel="@T.BrowserAskLabel" ItemsSource="@Times"
-              SelectedIndex="@Math.Max(0, Array.IndexOf(Seconds, App.BrowserApprovalSeconds))" SelectedIndexChanged="ChooseTime" />
+    <div class="setting">
+        <div class="setting-text"><text>@T.BrowserAskLabel</text></div>
+        <ComboBox Id="browser-approval-time" AriaLabel="@T.BrowserAskLabel" ItemsSource="@Times"
+                  SelectedIndex="@Math.Max(0, Array.IndexOf(Seconds, App.BrowserApprovalSeconds))" SelectedIndexChanged="ChooseTime" />
+    </div>
 }
 @if (App.BrowserChannelTaken)
 {
     <text class="warning" id="browser-taken">@T.BrowserPipeTaken</text>
 }
 
-<text class="label">@T.ConnectBrowser</text>
+<text class="section-title">@T.ConnectBrowser</text>
 <text class="hint">@T.ConnectHint</text>
 @if (!Registrar.HasHost)
 {
@@ -34,9 +35,9 @@
             <text>@browser.Title</text>
             <text class="hint" id="@($"browser-state-{browser.Id}")">@Words(state)</text>
         </div>
-        <Button Id="@($"connect-{browser.Id}")" aria-label="@T.ConnectNamed(browser.Title)"
+        <Button Id="@($"connect-{browser.Id}")" Class="@(state == ConnectionState.Connected ? "gone" : "")" aria-label="@T.ConnectNamed(browser.Title)"
                 IsEnabled="@(Registrar.HasHost && state != ConnectionState.Connected)" @onclick="() => Set(browser, true)">@T.Connect</Button>
-        <Button Id="@($"disconnect-{browser.Id}")" aria-label="@T.RemoveNamed(browser.Title)"
+        <Button Id="@($"disconnect-{browser.Id}")" Class="@(state == ConnectionState.NotConnected ? "gone" : "")" aria-label="@T.RemoveNamed(browser.Title)"
                 IsEnabled="@(state != ConnectionState.NotConnected)" @onclick="() => Set(browser, false)">@T.Remove</Button>
     </div>
 }

@@ -1,8 +1,10 @@
 @using AwAUI.Platform
 
-<div class="drop-row" @ondragover="Over" @ondrop="Dropped">@Header</div>
+<div class="@(Held ? "drop-row over" : "drop-row")" @ondragover="Over" @ondragleave="Left" @ondrop="Dropped"><SidebarLabel Icon="IconName.Folder" Text="@Header" /></div>
 
 @code {
+    [State] bool _held;
+
     public string Header { get; set; } = "";
 
     /// <summary>Whether items are being dragged that could go here.</summary>
@@ -15,10 +17,14 @@
         if (!Accepts()) return;
         e.Effect = DragDropEffects.Move;
         e.PreventDefault();
+        Held = true;
     }
+
+    void Left(DragEvent e) => Held = false;
 
     void Dropped(DragEvent e)
     {
+        Held = false;
         if (!Accepts()) return;
         e.PreventDefault();
         Drop();
@@ -26,5 +32,5 @@
 }
 
 <style>
-    .drop-row { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+    .drop-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
 </style>

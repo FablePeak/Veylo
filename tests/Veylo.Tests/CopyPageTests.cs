@@ -282,7 +282,8 @@ public sealed class CopyPageTests : IDisposable
         var page = Open();
         page.Select("Bank");
 
-        if (command is "edit" or "clone") page.Click(command);
+        if (command is "edit") page.Click(command);
+        else if (command is "clone") page.Choose("more-actions", "Clone");
         else page.Click(Button(page, command));
 
         Assert.True(page.Has("dialog-password"));

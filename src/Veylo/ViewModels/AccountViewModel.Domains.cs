@@ -70,7 +70,7 @@ public sealed partial class AccountViewModel
         {
             Rules = Rules! with { Custom = [.. Rules.Custom.Where(group => !ReferenceEquals(group, sites))] };
             return Task.CompletedTask;
-        }));
+        }) { Deletes = true });
     }
 
     public void SetBuiltIn(int type, bool on)

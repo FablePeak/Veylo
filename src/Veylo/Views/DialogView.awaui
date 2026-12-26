@@ -7,10 +7,9 @@
             {
                 case VaultDialog.Confirm confirm:
                     <text class="notes">@confirm.Message</text>
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@(IsDiscard ? T.KeepEditing : T.Cancel)</Button>
-                        <Button Id="dialog-ok" IsAccent="true" @onclick="Confirm">@confirm.Button</Button>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@(IsDiscard ? T.KeepEditing : T.Cancel)</Button>
+                        <Button Id="dialog-ok" IsAccent="@(!confirm.Deletes)" Class="@(confirm.Deletes ? "danger-fill" : "")" @onclick="Confirm">@confirm.Button</Button>
                     </div>
                     break;
                 case VaultDialog.Reprompt reprompt:
@@ -22,9 +21,8 @@
                     {
                         <text class="warning">@T.WrongMasterPassword</text>
                     }
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@T.Cancel</Button>
                         <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(Password.Length > 0 && !Checking)"
                                 @onclick="Unlock">@T.Continue</Button>
                     </div>
@@ -43,9 +41,8 @@
                     <text class="label">@T.FolderName</text>
                     <TextBox Id="dialog-name" AriaLabel="@T.FolderName" Text="@FolderName" TextChanged="SetName" />
                     <text class="hint">@T.NestHint</text>
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@T.Cancel</Button>
                         <Button Id="dialog-ok" IsAccent="true" IsEnabled="@CanCreate" @onclick="CreateFolder">@T.Create</Button>
                     </div>
                     break;
@@ -53,9 +50,8 @@
                     <text class="hint">@rename.Path</text>
                     <text class="label">@T.FolderName</text>
                     <TextBox Id="dialog-name" AriaLabel="@T.FolderName" Text="@FolderName" TextChanged="SetName" />
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@T.Cancel</Button>
                         <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(FolderName.Trim().Length > 0)"
                                 @onclick="RenameFolder">@T.Rename</Button>
                     </div>
@@ -68,28 +64,28 @@
                     @if (Organization is { } organization)
                     {
                         <text class="label">@T.Collections</text>
-                        @foreach (var collection in organization.Children.Where(c => c.CanWrite))
-                        {
-                            <CheckBox @key="collection.Id" IsChecked="@_chosen.Contains(collection.Id)"
-                                      IsCheckedChanged="@(v => Choose(collection.Id, v == true))">@collection.Name</CheckBox>
-                        }
+                        <div class="dialog-list">
+                            @foreach (var collection in organization.Children.Where(c => c.CanWrite))
+                            {
+                                <CheckBox @key="collection.Id" IsChecked="@_chosen.Contains(collection.Id)"
+                                          IsCheckedChanged="@(v => Choose(collection.Id, v == true))">@collection.Name</CheckBox>
+                            }
+                        </div>
                         @if (!organization.Children.Any(c => c.CanWrite))
                         {
                             <text class="hint">@T.NoWritableCollections</text>
                         }
                     }
                     <text class="hint">@T.MovingIsOneWay</text>
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@T.Cancel</Button>
                         <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(Organization is not null && _chosen.Count > 0)"
                                 @onclick="() => Share(share)">@T.Move</Button>
                     </div>
                     break;
                 case VaultDialog.LargeType large:
                     <LargeTypeView Value="@large.Value" T="@T" />
-                    <div class="row">
-                        <div class="spacer"></div>
+                    <div class="dialog-footer">
                         <Button Id="dialog-cancel" IsAccent="true" @onclick="Actions.CloseDialog">@T.Close</Button>
                     </div>
                     break;
@@ -97,19 +93,27 @@
                     <text class="hint">@(created.Passphrase is null ? T.SendCreatedHint : T.SendCreatedPassphraseHint)</text>
                     @if (created.Link is { } link)
                     {
-                        <text class="label">@T.SendLinkLabel</text>
-                        <text class="link" id="send-link">@link.AbsoluteUri</text>
-                        <div class="row">
-                            <Button Id="send-copy-link" @onclick="() => CopySecret(link.AbsoluteUri, T.SendLinkLabel)">@T.CopyLink</Button>
+                        <div class="field">
+                            <div class="field-body">
+                                <text class="label">@T.SendLinkLabel</text>
+                                <text class="link" id="send-link">@link.AbsoluteUri</text>
+                            </div>
+                            <div class="field-actions">
+                                <IconButton Id="send-copy-link" Icon="IconName.Copy" Label="@T.CopyLink" Click="@(() => CopySecret(link.AbsoluteUri, T.SendLinkLabel))" />
+                            </div>
                         </div>
                     }
                     @if (created.Passphrase is { } passphrase)
                     {
-                        <text class="label">@T.Passphrase</text>
-                        <text class="link" id="send-passphrase">@(Shown ? passphrase : new string('•', Math.Min(passphrase.Length, 24)))</text>
-                        <div class="row">
-                            <Button Id="send-reveal" @onclick="() => Shown = !Shown">@(Shown ? T.Hide : T.Reveal)</Button>
-                            <Button Id="send-copy-passphrase" @onclick="() => CopySecret(passphrase, T.Passphrase)">@T.Copy</Button>
+                        <div class="field">
+                            <div class="field-body">
+                                <text class="label">@T.Passphrase</text>
+                                <text class="link" id="send-passphrase">@(Shown ? passphrase : new string('•', Math.Min(passphrase.Length, 24)))</text>
+                            </div>
+                            <div class="field-actions">
+                                <IconButton Id="send-reveal" Icon="@(Shown ? IconName.EyeOff : IconName.Eye)" Label="@(Shown ? T.Hide : T.Reveal)" Click="@(() => Shown = !Shown)" />
+                                <IconButton Id="send-copy-passphrase" Icon="IconName.Copy" Label="@T.Copy" Click="@(() => CopySecret(passphrase, T.Passphrase))" />
+                            </div>
                         </div>
                         <text class="hint">@T.PassphraseElsewhere</text>
                     }
@@ -117,8 +121,7 @@
                     {
                         <text class="warning">@copyError</text>
                     }
-                    <div class="row">
-                        <div class="spacer"></div>
+                    <div class="dialog-footer">
                         <Button Id="dialog-cancel" IsAccent="true" @onclick="Actions.CloseDialog">@T.Done</Button>
                     </div>
                     break;
@@ -134,23 +137,23 @@
                     {
                         <text class="hint">@T.DownloadCountsAsView</text>
                     }
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@T.Cancel</Button>
                         <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(!download.Send.HasPassword || Password.Length > 0)"
                                 @onclick="() => Download(download.Send)">@T.Download</Button>
                     </div>
                     break;
                 case VaultDialog.Collections collections:
                     <text class="notes">@T.WhoCanSee(ItemOrganization(collections.Item)?.Name ?? "")</text>
-                    @foreach (var collection in ItemOrganization(collections.Item)?.Children.Where(c => c.CanWrite) ?? [])
-                    {
-                        <CheckBox @key="collection.Id" IsChecked="@_chosen.Contains(collection.Id)"
-                                  IsCheckedChanged="@(v => Choose(collection.Id, v == true))">@collection.Name</CheckBox>
-                    }
-                    <div class="row">
-                        <div class="spacer"></div>
-                        <Button Id="dialog-cancel" @onclick="Actions.CloseDialog">@T.Cancel</Button>
+                    <div class="dialog-list">
+                        @foreach (var collection in ItemOrganization(collections.Item)?.Children.Where(c => c.CanWrite) ?? [])
+                        {
+                            <CheckBox @key="collection.Id" IsChecked="@_chosen.Contains(collection.Id)"
+                                      IsCheckedChanged="@(v => Choose(collection.Id, v == true))">@collection.Name</CheckBox>
+                        }
+                    </div>
+                    <div class="dialog-footer">
+                        <Button Id="dialog-cancel" Class="quiet" @onclick="Actions.CloseDialog">@T.Cancel</Button>
                         <Button Id="dialog-ok" IsAccent="true" IsEnabled="@(_chosen.Count > 0)"
                                 @onclick="() => SaveCollections(collections.Item)">@T.Save</Button>
                     </div>

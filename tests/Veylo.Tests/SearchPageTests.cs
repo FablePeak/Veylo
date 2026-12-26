@@ -81,7 +81,9 @@ public sealed class SearchPageTests : IDisposable
         page.Type("vault-search", "git is:fav ");
 
         Assert.Equal(["Gitea"], Names(page));
-        Assert.Contains("Favorites  ✕", page.Text);
+        var chip = Assert.Single(PageHost.Descendants(page.ById("filter-chips")), e => e.HasClass("chip"));
+        Assert.Equal("Favorites", chip.TextContent.Trim());
+        Assert.Equal("Remove filter Favorites", chip.GetAttribute("aria-label"));
         Assert.True(page.App.Filters.Favorites);
         Assert.Equal("git ", SearchBox(page));
     }

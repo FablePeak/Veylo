@@ -19,7 +19,12 @@
                         {
                             <text @key="3" class="hint">@T.RecoveryCodeHelp</text>
                             <text class="phrase-words" id="recovery-value">@recovery</text>
-                            <div class="row"><Button AriaLabel="@T.CopyNamed(T.RecoveryCode)" @onclick="() => CopyValue(recovery)">@T.Copy</Button></div>
+                            <div class="row">
+                                <Button Class="with-icon" AriaLabel="@T.CopyNamed(T.RecoveryCode)" @onclick="() => CopyValue(recovery)">
+                                    <AppIcon Icon="IconName.Copy" />
+                                    <text>@T.Copy</text>
+                                </Button>
+                            </div>
                         }
                         else
                         {
@@ -36,7 +41,12 @@
                         {
                             <text @key="5" class="hint">@(Model.KeyReplaced ? T.KeyReplaced : T.AuthenticatorHelp)</text>
                             <text class="phrase-words" id="setup-key">@Grouped(setup.Key)</text>
-                            <div class="row"><Button AriaLabel="@T.CopyNamed(T.SetupKey)" @onclick="() => CopyValue(setup.Key)">@T.Copy</Button></div>
+                            <div class="row">
+                                <Button Class="with-icon" AriaLabel="@T.CopyNamed(T.SetupKey)" @onclick="() => CopyValue(setup.Key)">
+                                    <AppIcon Icon="IconName.Copy" />
+                                    <text>@T.Copy</text>
+                                </Button>
+                            </div>
                             <text class="label">@T.VerificationCode</text>
                             <TextBox Id="account-code" AriaLabel="@T.VerificationCode" Text="@Code" TextChanged="@(v => Code = v)" OnSubmit="@(_ => Run())" />
                         }
@@ -141,16 +151,15 @@
                     <text class="warning" id="account-error">@Model.Error</text>
                 }
             </div>
-            <div class="row">
+            <div class="dialog-footer">
                 @if (Model.Busy)
                 {
                     <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
                 }
-                <div class="spacer"></div>
-                <Button Id="account-cancel" @onclick="Model.Close">@(IsDone ? T.Close : T.Cancel)</Button>
+                <Button Id="account-cancel" Class="quiet" @onclick="Model.Close">@(IsDone ? T.Close : T.Cancel)</Button>
                 @if (!IsDone)
                 {
-                    <Button Id="account-ok" IsAccent="true" IsEnabled="@CanRun" @onclick="Run">@Ok</Button>
+                    <Button Id="account-ok" IsAccent="@(!Deletes)" Class="@(Deletes ? "danger-fill" : "")" IsEnabled="@CanRun" @onclick="Run">@Ok</Button>
                 }
             </div>
         </div>
@@ -200,6 +209,8 @@
 
     // Answers that only show something: there is nothing left to confirm.
     bool IsDone => Dialog is AccountDialog.TheirVault || Dialog is AccountDialog.Recovery && Model.RecoveryCode is not null;
+
+    bool Deletes => Dialog is AccountDialog.Confirm { Deletes: true } or AccountDialog.SignOutEverywhere;
 
     string Title => Dialog switch
     {

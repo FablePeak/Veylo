@@ -46,7 +46,10 @@
                         <text id="send-file-name">@chosen</text>
                     }
                     <div class="row">
-                        <Button Id="send-choose-file" @onclick="ChooseFile">@T.ChooseSendFile</Button>
+                        <Button Id="send-choose-file" Class="with-icon" @onclick="ChooseFile">
+                            <AppIcon Icon="IconName.Paperclip" />
+                            <text>@T.ChooseSendFile</text>
+                        </Button>
                         <text class="hint">@T.SendFileLimit</text>
                     </div>
                 }
@@ -69,9 +72,9 @@
                           IsCheckedChanged="@(v => Editor.SetExpires(v == true))">@T.ExpireEarlier</CheckBox>
                 @if (Editor.Expires)
                 {
-                    <CalendarDatePicker Id="send-expiry-date" AriaLabel="@T.ExpiryDate" Culture="@T.Culture"
+                    <div class="row expiry-time">
+                        <CalendarDatePicker Id="send-expiry-date" AriaLabel="@T.ExpiryDate" Culture="@T.Culture"
                                         SelectedDate="@Local(Editor.ExpiresAt).Date" SelectedDateChanged="ChooseExpiryDate" />
-                    <div class="row">
                         <NumericUpDown Id="send-expiry-hour" Class="send-time" AriaLabel="@T.ExpiryHour" FormatString="00"
                                        Value="@Local(Editor.ExpiresAt).Hour" ClipValueToMinMax="true" Minimum="0" Maximum="23"
                                        ValueChanged="ChooseExpiryHour" />
@@ -130,18 +133,20 @@
                 <text class="hint">@T.ServerNeverSees</text>
             </div>
 
-            @if (Editor.Problem is { } problem)
-            {
-                <text class="warning" id="send-problem">@problem</text>
-            }
-            <div class="row">
-                @if (Editor.Saving)
+            <div class="editor-footer">
+                @if (Editor.Problem is { } problem)
                 {
-                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.SavingSend" />
+                    <text class="warning" id="send-problem">@problem</text>
                 }
-                <div class="spacer"></div>
-                <Button Id="send-cancel" @onclick="Actions.CloseComposer">@T.Cancel</Button>
-                <Button Id="send-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@(Editor.Original is null ? T.CreateSend : T.Save)</Button>
+                <div class="dialog-footer">
+                    @if (Editor.Saving)
+                    {
+                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.SavingSend" />
+                    }
+                    <div class="spacer"></div>
+                    <Button Id="send-cancel" Class="quiet" @onclick="Actions.CloseComposer">@T.Cancel</Button>
+                    <Button Id="send-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@(Editor.Original is null ? T.CreateSend : T.Save)</Button>
+                </div>
             </div>
         </div>
     </FocusScope>

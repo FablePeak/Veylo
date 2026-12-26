@@ -1,42 +1,66 @@
-<div class="selection" id="selection">
+<div class="selection panel" id="selection">
     @{ _ = Revision.State.Value; _ = Selected.State.Value; }
-    <text class="title">@T.SelectedCount(Items.Count)</text>
-    @if (Items.All(item => item.IsDeleted))
-    {
-        <Button Id="bulk-restore" IsEnabled="@Writable" @onclick="Restore">@T.Restore</Button>
-        <Button Id="bulk-delete" IsEnabled="@Writable" @onclick="() => Actions.AskDeleteForever(Items)">@T.DeleteForever</Button>
-    }
-    else
-    {
-        <DropDownButton Id="bulk-move" MenuAriaLabel="@T.MoveToFolder" IsEnabled="@Writable">
-            @T.MoveToFolder
-            <Items>
-                <MenuFlyoutItem OnClick="@(_ => Move(null))">@T.NoFolder</MenuFlyoutItem>
-                @foreach (var folder in Folders)
-                {
-                    <MenuFlyoutItem @key="folder" OnClick="@(_ => Move(folder))">@folder</MenuFlyoutItem>
-                }
-            </Items>
-        </DropDownButton>
-        @if (CanShare)
+    <text class="record-title">@T.SelectedCount(Items.Count)</text>
+    <div class="selection-actions">
+        @if (Items.All(item => item.IsDeleted))
         {
-            <Button Id="bulk-share" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Share(Items))">@T.MoveToOrganization</Button>
-        }
-        @if (Items.All(item => item.IsArchived))
-        {
-            <Button Id="bulk-unarchive" IsEnabled="@Writable" @onclick="Unarchive">@T.Unarchive</Button>
+            <Button Id="bulk-restore" Class="quiet" IsEnabled="@Writable" @onclick="Restore">
+                <AppIcon Icon="IconName.History" />
+                <text>@T.Restore</text>
+            </Button>
+            <Button Id="bulk-delete" Class="quiet danger" IsEnabled="@Writable" @onclick="() => Actions.AskDeleteForever(Items)">
+                <AppIcon Icon="IconName.Trash" />
+                <text>@T.DeleteForever</text>
+            </Button>
         }
         else
         {
-            <Button Id="bulk-archive" IsEnabled="@Writable" @onclick="Archive">@T.ArchiveItem</Button>
+            <DropDownButton Id="bulk-move" Class="quiet" MenuAriaLabel="@T.MoveToFolder" IsEnabled="@Writable">
+                <AppIcon Icon="IconName.FolderInput" />
+                <text>@T.MoveToFolder</text>
+                <Items>
+                    <MenuFlyoutItem OnClick="@(_ => Move(null))">@T.NoFolder</MenuFlyoutItem>
+                    @foreach (var folder in Folders)
+                    {
+                        <MenuFlyoutItem @key="folder" OnClick="@(_ => Move(folder))">@folder</MenuFlyoutItem>
+                    }
+                </Items>
+            </DropDownButton>
+            @if (CanShare)
+            {
+                <Button Id="bulk-share" Class="quiet" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Share(Items))">
+                    <AppIcon Icon="IconName.Building" />
+                    <text>@T.MoveToOrganization</text>
+                </Button>
+            }
+            @if (Items.All(item => item.IsArchived))
+            {
+                <Button Id="bulk-unarchive" Class="quiet" IsEnabled="@Writable" @onclick="Unarchive">
+                    <AppIcon Icon="IconName.Upload" />
+                    <text>@T.Unarchive</text>
+                </Button>
+            }
+            else
+            {
+                <Button Id="bulk-archive" Class="quiet" IsEnabled="@Writable" @onclick="Archive">
+                    <AppIcon Icon="IconName.Archive" />
+                    <text>@T.ArchiveItem</text>
+                </Button>
+            }
+            <Button Id="bulk-trash" Class="quiet danger" IsEnabled="@Writable" @onclick="() => Actions.AskTrash(Items)">
+                <AppIcon Icon="IconName.Trash" />
+                <text>@T.MoveToTrash</text>
+            </Button>
         }
-        <Button Id="bulk-trash" IsEnabled="@Writable" @onclick="() => Actions.AskTrash(Items)">@T.MoveToTrash</Button>
-    }
+    </div>
     @if (Actions.Blocked(Items) is { } blocked)
     {
         <text class="hint">@blocked</text>
     }
-    <Button Id="bulk-clear" @onclick="Clear">@T.ClearSelection</Button>
+    <Button Id="bulk-clear" Class="quiet clear-selection" @onclick="Clear">
+        <AppIcon Icon="IconName.X" />
+        <text>@T.ClearSelection</text>
+    </Button>
 </div>
 
 @code {
@@ -95,6 +119,10 @@
     void Move(string? path) => _ = Actions.MoveAsync(Items, path);
 }
 
-<style>
-    .selection { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 320px; flex-shrink: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+<style global>
+    .selection { display: flex; flex-direction: column; flex-shrink: 0; gap: 12px; width: 360px; padding: 16px; overflow-y: auto; }
+    @media (max-width: 1099px) { .selection { width: 300px; } }
+    .selection-actions { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+    .selection-actions .aw-button { justify-content: flex-start; gap: 8px; width: 100%; padding: 0 8px; }
+    .selection .aw-button.clear-selection { align-self: flex-start; gap: 8px; margin-left: -8px; padding: 0 8px; }
 </style>

@@ -159,7 +159,7 @@ public sealed class EditingPageTests : IDisposable
         var page = Page();
         page.Select("Mail");
 
-        page.Click("trash");
+        page.Choose("more-actions", "Move to Trash");
         Assert.Contains("Move 1 item to Trash?", page.Text);
         page.Click("dialog-ok");
         Assert.Equal(["trash mail"], _source.Calls);
@@ -182,7 +182,7 @@ public sealed class EditingPageTests : IDisposable
         Login();
         var page = Page();
         page.Select("Mail");
-        page.Click("trash");
+        page.Choose("more-actions", "Move to Trash");
         page.Click("dialog-ok");
 
         page.Click("undo");
@@ -227,7 +227,7 @@ public sealed class EditingPageTests : IDisposable
         Assert.True(page.IsDisabled("new-item"));
         Assert.True(page.IsDisabled("new-folder"));
         Assert.True(page.IsDisabled("edit"));
-        Assert.True(page.IsDisabled("trash"));
+        Assert.True(page.IsDisabled("more-actions"));
         Assert.Contains("changes need a connection to your server", page.Text);
     }
 
@@ -251,7 +251,7 @@ public sealed class EditingPageTests : IDisposable
         var page = Page();
         page.Select("Mail");
 
-        page.Click("clone");
+        page.Choose("more-actions", "Clone");
         page.Click("editor-save");
 
         var edit = Assert.Single(_source.Created).Edit;

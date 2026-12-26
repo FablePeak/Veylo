@@ -1,6 +1,7 @@
 @using AwAUI.Platform
 @using Veylo.Tray
 <div class="@(App.ReduceTransparency ? "root opaque" : "root")" @onkeydown="OnKey">
+    <SharedStyles />
     @{ _ = Revision.State.Value; }
     @if (Settings is { } section)
     {
@@ -28,7 +29,7 @@
             <text class="@(notice.IsProblem ? "warning grow" : "grow")">@App.Text.SecurityNotice(notice)</text>
             @if (notice.Outcome is not null)
             {
-                <Button Id="dismiss-notice" @onclick="App.DismissNotice">@App.Text.Close</Button>
+                <Button Id="dismiss-notice" Class="quiet" @onclick="App.DismissNotice">@App.Text.Close</Button>
             }
         </div>
     }
@@ -118,38 +119,3 @@
     void CloseSettings() => Settings = null;
 }
 
-<style global>
-    .root { display: flex; flex-direction: column; height: 100%; }
-    .notice { position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 15; display: flex; align-items: center;
-              gap: 8px; padding: 8px 12px; background: var(--aw-surface); border: 1px solid var(--aw-border); border-radius: 8px; }
-    /* Reduce transparency: nothing of the page shows through behind a dialog. */
-    .root.opaque .overlay { background: var(--aw-bg); }
-    .centered { display: flex; flex-direction: column; align-items: center; height: 100%; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding: 24px; }
-    .card { display: flex; flex-direction: column; gap: 8px; width: 360px; flex-shrink: 0; margin: auto 0; }
-    .title { font-size: 24px; font-weight: 700; }
-    .subtitle { color: var(--aw-text-muted); }
-    .label { font-size: 12px; font-weight: 600; margin-top: 4px; }
-    .hint { font-size: 12px; color: var(--aw-text-muted); }
-    .row { display: flex; align-items: center; gap: 8px; }
-    .spacer { flex: 1; }
-
-    /* Dialogs and the item editor, which lie over the page. They are here because the page is
-       always there: a style block counts only once its component has been shown. */
-    .overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center;
-               justify-content: center; background: rgba(0, 0, 0, 0.45); padding: 16px; }
-    .dialog { display: flex; flex-direction: column; gap: 8px; width: 420px; max-height: 100%; padding: 16px;
-              background: var(--aw-surface); border: 1px solid var(--aw-border); border-radius: 8px; }
-    .dialog.editor { width: 560px; height: 100%; }
-    /* Import and export are as tall as what they show, and scroll when the window is small. */
-    .dialog.transfer { width: 520px; }
-    .dialog.transfer .editor-body { flex: 0 1 auto; }
-    .editor-body { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding-right: 8px; }
-    .editor-body > * { flex-shrink: 0; }
-    .group { display: flex; flex-direction: column; gap: 4px; }
-    .grow { flex: 1; min-width: 0; }
-    .match { width: 190px; }
-    .kind { width: 130px; }
-    .multiline { min-height: 72px; }
-    .warning { font-size: 12px; color: var(--aw-danger); }
-    .link { font-family: Consolas, monospace; word-break: break-all; }
-</style>

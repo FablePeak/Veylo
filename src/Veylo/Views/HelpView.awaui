@@ -1,9 +1,13 @@
-<div class="centered">
-    <div class="card settings" id="help-page">
-        <div class="row">
-            <Button Id="help-back" @onclick="OnBack">@T.Back</Button>
-            <text class="title grow">@T.Help</text>
-        </div>
+<div class="page-frame" id="help-page">
+    <div class="page-nav">
+        <Button Id="help-back" Class="quiet nav" @onclick="OnBack">
+            <AppIcon Icon="IconName.ArrowLeft" />
+            <text>@T.Back</text>
+        </Button>
+        <text class="title">@T.Help</text>
+    </div>
+    <div class="page-scroll">
+    <div class="panel page-body">
         <TextBox Id="help-filter" AriaLabel="@T.FindTopic" Watermark="@T.FindTopic" Text="@Query"
                  TextChanged="@(v => Query = v ?? "")" />
         @{ var shown = Shown(); }
@@ -14,13 +18,14 @@
         @foreach (var topic in shown)
         {
             <div @key="topic.Id" class="group topic">
-                <text class="label">@topic.Title</text>
-                <text>@topic.Body</text>
+                <text class="section-title">@topic.Title</text>
+                <text class="topic-body">@topic.Body</text>
             </div>
         }
         <div class="row">
-            <Button Id="help-shortcuts" @onclick="OnShortcuts">@T.ShowShortcuts</Button>
+            <Button Id="help-shortcuts" Class="quiet" @onclick="OnShortcuts">@T.ShowShortcuts</Button>
         </div>
+    </div>
     </div>
 </div>
 
@@ -48,4 +53,5 @@
 
 <style global>
     .topic { margin-top: 8px; }
+    .topic-body { line-height: 22px; }
 </style>

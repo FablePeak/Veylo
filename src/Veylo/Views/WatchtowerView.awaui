@@ -1,29 +1,33 @@
 <div class="watchtower" id="watchtower">
-    <div class="watch-header">
+    <div class="watch-header panel">
         <div class="watch-score">
-            <ProgressRing Value="@Math.Round(Report.Score * 100)" Maximum="100" IsIndeterminate="false" AriaLabel="@T.WatchtowerScore" />
+            <ProgressRing Value="@Math.Round(Report.Score * 100)" Maximum="100" IsIndeterminate="false" Diameter="64" Thickness="6"
+                          AriaLabel="@T.WatchtowerScore" />
             <text class="watch-number" id="watch-score">@Math.Round(Report.Score * 100)</text>
         </div>
         <div class="watch-summary">
             <text class="title">@T.Watchtower</text>
             <text id="watch-count">@T.NeedAttention(Report.ProblemCount, Report.Logins.Count)</text>
-            <div class="row">
-                <Button Id="check-breaches" IsAccent="true"
-                        IsEnabled="@(App.CanCheckBreaches && !App.IsCheckingBreaches && Report.Logins.Count > 0)"
-                        @onclick="Check">@(App.Breaches is null ? T.CheckForBreaches : T.CheckAgain)</Button>
-                @if (App.IsCheckingBreaches)
-                {
-                    <text class="hint">@T.CheckingBreaches</text>
-                }
-                else if (App.BreachesCheckedAt is { } checkedAt)
-                {
-                    <text class="hint" id="breaches-checked">@T.BreachesCheckedAt(checkedAt.ToLocalTime().ToString("g", T.Culture))</text>
-                }
-            </div>
             <text class="hint">@(App.CanCheckBreaches ? T.BreachPrivacy : T.BreachesUnavailable)</text>
             @if (App.BreachCheckFailed)
             {
-                <text class="error" id="breach-failed">@T.BreachCheckFailed</text>
+                <text class="warning" id="breach-failed">@T.BreachCheckFailed</text>
+            }
+        </div>
+        <div class="watch-check">
+            <Button Id="check-breaches" IsAccent="true"
+                    IsEnabled="@(App.CanCheckBreaches && !App.IsCheckingBreaches && Report.Logins.Count > 0)"
+                    @onclick="Check">@(App.Breaches is null ? T.CheckForBreaches : T.CheckAgain)</Button>
+            @if (App.IsCheckingBreaches)
+            {
+                <div class="row">
+                    <ProgressRing IsIndeterminate="true" Diameter="14" Thickness="2" AriaLabel="@T.CheckingBreaches" />
+                    <text class="hint">@T.CheckingBreaches</text>
+                </div>
+            }
+            else if (App.BreachesCheckedAt is { } checkedAt)
+            {
+                <text class="hint" id="breaches-checked">@T.BreachesCheckedAt(checkedAt.ToLocalTime().ToString("g", T.Culture))</text>
             }
         </div>
     </div>
@@ -32,13 +36,14 @@
     {
         <div class="row">
             <text class="heading">@T.IssueTitle(only)</text>
-            <Button Id="watch-show-all" @onclick="ShowEveryIssue">@T.ShowAllIssues</Button>
+            <Button Id="watch-show-all" Class="quiet" @onclick="ShowEveryIssue">@T.ShowAllIssues</Button>
         </div>
     }
 
     @if (Rows.Count == 0)
     {
-        <div class="watch-empty" id="watch-empty">
+        <div class="watch-empty panel" id="watch-empty">
+            <AppIcon Icon="IconName.ShieldCheck" />
             @if (Only is { } asked)
             {
                 <text class="hint">@(asked == WatchtowerIssue.Breached && App.Breaches is null ? T.RunChecksFirst : T.NoIssuesFound)</text>
@@ -52,8 +57,10 @@
     }
     else
     {
-        <ItemsRepeater ItemsSource="@Rows" ItemHeight="56" ItemKey="KeyOf" ItemTemplate="Row"
-                       Style="flex: 1; min-height: 0;" />
+        <div class="watch-list panel">
+            <ItemsRepeater ItemsSource="@Rows" ItemHeight="56" ItemKey="KeyOf" ItemTemplate="Row" Plain="true"
+                           Style="flex: 1; min-height: 0;" />
+        </div>
     }
 </div>
 
@@ -143,17 +150,21 @@
 }
 
 <style global>
-    .watchtower { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 8px; padding: 0 8px; }
-    .watch-header { display: flex; gap: 16px; align-items: center; flex-shrink: 0; }
-    .watch-score { display: flex; flex-direction: column; align-items: center; width: 72px; flex-shrink: 0; gap: 4px; }
-    .watch-number { font-size: 22px; font-weight: 700; }
+    .watchtower { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 8px; }
+    .watch-header { display: flex; flex-shrink: 0; align-items: center; gap: 16px; padding: 16px; }
+    .watch-score { position: relative; flex-shrink: 0; width: 64px; height: 64px; }
+    .watch-number { position: absolute; top: 0; left: 0; width: 64px; line-height: 64px; text-align: center; font-size: 18px; font-weight: 600; }
     .watch-summary { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
-    .watch-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px; }
-    .watch-row { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; height: 56px; padding: 0 8px; border-bottom: 1px solid var(--aw-border); }
-    .watch-heading { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; box-sizing: border-box; height: 56px; padding: 0 8px 6px; }
+    .watch-check { display: flex; flex-shrink: 0; flex-direction: column; align-items: flex-end; gap: 4px; }
+    .watch-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px; }
+    .watch-empty .app-icon { width: 24px; height: 24px; color: var(--aw-success); }
+    .watch-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+    .watch-row { display: flex; align-items: center; gap: 4px; width: 100%; box-sizing: border-box; height: 56px; padding: 0 12px; border-bottom: 1px solid var(--aw-border); }
+    .watch-row > .aw-checkbox { margin-right: 8px; }
+    .watch-heading { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; box-sizing: border-box; height: 56px; padding: 0 12px 6px; }
     .watch-title { font-weight: 600; }
-    .watch-advice { font-size: 12px; opacity: 0.75; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .watch-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .watch-advice { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--aw-text-muted); }
+    .watch-names { display: flex; flex-direction: column; flex: 1; min-width: 0; margin-right: 8px; }
     .watch-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .watch-detail { font-size: 12px; opacity: 0.75; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .watch-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--aw-text-muted); }
 </style>

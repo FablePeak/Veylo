@@ -23,7 +23,11 @@ public closed record AccountDialog
     }
 
     /// <summary>A yes or no before something that cannot be undone. The message names what it happens to.</summary>
-    public sealed record Confirm(string Title, string Message, string Button, Func<Task> Action) : AccountDialog;
+    public sealed record Confirm(string Title, string Message, string Button, Func<Task> Action) : AccountDialog
+    {
+        /// <summary>Whether agreeing takes something away: the button for it is red.</summary>
+        public bool Deletes { get; init; }
+    }
 
     public sealed record TurnOff(int Provider) : AccountDialog;
 

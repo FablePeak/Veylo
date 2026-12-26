@@ -1,8 +1,8 @@
-<div class="group">
+<div class="form">
     <text class="hint">@T.SharedSitesHelp</text>
     @if (Model.Rules is { } rules)
     {
-        <text class="subheading">@T.YourGroups</text>
+        <text class="section-title">@T.YourGroups</text>
         @if (rules.Custom.Count == 0)
         {
             <text class="hint">@T.NoGroups</text>
@@ -14,8 +14,8 @@
             <div @key="sites" class="entry">
                 <div class="row">
                     <text class="grow">@sites</text>
-                    <Button AriaLabel="@T.EditNamed(sites)" @onclick="() => Edit(index, sites)">@T.Edit</Button>
-                    <Button AriaLabel="@T.RemoveNamed(sites)" @onclick="() => Model.AskRemoveGroup(index)">@T.Remove</Button>
+                    <IconButton Icon="IconName.Pencil" Label="@T.EditNamed(sites)" Click="@(() => Edit(index, sites))" />
+                    <IconButton Icon="IconName.Trash" Label="@T.RemoveNamed(sites)" Click="@(() => Model.AskRemoveGroup(index))" />
                 </div>
             </div>
         }
@@ -26,15 +26,15 @@
             <Button Id="group-save" IsEnabled="@(Sites.Trim().Length > 0)" @onclick="SaveGroup">@(Editing < 0 ? T.AddGroup : T.UpdateGroup)</Button>
             @if (Editing >= 0)
             {
-                <Button Id="group-cancel" @onclick="CancelEdit">@T.Cancel</Button>
+                <Button Id="group-cancel" Class="quiet" @onclick="CancelEdit">@T.Cancel</Button>
             }
         </div>
 
         <div class="row">
-            <text class="subheading grow">@T.BuiltInGroups</text>
+            <text class="section-title grow">@T.BuiltInGroups</text>
             @if (rules.BuiltIn.Any(group => group.Excluded))
             {
-                <Button Id="turn-all-on" @onclick="Model.TurnAllOn">@T.TurnAllOn</Button>
+                <Button Id="turn-all-on" Class="quiet" @onclick="Model.TurnAllOn">@T.TurnAllOn</Button>
             }
         </div>
         @foreach (var group in rules.BuiltIn)

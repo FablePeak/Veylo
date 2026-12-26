@@ -148,6 +148,7 @@ public sealed class VaultPageTests : IDisposable
 
     AwAUI.UI.Element Sidebar(string text) => _page.All().First(e => e.TextContent.Trim() == text);
 
-    AwAUI.UI.Element DetailButton(string text) =>
-        PageHost.Descendants(_page.ById("detail")).First(e => e.TextContent.Trim() == text && e.HasClass("aw-button"));
+    // The buttons of a field are icons: their names say what they do to which field.
+    AwAUI.UI.Element DetailButton(string verb) =>
+        PageHost.Descendants(_page.ById("detail")).First(e => e.GetAttribute("aria-label") == verb + " Password" && e.Tag == "button");
 }

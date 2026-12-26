@@ -1,19 +1,26 @@
 @using System.ComponentModel
-<div class="centered">
+<div class="page-frame" id="account-page">
     @{ _ = Revision.State.Value; _ = Changes; }
-    <div class="account-page" id="account-page">
-        <div class="row">
-            <Button Id="account-back" @onclick="OnBack">@T.Back</Button>
-            <text class="title grow">@T.AccountTitle</text>
-        </div>
+    <div class="page-nav">
+        <Button Id="account-back" Class="quiet nav" @onclick="OnBack">
+            <AppIcon Icon="IconName.ArrowLeft" />
+            <text>@T.Back</text>
+        </Button>
+        <text class="title">@T.AccountTitle</text>
+        @if (Current() is { } shown)
+        {
+            <text class="hint account-email">@shown.Email</text>
+        }
+    </div>
+    <div class="page-scroll">
+    <div class="panel page-body">
         @if (Current() is { } model)
         {
-            <text class="hint">@model.Email</text>
-            <div class="row sections">
-                <Button Id="section-security" IsAccent="@(model.Section == AccountSection.Security)" @onclick="ShowSecurity">@T.Security</Button>
-                <Button Id="section-emergency" IsAccent="@(model.Section == AccountSection.Emergency)" @onclick="ShowEmergency">@T.EmergencyAccess</Button>
-                <Button Id="section-domains" IsAccent="@(model.Section == AccountSection.Domains)" @onclick="ShowDomains">@T.SharedSites</Button>
-                <Button Id="section-events" IsAccent="@(model.Section == AccountSection.Events)" @onclick="ShowEvents">@T.EventLog</Button>
+            <div class="row segments">
+                <Button Id="section-security" Class="@(model.Section == AccountSection.Security ? "on" : "")" @onclick="ShowSecurity">@T.Security</Button>
+                <Button Id="section-emergency" Class="@(model.Section == AccountSection.Emergency ? "on" : "")" @onclick="ShowEmergency">@T.EmergencyAccess</Button>
+                <Button Id="section-domains" Class="@(model.Section == AccountSection.Domains ? "on" : "")" @onclick="ShowDomains">@T.SharedSites</Button>
+                <Button Id="section-events" Class="@(model.Section == AccountSection.Events ? "on" : "")" @onclick="ShowEvents">@T.EventLog</Button>
             </div>
             @if (model.Problem.Length > 0)
             {
@@ -43,6 +50,7 @@
         {
             <text class="hint" id="account-locked">@T.UnlockToManage</text>
         }
+    </div>
     </div>
     @if (Current() is { Dialog: { } dialog } open)
     {
@@ -110,11 +118,10 @@
 }
 
 <style global>
-    .account-page { display: flex; flex-direction: column; gap: 8px; width: 620px; flex-shrink: 0; }
-    .sections { flex-wrap: wrap; }
-    .subheading { font-size: 14px; font-weight: 700; margin-top: 12px; }
+    .account-email { padding: 0 8px; word-break: break-all; }
     .entry { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--aw-border); padding-top: 8px; }
-    .phrase-words { font-family: Consolas, monospace; font-size: 15px; word-break: break-all; }
-    .dialog-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
+    .entry.line { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .event-time { flex-shrink: 0; width: 128px; font-size: 12px; color: var(--aw-text-muted); }
+    .dialog-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; }
     .dialog-body > * { flex-shrink: 0; }
 </style>

@@ -31,7 +31,7 @@
                 {
                     <text class="warning">@T.WrongMasterPassword</text>
                 }
-                <div class="row"><Button Id="their-confirm" IsEnabled="@(Password.Length > 0)" @onclick="() => Confirm(item)">@T.Continue</Button></div>
+                <div class="row"><Button Id="their-confirm" Class="accent" IsEnabled="@(Password.Length > 0)" @onclick="() => Confirm(item)">@T.Continue</Button></div>
             }
         </div>
     }

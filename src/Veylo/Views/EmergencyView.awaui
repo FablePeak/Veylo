@@ -1,7 +1,7 @@
-<div class="group">
+<div class="form">
     <text class="hint">@T.EmergencyHelp</text>
 
-    <text class="subheading">@T.TrustedContacts</text>
+    <text class="section-title">@T.TrustedContacts</text>
     @if (Model.Trusted is { } trusted)
     {
         @if (trusted.Count == 0)
@@ -10,9 +10,11 @@
         }
         @foreach (var contact in trusted)
         {
-            <div @key="contact.Id" class="entry">
-                <text>@AccountViewModel.NameOf(contact)</text>
-                <text class="hint">@T.ContactSummary(contact.Takeover, contact.WaitDays, contact.Status)</text>
+            <div @key="contact.Id" class="entry line">
+                <div class="setting-text">
+                    <text>@AccountViewModel.NameOf(contact)</text>
+                    <text class="hint">@T.ContactSummary(contact.Takeover, contact.WaitDays, contact.Status)</text>
+                </div>
                 <div class="row">
                     @switch (contact.Status)
                     {
@@ -30,8 +32,7 @@
                             <Button @key="5" AriaLabel="@T.RevokeNamed(contact.Email)" @onclick="() => Revoke(contact)">@T.Revoke</Button>
                             break;
                     }
-                    <div class="spacer"></div>
-                    <Button AriaLabel="@T.RemoveNamed(contact.Email)" @onclick="() => Remove(contact)">@T.Remove</Button>
+                    <IconButton Icon="IconName.Trash" Label="@T.RemoveNamed(contact.Email)" Click="@(() => Remove(contact))" />
                 </div>
             </div>
         }
@@ -42,7 +43,7 @@
     }
     <div class="row"><Button Id="add-contact" @onclick="Add">@T.AddContact</Button></div>
 
-    <text class="subheading">@T.VaultsThatTrustYou</text>
+    <text class="section-title">@T.VaultsThatTrustYou</text>
     @if (Model.Grantors is { } grantors)
     {
         @if (grantors.Count == 0)
@@ -51,9 +52,11 @@
         }
         @foreach (var contact in grantors)
         {
-            <div @key="contact.Id" class="entry">
-                <text>@AccountViewModel.NameOf(contact)</text>
-                <text class="hint">@T.ContactSummary(contact.Takeover, contact.WaitDays, contact.Status)</text>
+            <div @key="contact.Id" class="entry line">
+                <div class="setting-text">
+                    <text>@AccountViewModel.NameOf(contact)</text>
+                    <text class="hint">@T.ContactSummary(contact.Takeover, contact.WaitDays, contact.Status)</text>
+                </div>
                 <div class="row">
                     @switch (contact.Status)
                     {

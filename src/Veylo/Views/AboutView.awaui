@@ -1,8 +1,13 @@
 @using System.Reflection
 
 <div class="group" id="about">
-    <text class="title section">@T.AppName</text>
-    <text class="hint">@T.AboutTagline</text>
+    <div class="row about-head">
+        <AppMark />
+        <div class="group">
+            <text class="record-title">@T.AppName</text>
+            <text class="hint">@T.AboutTagline</text>
+        </div>
+    </div>
     <text id="about-version">@T.VersionNumber(Version)</text>
     <text class="hint">@T.LicenseLine</text>
     <text class="hint">@T.NotAffiliated</text>
@@ -10,7 +15,7 @@
     <div class="row">
         <Button Id="about-help" @onclick="OnHelp">@T.Help</Button>
         <Button Id="about-shortcuts" @onclick="OnShortcuts">@T.ShowShortcuts</Button>
-        <Button Id="about-source" @onclick="OpenSource">@T.SourceCode</Button>
+        <Button Id="about-source" Class="quiet" @onclick="OpenSource">@T.SourceCode</Button>
     </div>
 </div>
 

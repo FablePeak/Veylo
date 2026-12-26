@@ -71,6 +71,8 @@ sealed class VeyloApplication : Application
     {
         options.Title = "Veylo";
         options.Size = new Size(1240, 820);
+        options.MinWidth = 880;
+        options.MinHeight = 560;
     }
 
     AppServices DemoServices(TempAttachments attachments) => new()

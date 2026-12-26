@@ -5,14 +5,16 @@
         <div @key="header.Name" class="row">
             <text class="grow">@header.Name</text>
             <text class="hint">••••••</text>
-            <Button AriaLabel="@T.RemoveNamed(header.Name)" @onclick="() => Removing = header.Name">@T.Remove</Button>
+            <Button Class="quiet danger" AriaLabel="@T.RemoveNamed(header.Name)" @onclick="() => Removing = header.Name">@T.Remove</Button>
         </div>
         @if (Removing == header.Name)
         {
-            <text @key="@("ask-" + header.Name)" class="warning">@T.RemoveHeaderMessage(header.Name)</text>
-            <div @key="@("confirm-" + header.Name)" class="row">
-                <Button Id="confirm-remove-header" @onclick="() => Remove(header)">@T.Remove</Button>
-                <Button @onclick="Keep">@T.Cancel</Button>
+            <div @key="@("ask-" + header.Name)" class="ask">
+                <text class="warning">@T.RemoveHeaderMessage(header.Name)</text>
+                <div class="row">
+                    <Button Id="confirm-remove-header" Class="danger-fill" @onclick="() => Remove(header)">@T.Remove</Button>
+                    <Button Class="quiet" @onclick="Keep">@T.Cancel</Button>
+                </div>
             </div>
         }
     }

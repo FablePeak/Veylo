@@ -2,14 +2,15 @@
 @using Veylo.Tray
 <FocusScope Trapped="true" Loop="true">
     <div class="palette" id="palette" role="dialog" aria-label="@T.SearchAndCommands" tabindex="-1" @onkeydown="OnKey">
+        <SharedStyles />
         @{ _ = Revision.State.Value; }
-        <TextBox Id="palette-search" AriaLabel="@T.PalettePlaceholder" Watermark="@T.PalettePlaceholder"
-                 Text="@Palette.Query" TextChanged="@(v => Palette.Query = v)" />
+        <TextBox Id="palette-search" Class="palette-search" AriaLabel="@T.PalettePlaceholder" Watermark="@T.PalettePlaceholder"
+                 InnerLeftContent="@(new AppIcon { Icon = IconName.Search })" Text="@Palette.Query" TextChanged="@(v => Palette.Query = v)" />
         @if (Palette.LargeType is { } large)
         {
             <div class="p-large">
                 <LargeTypeView Value="@large" T="@T" />
-                <Button Id="palette-back" @onclick="Palette.Back">@T.Back</Button>
+                <Button Id="palette-back" Class="quiet" @onclick="Palette.Back">@T.Back</Button>
             </div>
         }
         else
@@ -29,23 +30,31 @@
                             {
                                 @if (IconsOn && item.Value.Host is { } host && EnvironmentOf(item.Value) is { } environment)
                                 {
-                                    <SiteIcon @key="host" Store="@(App.Services.Icons!)" Host="@host" Environment="@environment" />
+                                    <SiteIcon @key="host" Store="@(App.Services.Icons!)" Host="@host" Environment="@environment"
+                                              Fallback="@Icons.Of(item.Value.Kind)" />
                                 }
                                 else
                                 {
-                                    <div class="p-no-icon"></div>
+                                    <AppIcon Icon="@Icons.Of(item.Value.Kind)" />
                                 }
                                 <text class="p-name">@item.Value.Name</text>
                                 <text class="p-detail">@(item.Value.Username ?? VaultViewModel.KindName(item.Value.Kind, T))</text>
-                                <Button Class="p-actions" AriaLabel="@($"{T.Actions}: {item.Value.Name}")" @onclick="() => ShowActions(at)">⋯</Button>
+                                <AwAUI.UI.Button class="aw-button icon-button p-actions" aria-label="@($"{T.Actions}: {item.Value.Name}")" @onclick="() => ShowActions(at)">
+                                    <AppIcon Icon="IconName.Ellipsis" />
+                                </AwAUI.UI.Button>
                             }
                             else if (entry is PaletteEntry.Command command)
                             {
+                                <AppIcon Icon="@CommandIcon(command.Value.Id)" />
                                 <text class="p-name">@command.Value.Title(T)</text>
-                                <text class="p-detail">@(command.Value.Shortcut ?? "")</text>
+                                @if (command.Value.Shortcut is { Length: > 0 } shortcut)
+                                {
+                                    <text class="keycap">@shortcut</text>
+                                }
                             }
                             else if (entry is PaletteEntry.Generated generated)
                             {
+                                <AppIcon Icon="IconName.RefreshCw" />
                                 <text class="p-name mono">@generated.Value</text>
                                 <text class="p-detail">Enter · Ctrl+Enter</text>
                             }
@@ -58,7 +67,15 @@
                 }
             </div>
         }
-        <text class="p-keys">@(Palette.ActionsFor is null ? T.PaletteKeys : T.ActionKeys)</text>
+        <div class="p-keys">
+            @foreach (var (key, what) in Hints)
+            {
+                <div @key="key" class="p-hint">
+                    <text class="keycap">@key</text>
+                    <text>@what</text>
+                </div>
+            }
+        </div>
     </div>
 </FocusScope>
 
@@ -78,6 +95,41 @@
 
     ServerEnvironment? EnvironmentOf(VaultItem item) =>
         App.Sources.FirstOrDefault(source => source.Account.Id == item.AccountId)?.Account.Environment;
+
+    // "Enter run" is a key and what it does.
+    IEnumerable<(string Key, string What)> Hints =>
+        (Palette.ActionsFor is null ? T.PaletteKeys : T.ActionKeys).Split(" · ").Select(part =>
+            part.Split(' ', 2) is [var key, var what] ? (key, what) : (part, ""));
+
+    static IconName CommandIcon(string id) => id switch
+    {
+        "ssh" => IconName.Terminal,
+        "username" or "password" or "code" or "notes" or "copy-site" or "copy-new-password" => IconName.Copy,
+        "open-site" => IconName.ExternalLink,
+        "large-type" => IconName.Scaling,
+        "show-item" or "show" => IconName.Monitor,
+        "show-all" => IconName.Search,
+        "edit" => IconName.Pencil,
+        "favorite" => IconName.Star,
+        "trash" => IconName.Trash,
+        "new-folder" => IconName.FolderPlus,
+        "new-send" => IconName.Send,
+        "import" => IconName.Upload,
+        "export" => IconName.Download,
+        "sync" => IconName.RefreshCw,
+        "unlock" => IconName.KeyRound,
+        "codes" => IconName.Timer,
+        "watchtower" => IconName.ShieldCheck,
+        "add-account" => IconName.UserPlus,
+        "shortcuts" => IconName.Keyboard,
+        "help" => IconName.Info,
+        _ when id.StartsWith("field-", StringComparison.Ordinal) => IconName.Copy,
+        _ when id.StartsWith("new-", StringComparison.Ordinal) || id == "create-typed" => IconName.Plus,
+        _ when id.StartsWith("setting", StringComparison.Ordinal) => IconName.Settings,
+        _ when id.StartsWith("lock", StringComparison.Ordinal) => IconName.Lock,
+        _ when id.StartsWith("go-", StringComparison.Ordinal) => IconName.LayoutGrid,
+        _ => IconName.Ellipsis,
+    };
 
     static string KeyOf(PaletteEntry entry, int index) => entry switch
     {
@@ -178,17 +230,21 @@
 }
 
 <style global>
-    .palette { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 10px; background: var(--aw-surface);
+    .palette { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; background: var(--aw-surface);
                border: 1px solid var(--aw-border); }
-    .p-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
-    .p-section { font-size: 11px; font-weight: 600; color: var(--aw-text-muted); padding: 6px 8px 2px; flex-shrink: 0; }
-    .p-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px; border-radius: 4px; flex-shrink: 0; cursor: pointer; }
-    .p-row:hover { background: var(--aw-control); }
-    .p-row.selected { background: var(--aw-control-hover); }
+    .aw-textbox.palette-search { flex-shrink: 0; min-height: 44px; border-width: 0 0 1px; border-color: var(--aw-border); border-radius: 0; outline: none; }
+    .aw-textbox.palette-search:hover { border-color: var(--aw-border); }
+    .aw-textbox.palette-search:focus-within { border-color: var(--aw-accent); outline: none; }
+    .p-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
+    .p-section { font-size: 12px; font-weight: 600; color: var(--aw-text-muted); padding: 8px 8px 4px; flex-shrink: 0; }
+    .p-row { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 8px; border-radius: 4px; flex-shrink: 0; cursor: pointer; }
+    .p-row > .app-icon { color: var(--aw-text-muted); }
+    .p-row:hover { background: var(--v-hover); }
+    .p-row.selected { background: var(--v-selected); }
     .p-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .p-name.mono { font-family: Consolas, monospace; }
+    .p-name.mono { font-family: var(--v-mono); }
     .p-detail { font-size: 12px; color: var(--aw-text-muted); max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .p-no-icon { width: 16px; flex-shrink: 0; }
     .p-large { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; flex: 1; min-height: 0; }
-    .p-keys { font-size: 11px; color: var(--aw-text-muted); flex-shrink: 0; }
+    .p-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; flex-shrink: 0; padding: 6px 8px 0; border-top: 1px solid var(--aw-border); font-size: 12px; color: var(--aw-text-muted); }
+    .p-hint { display: flex; align-items: center; gap: 4px; }
 </style>

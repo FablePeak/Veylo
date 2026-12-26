@@ -1,6 +1,8 @@
+<div class="before-vault">
 <div class="centered">
     @{ _ = Revision.State.Value; }
-    <div class="card">
+    <div class="card signin">
+        <AppMark />
         <text class="title">@Title</text>
         <text class="subtitle">@Subtitle</text>
 
@@ -15,7 +17,7 @@
                 <TextBox Id="server-url" AriaLabel="@T.ServerUrl" Watermark="https://vault.example.com"
                          Text="@SignIn.ServerUrl" TextChanged="ServerUrlChanged" />
                 <text class="hint">@ServerStatusText</text>
-                <Button Id="custom-toggle" @onclick="ToggleCustom">@T.CustomEnvironment</Button>
+                <div class="row"><Button Id="custom-toggle" Class="link-button" @onclick="ToggleCustom">@T.CustomEnvironment</Button></div>
                 @if (ShowCustom)
                 {
                     <text class="hint">@T.CustomEnvironmentHelp</text>
@@ -45,7 +47,7 @@
                 }
                 else
                 {
-                    <Button Id="show-headers" @onclick="() => ShowHeaders = true">@T.ExtraHeaders</Button>
+                    <div class="row"><Button Id="show-headers" Class="link-button" @onclick="() => ShowHeaders = true">@T.ExtraHeaders</Button></div>
                 }
             }
 
@@ -56,12 +58,12 @@
 
         @if (NeedsPassword)
         {
-            <div class="row">
+            <div class="row field-label">
                 <text class="label">@T.MasterPassword</text>
                 <div class="spacer"></div>
                 @if (IsFirstStep)
                 {
-                    <Button Id="forgot" @onclick="Hint">@T.ForgotPassword</Button>
+                    <Button Id="forgot" Class="link-button" @onclick="Hint">@T.ForgotPassword</Button>
                 }
             </div>
             <TextBox Id="password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@SignIn.Password"
@@ -70,11 +72,11 @@
         else
         {
             <text class="label">@T.VerificationCode</text>
-            <TextBox Id="code" AriaLabel="@T.VerificationCode" Text="@SignIn.Code"
+            <TextBox Id="code" Class="code-box" AriaLabel="@T.VerificationCode" Text="@SignIn.Code"
                      TextChanged="@(v => SignIn.Code = v)" OnSubmit="@(_ => Submit())" />
             @if (Phase is AppPhase.DeviceVerification)
             {
-                <Button Id="resend" @onclick="Resend">@T.ResendCode</Button>
+                <div class="row"><Button Id="resend" Class="link-button" @onclick="Resend">@T.ResendCode</Button></div>
             }
         }
 
@@ -87,11 +89,11 @@
             <InfoBar Severity="InfoBarSeverity.Informational" Message="@SignIn.Notice" IsOpen="true" IsClosable="false" />
         }
 
-        <div class="row">
-            <Button Id="submit" IsAccent="true" IsEnabled="@(!SignIn.IsBusy)" @onclick="Submit">@SubmitText</Button>
+        <div class="submit-row">
+            <Button Id="submit" Class="wide" IsAccent="true" IsEnabled="@(!SignIn.IsBusy)" @onclick="Submit">@SubmitText</Button>
             @if (SignIn.IsBusy)
             {
-                <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
             }
         </div>
 
@@ -100,12 +102,16 @@
             <text class="label">@T.ApproveOnDevice</text>
             <text class="hint">@T.CheckPhrase</text>
             <text class="phrase">@string.Join("-", phrase)</text>
-            <Button Id="cancel-device" @onclick="CancelWaiting">@T.Cancel</Button>
+            <div class="row">
+                <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                <div class="spacer"></div>
+                <Button Id="cancel-device" Class="quiet" @onclick="CancelWaiting">@T.Cancel</Button>
+            </div>
         }
         else if (IsFirstStep && SignIn.IsWaitingForBrowser)
         {
             <text class="hint">@T.SsoWaiting</text>
-            <Button Id="cancel-sso" @onclick="CancelWaiting">@T.Cancel</Button>
+            <Button Id="cancel-sso" Class="wide" @onclick="CancelWaiting">@T.Cancel</Button>
         }
         else if (IsFirstStep)
         {
@@ -116,24 +122,29 @@
                          TextChanged="@(v => SignIn.SsoIdentifier = v)" />
                 <text class="hint">@T.SsoIdentifierHelp</text>
                 <text class="hint">@T.SsoLinkNotice</text>
-                <Button Id="sso" IsEnabled="@(!SignIn.IsBusy)" @onclick="Sso">@T.LogInWithSso</Button>
+                <Button Id="sso" Class="wide" IsEnabled="@(!SignIn.IsBusy)" @onclick="Sso">@T.LogInWithSso</Button>
             }
-            <Button Id="device-login" IsEnabled="@(!SignIn.IsBusy)" @onclick="Device">@T.LogInWithDevice</Button>
+            <Button Id="device-login" Class="wide" IsEnabled="@(!SignIn.IsBusy)" @onclick="Device">@T.LogInWithDevice</Button>
         }
 
-        <div class="row">
-            @if (!IsFirstStep)
-            {
-                <Button Id="back" @onclick="GoBack">@T.Back</Button>
-            }
-            else if (App.Accounts.Count > 0)
-            {
-                <Button Id="cancel-add" @onclick="CancelAdd">@T.Cancel</Button>
-            }
-            <div class="spacer"></div>
-            <Button Id="settings" @onclick="OnSettings">@T.Settings</Button>
-        </div>
+        @if (!IsFirstStep || App.Accounts.Count > 0)
+        {
+            <div class="card-foot">
+                @if (!IsFirstStep)
+                {
+                    <Button Id="back" Class="quiet" @onclick="GoBack">@T.Back</Button>
+                }
+                else
+                {
+                    <Button Id="cancel-add" Class="quiet" @onclick="CancelAdd">@T.Cancel</Button>
+                }
+            </div>
+        }
     </div>
+</div>
+<div class="corner">
+    <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Side="Side.Bottom" Click="OnSettings" />
+</div>
 </div>
 
 @code {
@@ -213,6 +224,3 @@
     void CancelAdd() => App.CancelAddAccount();
 }
 
-<style>
-    .phrase { font-family: monospace; font-weight: 600; }
-</style>

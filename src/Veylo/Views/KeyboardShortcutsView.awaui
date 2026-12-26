@@ -1,9 +1,13 @@
-<div class="centered">
-    <div class="card settings" id="keys-page">
-        <div class="row">
-            <Button Id="keys-back" @onclick="OnBack">@T.Back</Button>
-            <text class="title grow">@T.ShowShortcuts</text>
-        </div>
+<div class="page-frame" id="keys-page">
+    <div class="page-nav">
+        <Button Id="keys-back" Class="quiet nav" @onclick="OnBack">
+            <AppIcon Icon="IconName.ArrowLeft" />
+            <text>@T.Back</text>
+        </Button>
+        <text class="title">@T.ShowShortcuts</text>
+    </div>
+    <div class="page-scroll">
+    <div class="panel page-body">
         <TextBox Id="keys-filter" AriaLabel="@T.FindShortcut" Watermark="@T.FindShortcut" Text="@Query"
                  TextChanged="@(v => Query = v ?? "")" />
         @{ var shown = Shown(); }
@@ -14,16 +18,17 @@
         @foreach (var group in shown)
         {
             <div @key="group.Title" class="group">
-                <text class="label">@group.Title</text>
+                <text class="section-title">@group.Title</text>
                 @foreach (var (keys, what) in group.Rows)
                 {
-                    <div @key="@(keys + what)" class="row">
+                    <div @key="@(keys + what)" class="row key-row">
                         <text class="grow">@what</text>
-                        <text class="hint">@keys</text>
+                        <text class="keycap">@keys</text>
                     </div>
                 }
             </div>
         }
+    </div>
     </div>
 </div>
 

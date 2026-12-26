@@ -29,12 +29,11 @@
                     }
                     else
                     {
-                        <div class="row">
+                        <div class="drop-area">
+                            <AppIcon Icon="IconName.Upload" />
                             <Button Id="import-choose" IsAccent="true" IsEnabled="@(Importer.Source is not null && !Importer.Busy)"
                                     @onclick="Choose">@T.ChooseImportFile</Button>
                             <text class="hint">@T.ImportFileKinds</text>
-                        </div>
-                        <div class="row">
                             <text class="hint">@T.OrDropFile</text>
                         </div>
                     }
@@ -51,7 +50,7 @@
                     <div class="group" id="import-counts">
                         @foreach (var line in Counts)
                         {
-                            <text @key="line">@line</text>
+                            <div @key="line" class="count-row"><text>@line</text></div>
                         }
                     </div>
                     @if (Importer.DuplicateCount > 0)
@@ -100,11 +99,10 @@
                 }
             </div>
 
-            <div class="row">
-                <div class="spacer"></div>
+            <div class="dialog-footer">
                 @if (Importer.Stage == ImportStage.Choose)
                 {
-                    <Button Id="import-cancel" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                    <Button Id="import-cancel" Class="quiet" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
                     @if (Importer.NeedsPassword)
                     {
                         <Button Id="import-continue" IsAccent="true" IsEnabled="@(Importer.FilePassword.Length > 0 && !Importer.Busy)"
@@ -113,8 +111,8 @@
                 }
                 else if (Importer.Stage == ImportStage.Preview)
                 {
-                    <Button Id="import-cancel" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
-                    <Button Id="import-back" @onclick="Importer.Back">@T.Back</Button>
+                    <Button Id="import-cancel" Class="quiet" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                    <Button Id="import-back" Class="quiet" @onclick="Importer.Back">@T.Back</Button>
                     <Button Id="import-run" IsAccent="true"
                             IsEnabled="@(Importer.Included.Count > 0 && Importer.Source is { CanWrite: true })"
                             @onclick="Run">@T.ImportCount(Importer.Included.Count)</Button>

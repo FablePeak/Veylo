@@ -1,0 +1,15 @@
+<AppIcon Icon="Icon" />
+<text class="sidebar-name">@(Count > 0 ? Text + " " : Text)</text>
+@if (Count > 0)
+{
+    <text class="sidebar-count">@Count</text>
+}
+
+@code {
+    public IconName Icon { get; set; }
+
+    public string Text { get; set; } = "";
+
+    /// <summary>A number at the right end; none for zero.</summary>
+    public int Count { get; set; }
+}

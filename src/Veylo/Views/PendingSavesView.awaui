@@ -12,15 +12,14 @@
                         <text class="hint">@save.Detail(T)</text>
                         <div class="row">
                             <div class="spacer"></div>
-                            <Button Id="@($"not-now-{save.Id}")" aria-label="@T.SaveForNamed(T.Ignore, save.Host)" @onclick="() => Answer(save, false)">@T.Ignore</Button>
+                            <Button Id="@($"not-now-{save.Id}")" Class="quiet" aria-label="@T.SaveForNamed(T.Ignore, save.Host)" @onclick="() => Answer(save, false)">@T.Ignore</Button>
                             <Button Id="@($"save-{save.Id}")" IsAccent="true" aria-label="@T.SaveForNamed(save.Verb(T), save.Host)" @onclick="() => Answer(save, true)">@save.Verb(T)</Button>
                         </div>
                     </div>
                 }
             </div>
-            <div class="row">
-                <div class="spacer"></div>
-                <Button Id="saves-close" @onclick="Close">@T.Close</Button>
+            <div class="dialog-footer">
+                <Button Id="saves-close" Class="quiet" @onclick="Close">@T.Close</Button>
             </div>
         </div>
     </FocusScope>

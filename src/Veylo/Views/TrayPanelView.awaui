@@ -1,6 +1,7 @@
 @using Veylo.Tray
 <FocusScope Trapped="true" Loop="true">
     <div class="tray-panel" id="tray-panel" role="dialog" aria-label="@T.AppName" tabindex="-1" @onkeydown="OnKey">
+        <SharedStyles />
         @{ _ = Revision.State.Value; _ = Tick; }
         @if (!Tray.Unlocked)
         {
@@ -9,17 +10,21 @@
         }
         else
         {
-            <Button Id="tray-search" @onclick="OpenPalette">@T.SearchAndCommands</Button>
+            <Button Id="tray-search" Class="tray-search" @onclick="OpenPalette">
+                <AppIcon Icon="IconName.Search" />
+                <text>@T.SearchAndCommands</text>
+            </Button>
             @if (Tray.Site is { } site)
             {
-                <Button Id="tray-page" IsAccent="@(Tray.Tab == TrayTab.Page)" @onclick="() => Tray.Show(TrayTab.Page)">
+                <Button Id="tray-page" Class="@(Tray.Tab == TrayTab.Page ? "nav tray-page on" : "nav tray-page")" @onclick="() => Tray.Show(TrayTab.Page)">
+                    <AppIcon Icon="IconName.Globe" />
                     <text class="tray-name">@T.LoginsFor(site)</text>
                 </Button>
             }
-            <div class="row">
-                <Button Id="tray-favorites" IsAccent="@(Tray.Tab == TrayTab.Favorites)" @onclick="() => Tray.Show(TrayTab.Favorites)">@T.Favorites</Button>
-                <Button Id="tray-codes" IsAccent="@(Tray.Tab == TrayTab.Codes)" @onclick="() => Tray.Show(TrayTab.Codes)">@T.OneTimeCodes</Button>
-                <Button Id="tray-recent" IsAccent="@(Tray.Tab == TrayTab.Recent)" @onclick="() => Tray.Show(TrayTab.Recent)">@T.Recent</Button>
+            <div class="row segments">
+                <Button Id="tray-favorites" Class="@(Tray.Tab == TrayTab.Favorites ? "on" : "")" @onclick="() => Tray.Show(TrayTab.Favorites)">@T.Favorites</Button>
+                <Button Id="tray-codes" Class="@(Tray.Tab == TrayTab.Codes ? "on" : "")" @onclick="() => Tray.Show(TrayTab.Codes)">@T.OneTimeCodes</Button>
+                <Button Id="tray-recent" Class="@(Tray.Tab == TrayTab.Recent ? "on" : "")" @onclick="() => Tray.Show(TrayTab.Recent)">@T.Recent</Button>
             </div>
             <div class="tray-items">
                 @foreach (var item in Tray.Items)
@@ -38,17 +43,17 @@
                         </div>
                         @if (Tray.Tab == TrayTab.Codes)
                         {
-                            <Button AriaLabel="@($"{T.CopyNamed(T.OneTimeCode)}: {item.Name}")" @onclick="() => Tray.CopyCode(item)">@T.Copy</Button>
+                            <IconButton Icon="IconName.Copy" Label="@($"{T.CopyNamed(T.OneTimeCode)}: {item.Name}")" Click="@(() => Tray.CopyCode(item))" />
                         }
                         else
                         {
                             @if (item.Username is { Length: > 0 })
                             {
-                                <Button AriaLabel="@($"{T.CopyNamed(T.Label(FieldLabel.Username))}: {item.Name}")" @onclick="() => Tray.CopyUsername(item)">@T.Label(FieldLabel.Username)</Button>
+                                <IconButton Icon="IconName.UserRound" Label="@($"{T.CopyNamed(T.Label(FieldLabel.Username))}: {item.Name}")" Click="@(() => Tray.CopyUsername(item))" />
                             }
                             @if (item.Password is { Length: > 0 })
                             {
-                                <Button AriaLabel="@($"{T.CopyNamed(T.Label(FieldLabel.Password))}: {item.Name}")" @onclick="() => Tray.CopyPassword(item)">@T.Label(FieldLabel.Password)</Button>
+                                <IconButton Icon="IconName.KeyRound" Label="@($"{T.CopyNamed(T.Label(FieldLabel.Password))}: {item.Name}")" Click="@(() => Tray.CopyPassword(item))" />
                             }
                         }
                     </div>
@@ -60,19 +65,19 @@
             </div>
             <div class="tray-generator">
                 <text class="label">@T.GeneratedPassword</text>
-                <text class="tray-password">@Tray.Password</text>
                 <div class="row">
-                    <Button Id="tray-regenerate" @onclick="Tray.Regenerate">@T.Generate</Button>
-                    <Button Id="tray-copy-password" AriaLabel="@T.CopyNewPassword" @onclick="Tray.CopyNewPassword">@T.Copy</Button>
+                    <text class="tray-password">@Tray.Password</text>
+                    <IconButton Id="tray-regenerate" Icon="IconName.RefreshCw" Label="@T.Generate" Click="Tray.Regenerate" />
+                    <IconButton Id="tray-copy-password" Icon="IconName.Copy" Label="@T.CopyNewPassword" Click="Tray.CopyNewPassword" />
                 </div>
             </div>
         }
         <div class="row tray-bottom">
-            <Button Id="tray-open" @onclick="Tray.OpenMainWindow">@T.ShowVeylo</Button>
+            <Button Id="tray-open" Class="quiet" @onclick="Tray.OpenMainWindow">@T.ShowVeylo</Button>
             <div class="spacer"></div>
             @if (Tray.Unlocked && !App.IsDemo)
             {
-                <Button Id="tray-lock" @onclick="Tray.LockAll">@T.Lock</Button>
+                <Button Id="tray-lock" Class="quiet" @onclick="Tray.LockAll">@T.Lock</Button>
             }
         </div>
     </div>
@@ -119,14 +124,20 @@
 }
 
 <style global>
-    .tray-panel { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 10px; background: var(--aw-surface);
+    .tray-panel { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px; background: var(--aw-surface);
                   border: 1px solid var(--aw-border); }
-    .tray-items { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
-    .tray-item { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .tray-panel > * { flex-shrink: 0; }
+    .aw-button.tray-search { justify-content: flex-start; gap: 8px; min-height: 32px; border-color: var(--aw-input-edge); color: var(--aw-text-muted); cursor: text; }
+    /* The logins of the open page, drawn as an entry of the sidebar. A long host name is cut. */
+    .aw-button.nav.tray-page { min-width: 0; min-height: 32px; }
+    .tray-page > .tray-name { flex: 1; min-width: 0; text-align: left; }
+    .tray-panel > .segments { flex-wrap: wrap; }
+    .tray-panel > .tray-items { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow-y: auto; }
+    .tray-item { display: flex; align-items: center; gap: 2px; flex-shrink: 0; min-height: 44px; padding: 0 4px; border-bottom: 1px solid var(--aw-border); }
     .tray-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
     .tray-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .tray-code { font-family: Consolas, monospace; }
-    .tray-generator { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; border-top: 1px solid var(--aw-border); padding-top: 6px; }
-    .tray-password { font-family: Consolas, monospace; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .tray-bottom { flex-shrink: 0; }
+    .tray-names > .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tray-code { font-family: var(--v-mono); white-space: pre; }
+    .tray-generator { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--aw-border); padding-top: 8px; }
+    .tray-password { flex: 1; min-width: 0; font-family: var(--v-mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

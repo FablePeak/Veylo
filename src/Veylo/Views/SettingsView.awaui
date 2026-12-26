@@ -13,28 +13,41 @@ else if (Section == SettingsSection.Keys)
 }
 else
 {
-<div class="centered">
+<div class="page-frame" id="settings-page">
     @{ _ = Revision.State.Value; }
-    <div class="card settings" id="settings-page">
+    <div class="page-nav">
+        <Button Id="settings-done" Class="quiet nav" @onclick="OnDone">
+            <AppIcon Icon="IconName.ArrowLeft" />
+            <text>@T.Done</text>
+        </Button>
         <text class="title">@T.Settings</text>
-        <div class="row tabs" role="group" aria-label="@T.SettingsPages">
+        <div class="nav-list" role="group" aria-label="@T.SettingsPages">
             @foreach (var tab in Tabs)
             {
-                <Button @key="tab" Id="@("tab-" + tab)" IsAccent="@(Section == tab)" @onclick="() => Show(tab)">@TabName(tab)</Button>
+                <Button @key="tab" Id="@("tab-" + tab)" Class="@(Section == tab ? "nav on" : "nav")" @onclick="() => Show(tab)">
+                    <AppIcon Icon="@TabIcon(tab)" />
+                    <text>@TabName(tab)</text>
+                </Button>
             }
         </div>
+    </div>
+    <div class="page-scroll">
+    <div class="panel page-body">
+        <text class="record-title">@TabName(Section)</text>
 
         @if (Section == SettingsSection.General)
         {
-        <text class="label">@T.Language</text>
-        <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
-                  SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
+        <div class="setting">
+            <div class="setting-text"><text>@T.Language</text></div>
+            <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
+                      SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
+        </div>
 
         <CheckBox Id="website-icons" IsChecked="@App.ShowWebsiteIcons"
                   IsCheckedChanged="@(v => App.SetWebsiteIcons(v == true))">
             @T.ShowWebsiteIcons
         </CheckBox>
-        <text class="hint">@T.WebsiteIconsHelp</text>
+        <text class="hint check-help">@T.WebsiteIconsHelp</text>
 
         <CheckBox Id="site-only" IsChecked="@App.NewItemSiteOnly" IsCheckedChanged="@(v => App.SetNewItemSiteOnly(v == true))">
             @T.NewItemSiteOnly
@@ -45,13 +58,13 @@ else
             <CheckBox Id="match-open-page" IsChecked="@App.MatchOpenPage" IsCheckedChanged="@(v => App.SetMatchOpenPage(v == true))">
                 @T.MatchOpenPage
             </CheckBox>
-            <text class="hint">@T.MatchOpenPageHelp</text>
+            <text class="hint check-help">@T.MatchOpenPageHelp</text>
         }
 
         <CheckBox Id="keep-in-tray" IsChecked="@App.KeepInTray" IsCheckedChanged="@(v => App.SetKeepInTray(v == true))">
             @T.KeepInTray
         </CheckBox>
-        <text class="hint">@T.KeepInTrayHelp</text>
+        <text class="hint check-help">@T.KeepInTrayHelp</text>
 
         @if (App.Services.StartAtLogin is not null)
         {
@@ -67,46 +80,60 @@ else
         <CheckBox Id="reduce-motion" IsChecked="@App.ReduceMotion" IsCheckedChanged="@(v => App.SetReduceMotion(v == true))">
             @T.ReduceMotion
         </CheckBox>
-        <text class="hint">@T.ReduceMotionHelp</text>
+        <text class="hint check-help">@T.ReduceMotionHelp</text>
 
         <CheckBox Id="reduce-transparency" IsChecked="@App.ReduceTransparency"
                   IsCheckedChanged="@(v => App.SetReduceTransparency(v == true))">
             @T.ReduceTransparency
         </CheckBox>
-        <text class="hint">@T.ReduceTransparencyHelp</text>
+        <text class="hint check-help">@T.ReduceTransparencyHelp</text>
 
         @if (App.Phase is AppPhase.Vault)
         {
-            <text class="title section">@T.ImportAndExport</text>
+            <text class="section-title">@T.ImportAndExport</text>
             <div class="row">
-                <Button Id="settings-import" @onclick="Import">@T.ImportTitle</Button>
-                <Button Id="settings-export" @onclick="Export">@T.ExportTitle</Button>
+                <Button Id="settings-import" Class="with-icon" @onclick="Import">
+                    <AppIcon Icon="IconName.Upload" />
+                    <text>@T.ImportTitle</text>
+                </Button>
+                <Button Id="settings-export" Class="with-icon" @onclick="Export">
+                    <AppIcon Icon="IconName.Download" />
+                    <text>@T.ExportTitle</text>
+                </Button>
             </div>
         }
         }
 
         @if (Section == SettingsSection.Security)
         {
-        <text class="label">@T.LockAfterInactivity</text>
-        <ComboBox Id="lock-after" AriaLabel="@T.LockAfterInactivity" ItemsSource="@Times"
-                  SelectedIndex="@Array.IndexOf(Minutes, App.AutoLockMinutes)" SelectedIndexChanged="ChooseMinutes" />
-        <text class="label">@T.WhenTimedOut</text>
-        <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" IsEnabled="@(App.AutoLockMinutes > 0)"
-                  SelectedIndex="@((int)App.TimeoutAction)" SelectedIndexChanged="ChooseAction" />
+        <div class="setting">
+            <div class="setting-text"><text>@T.LockAfterInactivity</text></div>
+            <ComboBox Id="lock-after" AriaLabel="@T.LockAfterInactivity" ItemsSource="@Times"
+                      SelectedIndex="@Array.IndexOf(Minutes, App.AutoLockMinutes)" SelectedIndexChanged="ChooseMinutes" />
+        </div>
+        <div class="setting">
+            <div class="setting-text"><text>@T.WhenTimedOut</text></div>
+            <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" IsEnabled="@(App.AutoLockMinutes > 0)"
+                      SelectedIndex="@((int)App.TimeoutAction)" SelectedIndexChanged="ChooseAction" />
+        </div>
         <CheckBox Id="lock-on-sleep" IsChecked="@App.LockOnSleep" IsCheckedChanged="@(v => App.SetLockOnSleep(v == true))">
             @T.LockOnSleep
         </CheckBox>
 
-        <text class="label">@T.ClearCopiedAfter</text>
-        <ComboBox Id="clear-after" AriaLabel="@T.ClearCopiedAfter" ItemsSource="@ClipboardTimes"
-                  SelectedIndex="@Array.IndexOf(ClipboardSeconds, App.ClipboardSeconds)" SelectedIndexChanged="ChooseSeconds" />
-        <text class="hint">@T.ClipboardHelp</text>
+        <div class="setting">
+            <div class="setting-text">
+                <text>@T.ClearCopiedAfter</text>
+                <text class="hint">@T.ClipboardHelp</text>
+            </div>
+            <ComboBox Id="clear-after" AriaLabel="@T.ClearCopiedAfter" ItemsSource="@ClipboardTimes"
+                      SelectedIndex="@Array.IndexOf(ClipboardSeconds, App.ClipboardSeconds)" SelectedIndexChanged="ChooseSeconds" />
+        </div>
 
         <CheckBox Id="hide-capture" IsChecked="@App.HideFromCapture"
                   IsCheckedChanged="@(v => App.SetHideFromCapture(v == true))">
             @T.HideFromCapture
         </CheckBox>
-        <text class="hint">@T.HideFromCaptureHelp</text>
+        <text class="hint check-help">@T.HideFromCaptureHelp</text>
         }
 
         @if (Section == SettingsSection.Accounts)
@@ -121,16 +148,15 @@ else
             {
                 <div @key="account.Id" class="group account">
                     <div class="row">
-                        <text class="label">@account.Email</text>
-                        <div class="spacer"></div>
-                        <Button AriaLabel="@T.LogOutQuestion(account.Email)" @onclick="() => Leaving = account.Id">@T.LogOut</Button>
+                        <text class="section-title grow">@account.Email</text>
+                        <Button Class="quiet danger" AriaLabel="@T.LogOutQuestion(account.Email)" @onclick="() => Leaving = account.Id">@T.LogOut</Button>
                     </div>
                     @if (Leaving == account.Id)
                     {
                         <text class="hint">@T.LogOutExplanation</text>
                         <div class="row">
-                            <Button Id="confirm-log-out" @onclick="() => LogOut(account.Id)">@T.LogOut</Button>
-                            <Button @onclick="Stay">@T.Cancel</Button>
+                            <Button Id="confirm-log-out" Class="danger-fill" @onclick="() => LogOut(account.Id)">@T.LogOut</Button>
+                            <Button Class="quiet" @onclick="Stay">@T.Cancel</Button>
                         </div>
                     }
 
@@ -143,15 +169,19 @@ else
                         }
                     </div>
 
-                    <text class="hint">@T.LockAfterInactivity</text>
-                    <ComboBox Id="@("account-lock-after-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)"
-                              ItemsSource="@OwnTimes" SelectedIndex="@OwnMinutesIndex(account)"
-                              SelectedIndexChanged="@(index => ChooseOwnMinutes(account, index))" />
-                    <text class="hint">@T.WhenTimedOut</text>
-                    <ComboBox Id="@("account-timed-out-" + account.Id)" AriaLabel="@T.AccountWhenTimedOut(account.Email)"
-                              ItemsSource="@OwnActions" IsEnabled="@(App.AutoLockMinutesFor(account.Id) > 0)"
-                              SelectedIndex="@(account.TimeoutAction is { } own ? (int)own + 1 : 0)"
-                              SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
+                    <div class="setting">
+                        <div class="setting-text"><text>@T.LockAfterInactivity</text></div>
+                        <ComboBox Id="@("account-lock-after-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)"
+                                  ItemsSource="@OwnTimes" SelectedIndex="@OwnMinutesIndex(account)"
+                                  SelectedIndexChanged="@(index => ChooseOwnMinutes(account, index))" />
+                    </div>
+                    <div class="setting">
+                        <div class="setting-text"><text>@T.WhenTimedOut</text></div>
+                        <ComboBox Id="@("account-timed-out-" + account.Id)" AriaLabel="@T.AccountWhenTimedOut(account.Email)"
+                                  ItemsSource="@OwnActions" IsEnabled="@(App.AutoLockMinutesFor(account.Id) > 0)"
+                                  SelectedIndex="@(account.TimeoutAction is { } own ? (int)own + 1 : 0)"
+                                  SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
+                    </div>
 
                     @if (App.CanUsePin)
                     {
@@ -160,7 +190,7 @@ else
                                   IsCheckedChanged="@(v => TogglePin(account.Id, v == true))">
                             @T.UnlockWithPin
                         </CheckBox>
-                        <text class="hint">@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id) ? T.PinHelp : T.UnlockOnceForPin)</text>
+                        <text class="hint check-help">@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id) ? T.PinHelp : T.UnlockOnceForPin)</text>
                         @if (PinFor == account.Id)
                         {
                             <div class="group" role="group" aria-label="@T.SetPinFor(account.Email)">
@@ -186,7 +216,7 @@ else
                                 }
                                 <div class="row">
                                     <Button Id="set-pin" IsAccent="true" IsEnabled="@CanSetPin" @onclick="() => SetPin(account.Id)">@T.TurnOn</Button>
-                                    <Button Id="cancel-pin" @onclick="ClosePin">@T.Cancel</Button>
+                                    <Button Id="cancel-pin" Class="quiet" @onclick="ClosePin">@T.Cancel</Button>
                                     @if (SettingPin)
                                     {
                                         <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
@@ -240,9 +270,9 @@ else
                 var keys = App.HotKey(action);
                 <div @key="action" class="row">
                     <text class="grow">@Name(action)</text>
-                    <Button Id="@("hotkey-" + action)" AriaLabel="@T.RecordShortcut(Name(action))" @onclick="() => Recording = action">@(Recording == action ? T.PressShortcut : keys.Length == 0 ? T.ShortcutOff : keys)</Button>
-                    <Button Id="@("hotkey-off-" + action)" AriaLabel="@T.RemoveShortcut(Name(action))" IsEnabled="@(keys.Length > 0)"
-                            @onclick="() => Remove(action)">✕</Button>
+                    <Button Id="@("hotkey-" + action)" Class="hotkey-keys" AriaLabel="@T.RecordShortcut(Name(action))" @onclick="() => Recording = action">@(Recording == action ? T.PressShortcut : keys.Length == 0 ? T.ShortcutOff : keys)</Button>
+                    <IconButton Id="@("hotkey-off-" + action)" Icon="IconName.X" Label="@T.RemoveShortcut(Name(action))"
+                                IsDisabled="@(keys.Length == 0)" Click="@(() => Remove(action))" />
                 </div>
                 @if (App.FailedHotKeys.Contains(action))
                 {
@@ -261,9 +291,7 @@ else
             <AboutView T="@T" OnHelp="ShowHelp" OnShortcuts="ShowKeys" />
         }
 
-        <div class="row">
-            <Button Id="settings-done" IsAccent="true" @onclick="OnDone">@T.Done</Button>
-        </div>
+    </div>
     </div>
 </div>
 }
@@ -292,6 +320,17 @@ else
         HotKeyAction.Show => T.ShortcutShow,
         HotKeyAction.Generate => T.ShortcutGenerate,
         _ => T.ShortcutLock,
+    };
+
+    static IconName TabIcon(SettingsSection tab) => tab switch
+    {
+        SettingsSection.General => IconName.Settings,
+        SettingsSection.Accounts => IconName.UserRound,
+        SettingsSection.Security => IconName.ShieldCheck,
+        SettingsSection.Shortcuts => IconName.Keyboard,
+        SettingsSection.Server => IconName.Server,
+        SettingsSection.Browser => IconName.Globe,
+        _ => IconName.Info,
     };
 
     static readonly SettingsSection[] Tabs =
@@ -473,9 +512,7 @@ else
 }
 
 <style global>
-    .section { font-size: 16px; margin-top: 12px; }
-    /* At the top, so that the tabs stay where they are from page to page. */
-    .card.settings { width: 560px; max-width: 100%; margin: 0; }
-    .row.tabs { flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-    .account { border-top: 1px solid var(--aw-border); padding-top: 8px; margin-top: 8px; }
+    .account { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--aw-border); }
+    .record-title + .account { padding-top: 0; border-top: 0; }
+    .aw-button.hotkey-keys { min-width: 140px; font-family: var(--v-mono); font-size: 12px; }
 </style>

@@ -1,0 +1,33 @@
+@* A button that is only an icon: its name is read out, and shown as a tooltip. *@
+
+<ToolTip Content="@(Tip ?? Label)" ShowDelay="400" Side="Side">
+    <AwAUI.UI.Button id="@Id" class="@ClassName" aria-label="@Label" disabled="@IsDisabled" @onclick="() => Click()">
+        <AppIcon Icon="Icon" Filled="Filled" />
+    </AwAUI.UI.Button>
+</ToolTip>
+
+@code {
+    public string? Id { get; set; }
+
+    public IconName Icon { get; set; }
+
+    public bool Filled { get; set; }
+
+    /// <summary>The name of the button.</summary>
+    public string Label { get; set; } = "";
+
+    /// <summary>The tooltip, where it says more than the name, such as a shortcut.</summary>
+    public string? Tip { get; set; }
+
+    public bool IsDisabled { get; set; }
+
+    public bool On { get; set; }
+
+    public string? Class { get; set; }
+
+    public Side Side { get; set; } = Side.Top;
+
+    public Action Click { get; set; } = null!;
+
+    string ClassName => $"aw-button icon-button{(On ? " on" : "")}{(Class is null ? "" : " " + Class)}";
+}

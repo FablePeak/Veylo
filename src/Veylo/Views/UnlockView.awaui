@@ -1,6 +1,8 @@
+<div class="before-vault">
 <div class="centered">
     @{ _ = Revision.State.Value; }
-    <div class="card">
+    <div class="card signin">
+        <AppMark />
         <text class="title">@T.LockedTitle</text>
         @if (Unlock.Account is { } account)
         {
@@ -23,43 +25,47 @@
             {
                 <InfoBar Severity="InfoBarSeverity.Error" Message="@Unlock.Error" IsOpen="true" IsClosable="false" />
             }
-            <div class="row">
-                <Button Id="unlock" IsAccent="true" IsEnabled="@(!Unlock.IsBusy)" @onclick="Submit">@T.Unlock</Button>
+            <div class="submit-row">
+                <Button Id="unlock" Class="wide" IsAccent="true" IsEnabled="@(!Unlock.IsBusy)" @onclick="Submit">@T.Unlock</Button>
                 @if (Unlock.IsBusy)
                 {
-                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                    <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
                 }
-                <div class="spacer"></div>
-                <Button Id="log-out" @onclick="AskToLogOut">@T.LogOut</Button>
             </div>
             @if (Unlock.HasPin)
             {
-                <div class="row">
-                    <Button Id="unlock-method" IsEnabled="@(!Unlock.IsBusy)" @onclick="SwitchMethod">
-                        @(Unlock.UsesPin ? T.UseMasterPassword : T.UsePin)
-                    </Button>
-                </div>
-            }
-            @if (Unlock.IsConfirmingLogOut)
-            {
-                <text class="label">@T.LogOutQuestion(account.Email)</text>
-                <text class="hint">@T.LogOutExplanation</text>
-                <div class="row">
-                    <Button Id="confirm-log-out" @onclick="LogOut">@T.LogOut</Button>
-                    <Button Id="keep-account" @onclick="Keep">@T.Cancel</Button>
-                </div>
+                <Button Id="unlock-method" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="SwitchMethod">
+                    @(Unlock.UsesPin ? T.UseMasterPassword : T.UsePin)
+                </Button>
             }
         }
-        <div class="row">
-            <Button Id="add-account" @onclick="AddAccount">@T.AddAccount</Button>
+        <div class="card-foot">
+            @if (Unlock.Account is not null)
+            {
+                <Button Id="log-out" Class="quiet" @onclick="AskToLogOut">@T.LogOut</Button>
+            }
+            <Button Id="add-account" Class="quiet" @onclick="AddAccount">@T.AddAccount</Button>
             @if (App.Sources.Count > 0)
             {
-                <Button Id="cancel-unlock" @onclick="Cancel">@T.Cancel</Button>
+                <Button Id="cancel-unlock" Class="quiet" @onclick="Cancel">@T.Cancel</Button>
             }
-            <div class="spacer"></div>
-            <Button Id="settings" @onclick="OnSettings">@T.Settings</Button>
         </div>
+        @if (Unlock.Account is { } leaving && Unlock.IsConfirmingLogOut)
+        {
+            <div class="ask">
+                <text class="section-title">@T.LogOutQuestion(leaving.Email)</text>
+                <text class="hint">@T.LogOutExplanation</text>
+                <div class="row">
+                    <Button Id="confirm-log-out" Class="danger-fill" @onclick="LogOut">@T.LogOut</Button>
+                    <Button Id="keep-account" Class="quiet" @onclick="Keep">@T.Cancel</Button>
+                </div>
+            </div>
+        }
     </div>
+</div>
+<div class="corner">
+    <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Side="Side.Bottom" Click="OnSettings" />
+</div>
 </div>
 
 @code {

@@ -1,11 +1,11 @@
 <div class="sends" id="sends">
-    <div class="send-pane">
+    <div class="send-pane panel">
         <div class="row">
             <div class="grow">
                 <TextBox Id="sends-search" AriaLabel="@T.SearchSends" Watermark="@T.SearchSends" Text="@Search"
-                         TextChanged="SetSearch" />
+                         InnerLeftContent="@(new AppIcon { Icon = IconName.Search })" TextChanged="SetSearch" />
             </div>
-            <Button Id="new-send" IsAccent="true" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.NewSend()">@T.NewSend</Button>
+            <Button Id="new-send" IsAccent="@(Selected is null)" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.NewSend()">@T.NewSend</Button>
         </div>
         <div class="row">
             <ComboBox Id="send-filter" Class="grow" AriaLabel="@T.SendFilterLabel" ItemsSource="@Filters"
@@ -23,8 +23,14 @@
             <div class="send-list" role="list" aria-label="@T.SendList">
                 @foreach (var send in rows)
                 {
-                    <Button @key="(send.AccountId, send.Id)" Class="send-row" AriaLabel="@send.Name"
-                            IsAccent="@(IsSelected(send))" @onclick="() => Pick(send)">@($"{send.Name}\n{Status(send)}{(send.HasPassword ? " · " + T.Label(FieldLabel.Password) : "")}")</Button>
+                    <Button @key="(send.AccountId, send.Id)" Class="@(IsSelected(send) ? "send-row quiet on" : "send-row quiet")" AriaLabel="@send.Name"
+                            @onclick="() => Pick(send)">
+                        <AppIcon Icon="@(send.Kind == SendKind.File ? IconName.Paperclip : IconName.StickyNote)" />
+                        <div class="send-names">
+                            <text class="send-name">@send.Name</text>
+                            <text class="hint send-status">@($"{Status(send)}{(send.HasPassword ? " · " + T.Label(FieldLabel.Password) : "")}")</text>
+                        </div>
+                    </Button>
                 }
             </div>
         }
@@ -37,7 +43,8 @@
     }
     else
     {
-        <div class="send-detail send-intro">
+        <div class="send-detail send-intro panel">
+            <AppIcon Icon="IconName.Send" Class="intro-icon" />
             <text class="title">@T.SendsIntroTitle</text>
             <text class="hint">@T.SendsIntro</text>
             <div class="row">
@@ -108,12 +115,21 @@
 
 <style global>
     .sends { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 0; }
-    .send-pane { display: flex; flex-direction: column; gap: 6px; width: 320px; flex-shrink: 0; min-height: 0; }
-    .send-list { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
-    .send-row { flex-shrink: 0; justify-content: flex-start; white-space: pre; overflow: hidden; }
-    .send-detail { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; padding: 0 8px; }
+    .send-pane { display: flex; flex-direction: column; gap: 8px; width: 360px; flex-shrink: 0; min-height: 0; padding: 8px; }
+    .send-pane > .row { flex-shrink: 0; }
+    .send-pane > .hint { margin: 16px auto; }
+    .send-list { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; }
+    .send-list .aw-button.send-row { flex-shrink: 0; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 4px 8px; overflow: hidden; }
+    .send-list .aw-button.send-row.on { background-color: var(--v-selected); }
+    .send-row .app-icon { color: var(--aw-text-muted); }
+    .send-names { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
+    .send-name, .send-status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .send-detail { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; min-height: 0; padding: 16px; overflow-y: auto; }
     .send-detail > * { flex-shrink: 0; }
-    .send-intro { align-items: center; justify-content: center; }
+    .send-title { word-break: break-word; }
+    .send-actions { margin-top: 16px; }
+    .send-intro { align-items: center; justify-content: center; text-align: center; }
+    .send-intro .intro-icon { width: 24px; height: 24px; color: var(--aw-text-muted); }
     .send-text { white-space: pre-wrap; word-break: break-word; }
-    .send-time { width: 80px; flex-shrink: 0; }
+    .send-time { width: 96px; flex-shrink: 0; }
 </style>

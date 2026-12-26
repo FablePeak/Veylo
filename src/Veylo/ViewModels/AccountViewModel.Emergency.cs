@@ -100,7 +100,7 @@ public sealed partial class AccountViewModel
             // The server takes an approval back the same way it refuses a request.
             await Session.EmergencyAccessAsync(action == "revoke" ? "reject" : action, contact);
             await LoadEmergencyAsync();
-        }));
+        }) { Deletes = action == "delete" });
     }
 
     public async Task ViewVaultAsync(EmergencyContact contact)

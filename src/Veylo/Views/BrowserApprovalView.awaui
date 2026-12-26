@@ -4,7 +4,7 @@
     <FocusScope Trapped="true" Loop="true">
         <div class="dialog" id="browser-approval" role="dialog" aria-modal="true" aria-label="@T.BrowserAsksTitle(Approval.Browser)" tabindex="-1" @onkeydown="OnKey">
             <text class="title">@T.BrowserAsksTitle(Approval.Browser)</text>
-            <text class="notes" id="browser-approval-action">@T.BrowserAsks(Approval.Browser, Approval.Action)</text>
+            <text class="notes section-title" id="browser-approval-action">@T.BrowserAsks(Approval.Browser, Approval.Action)</text>
             @if (Approval.Confirm is not null)
             {
                 <text class="label">@T.MasterPassword</text>
@@ -14,8 +14,7 @@
                     <text class="warning" id="browser-approval-wrong">@T.WrongMasterPassword</text>
                 }
             }
-            <div class="row">
-                <div class="spacer"></div>
+            <div class="dialog-footer">
                 <Button Id="browser-deny" @onclick="Approval.Deny">@T.Deny</Button>
                 <Button Id="browser-allow" IsEnabled="@(!Checking)" @onclick="Allow">@T.Allow</Button>
             </div>

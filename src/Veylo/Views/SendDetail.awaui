@@ -1,5 +1,5 @@
-<div class="send-detail" id="send-detail">
-    <text class="title" id="send-title">@Send.Name</text>
+<div class="send-detail panel" id="send-detail">
+    <text class="record-title send-title" id="send-title">@Send.Name</text>
     @if (Actions.Blocked() is not null)
     {
         <text class="hint">@T.ChangesNeedConnection</text>
@@ -7,82 +7,130 @@
 
     @if (Link is { } link)
     {
-        <text class="label">@T.SendLinkLabel</text>
-        <text class="link" id="send-detail-link">@link.AbsoluteUri</text>
-        <div class="row">
-            <Button Id="send-detail-copy-link" @onclick="() => Copy(link.AbsoluteUri, T.SendLinkLabel)">@T.CopyLink</Button>
-            <Button Id="send-open-link" @onclick="() => Open(link)">@T.OpenLink</Button>
-        </div>
-    }
-
-    @if (Send.Kind == SendKind.Text)
-    {
-        <text class="label">@T.SendTypeText</text>
-        <text class="send-text" id="send-detail-text">@(Send.HideText && !IsRevealed("text") ? Bullets(Send.Text) : Send.Text)</text>
-        <div class="row">
-            @if (Send.HideText)
-            {
-                <Button Id="send-detail-reveal" @onclick="ToggleText">@(IsRevealed("text") ? T.Hide : T.Reveal)</Button>
-            }
-            <Button Id="send-detail-copy-text" IsEnabled="@(Send.Text is { Length: > 0 })" @onclick="CopyText">@T.CopySendText</Button>
-        </div>
-    }
-
-    @foreach (var field in Send.ItemFields)
-    {
-        <div @key="field.Id" class="group">
-            <text class="label">@T.Field(field.Name)</text>
-            <text class="send-text">@(field.Secret && !IsRevealed(field.Id) ? Bullets(field.Value) : field.Value)</text>
+        <div class="record-group">
+            <text class="label">@T.SendLinkLabel</text>
+            <text class="link" id="send-detail-link">@link.AbsoluteUri</text>
             <div class="row">
-                @if (field.Secret)
-                {
-                    <Button AriaLabel="@(IsRevealed(field.Id) ? T.HideNamed(T.Field(field.Name)) : T.RevealNamed(T.Field(field.Name)))"
-                            @onclick="() => Toggle(field.Id)">@(IsRevealed(field.Id) ? T.Hide : T.Reveal)</Button>
-                }
-                <Button AriaLabel="@T.CopyNamed(T.Field(field.Name))" @onclick="() => Copy(field.Value, T.Field(field.Name))">@T.Copy</Button>
+                <Button Id="send-detail-copy-link" IsAccent="true" @onclick="() => Copy(link.AbsoluteUri, T.SendLinkLabel)">
+                    <AppIcon Icon="IconName.Copy" />
+                    <text>@T.CopyLink</text>
+                </Button>
+                <IconButton Id="send-open-link" Icon="IconName.ExternalLink" Label="@T.OpenLink" Click="@(() => Open(link))" />
             </div>
         </div>
     }
 
-    @if (Send.Kind == SendKind.File)
-    {
-        <text class="label">@T.SendTypeFile</text>
-        <text id="send-detail-file">@T.FileWithSize(Send.FileName ?? "", Send.SizeName)</text>
-        <div class="row">
-            <Button Id="send-download" IsEnabled="@(!Busy && Send.CanDownloadFile(Now))" @onclick="Download">@T.Download</Button>
-            @if (Busy)
-            {
-                <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Download" />
-            }
+    <div class="record-group">
+        @if (Send.Kind == SendKind.Text)
+        {
+            <div class="field">
+                <div class="field-body">
+                    <text class="label">@T.SendTypeText</text>
+                    <text class="send-text" id="send-detail-text">@(Send.HideText && !IsRevealed("text") ? Bullets(Send.Text) : Send.Text)</text>
+                </div>
+                <div class="field-actions">
+                    @if (Send.HideText)
+                    {
+                        <IconButton Id="send-detail-reveal" Icon="@(IsRevealed("text") ? IconName.EyeOff : IconName.Eye)"
+                                    Label="@(IsRevealed("text") ? T.Hide : T.Reveal)" Click="ToggleText" />
+                    }
+                    <IconButton Id="send-detail-copy-text" Icon="IconName.Copy" Label="@T.CopySendText"
+                                IsDisabled="@(Send.Text is not { Length: > 0 })" Click="CopyText" />
+                </div>
+            </div>
+        }
+
+        @foreach (var field in Send.ItemFields)
+        {
+            <div @key="field.Id" class="field">
+                <div class="field-body">
+                    <text class="label">@T.Field(field.Name)</text>
+                    <text class="send-text">@(field.Secret && !IsRevealed(field.Id) ? Bullets(field.Value) : field.Value)</text>
+                </div>
+                <div class="field-actions">
+                    @if (field.Secret)
+                    {
+                        <IconButton Icon="@(IsRevealed(field.Id) ? IconName.EyeOff : IconName.Eye)"
+                                    Label="@(IsRevealed(field.Id) ? T.HideNamed(T.Field(field.Name)) : T.RevealNamed(T.Field(field.Name)))"
+                                    Click="@(() => Toggle(field.Id))" />
+                    }
+                    <IconButton Icon="IconName.Copy" Label="@T.CopyNamed(T.Field(field.Name))" Click="@(() => Copy(field.Value, T.Field(field.Name)))" />
+                </div>
+            </div>
+        }
+
+        @if (Send.Kind == SendKind.File)
+        {
+            <div class="field">
+                <div class="field-body">
+                    <text class="label">@T.SendTypeFile</text>
+                    <text class="value" id="send-detail-file">@T.FileWithSize(Send.FileName ?? "", Send.SizeName)</text>
+                </div>
+                <div class="field-actions">
+                    @if (Busy)
+                    {
+                        <ProgressRing IsIndeterminate="true" Diameter="16" Thickness="2" AriaLabel="@T.Download" />
+                    }
+                    <IconButton Id="send-download" Icon="IconName.Download" Label="@T.Download"
+                                IsDisabled="@(Busy || !Send.CanDownloadFile(Now))" Click="Download" />
+                </div>
+            </div>
+        }
+
+        <div class="field">
+            <div class="field-body">
+                <text class="label">@T.ViewsLabel</text>
+                <text class="value" id="send-detail-views">@T.ViewCount(Send.AccessCount, Send.MaxAccessCount)</text>
+            </div>
         </div>
-    }
+        @if (Send.ExpirationDate is { } expiry)
+        {
+            <div class="field">
+                <div class="field-body">
+                    <text class="label">@T.Label(FieldLabel.Expires)</text>
+                    <text class="value">@Date(expiry)</text>
+                </div>
+            </div>
+        }
+        @if (Send.DeletionDate is { } deletion)
+        {
+            <div class="field">
+                <div class="field-body">
+                    <text class="label">@T.DeletesOnLabel</text>
+                    <text class="value">@Date(deletion)</text>
+                </div>
+            </div>
+        }
+        <div class="field">
+            <div class="field-body">
+                <text class="label">@T.Label(FieldLabel.Password)</text>
+                <text class="value" id="send-detail-password">@(Send.HasPassword ? T.PasswordRequired : T.NoPassword)</text>
+            </div>
+        </div>
+        @if (Send.Notes is { Length: > 0 } notes)
+        {
+            <div class="field">
+                <div class="field-body">
+                    <text class="label">@T.PrivateNotes</text>
+                    <text class="send-text">@notes</text>
+                </div>
+            </div>
+        }
+    </div>
 
-    <text class="label">@T.ViewsLabel</text>
-    <text id="send-detail-views">@T.ViewCount(Send.AccessCount, Send.MaxAccessCount)</text>
-    @if (Send.ExpirationDate is { } expiry)
-    {
-        <text class="label">@T.Label(FieldLabel.Expires)</text>
-        <text>@Date(expiry)</text>
-    }
-    @if (Send.DeletionDate is { } deletion)
-    {
-        <text class="label">@T.DeletesOnLabel</text>
-        <text>@Date(deletion)</text>
-    }
-    <text class="label">@T.Label(FieldLabel.Password)</text>
-    <text id="send-detail-password">@(Send.HasPassword ? T.PasswordRequired : T.NoPassword)</text>
-    @if (Send.Notes is { Length: > 0 } notes)
-    {
-        <text class="label">@T.PrivateNotes</text>
-        <text class="send-text">@notes</text>
-    }
-
-    <div class="row">
+    <div class="row send-actions">
         @if (Send.Kind != SendKind.Item)
         {
-            <Button Id="send-edit" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.EditSend(Send)">@T.Edit</Button>
+            <Button Id="send-edit" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.EditSend(Send)">
+                <AppIcon Icon="IconName.Pencil" />
+                <text>@T.Edit</text>
+            </Button>
         }
-        <Button Id="send-delete" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.AskDeleteSend(Send)">@T.DeleteSend</Button>
+        <div class="spacer"></div>
+        <Button Id="send-delete" Class="quiet danger" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.AskDeleteSend(Send)">
+            <AppIcon Icon="IconName.Trash" />
+            <text>@T.DeleteSend</text>
+        </Button>
     </div>
 </div>
 

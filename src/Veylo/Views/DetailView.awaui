@@ -1,192 +1,250 @@
 @using AwAUI.Platform
 
-<div class="detail" id="detail">
+<div class="detail panel" id="detail">
     @{ _ = Revision.State.Value; _ = Changes.State.Value; _ = Tick; }
     @if (Detail.Item is not { } item)
     {
-        <text class="hint">@T.NothingSelected</text>
+        <div class="record-empty">
+            <AppIcon Icon="IconName.KeyRound" />
+            <text class="hint">@T.NothingSelected</text>
+        </div>
     }
     else
     {
-        <text class="title">@item.Name</text>
-        <div class="actions" id="item-actions">
-            @if (item.IsDeleted)
-            {
-                <Button Id="restore" IsEnabled="@Writable" @onclick="() => Restore(item)">@T.Restore</Button>
-                <Button Id="delete-forever" IsEnabled="@Writable" @onclick="() => Actions.AskDeleteForever([item])">@T.DeleteForever</Button>
-            }
-            else
-            {
-                <Button Id="edit" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Edit(item))">@T.Edit</Button>
-                <Button Id="clone" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Copy(item))">@T.Clone</Button>
-                <Button Id="favorite" IsEnabled="@Writable" @onclick="() => ToggleFavorite(item)">@(item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)</Button>
-                @if (item.IsArchived)
+        <div class="record" @key="item.Id">
+            <div class="record-head">
+                <div class="record-icon">
+                    @if (App.ShowWebsiteIcons && App.Services.Icons is { } icons && item.Host is { Length: > 0 } host && Environment(item) is { } environment)
+                    {
+                        <SiteIcon @key="host" Fallback="Icons.Of(item.Kind)" Size="24" Store="@icons" Host="@host" Environment="@environment" />
+                    }
+                    else
+                    {
+                        <AppIcon Icon="Icons.Of(item.Kind)" />
+                    }
+                </div>
+                <div class="grow">
+                    <text class="record-title record-name">@item.Name</text>
+                    <text class="hint">@Meta(item)</text>
+                </div>
+            </div>
+            <div class="actions" id="item-actions">
+                @if (item.IsDeleted)
                 {
-                    <Button Id="unarchive" IsEnabled="@Writable" @onclick="() => Unarchive(item)">@T.Unarchive</Button>
+                    <Button Id="restore" IsEnabled="@Writable" @onclick="() => Restore(item)">@T.Restore</Button>
+                    <Button Id="delete-forever" Class="danger" IsEnabled="@Writable" @onclick="() => Actions.AskDeleteForever([item])">@T.DeleteForever</Button>
                 }
                 else
                 {
-                    <Button Id="archive" IsEnabled="@Writable" @onclick="() => Archive(item)">@T.ArchiveItem</Button>
-                }
-                @if (item.OrganizationId is null)
-                {
-                    <DropDownButton MenuAriaLabel="@T.MoveToFolder" IsEnabled="@Writable">
-                        @T.MoveToFolder
-                        <Items>
+                    <Button Id="edit" Class="edit" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Edit(item))">
+                        <AppIcon Icon="IconName.Pencil" />
+                        <text>@T.Edit</text>
+                    </Button>
+                    <div class="spacer"></div>
+                    <IconButton Id="favorite" Icon="IconName.Star" Filled="@item.Favorite" On="@item.Favorite"
+                                Label="@(item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)" IsDisabled="@(!Writable)"
+                                Click="@(() => ToggleFavorite(item))" />
+                    @if (item.OrganizationId is null)
+                    {
+                        <IconMenu Id="move-to-folder" Icon="IconName.FolderInput" Label="@T.MoveToFolder" IsDisabled="@(!Writable)">
                             <MenuFlyoutItem OnClick="@(_ => Move(item, null))">@T.NoFolder</MenuFlyoutItem>
                             @foreach (var folder in Folders(item))
                             {
                                 <MenuFlyoutItem @key="folder.Id" OnClick="@(_ => Move(item, folder.Name))">@folder.Name</MenuFlyoutItem>
                             }
-                        </Items>
-                    </DropDownButton>
-                    @if (Organizations(item).Count > 0)
-                    {
-                        <Button Id="share" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Share([item]))">@T.MoveToOrganization</Button>
+                        </IconMenu>
                     }
-                }
-                else if (Organizations(item).Any(o => o.Id == item.OrganizationId))
-                {
-                    <Button Id="collections" IsEnabled="@Writable" @onclick="() => Actions.Ask(new VaultDialog.Collections(item))">@T.CollectionsCommand</Button>
-                }
-                <Button Id="share-link" IsEnabled="@Writable" @onclick="() => Share(item)">@T.ShareByLink</Button>
-                <Button Id="trash" IsEnabled="@Writable" @onclick="() => Actions.AskTrash([item])">@T.MoveToTrash</Button>
-            }
-        </div>
-        @if (Actions.Blocked([item]) is { } blocked)
-        {
-            <text class="hint">@blocked</text>
-        }
-        @if (Detail.OneTimeCode() is { } otp)
-        {
-            <text class="label">@T.OneTimeCode</text>
-            <div class="row">
-                <text class="code">@otp.Shown</text>
-                <ProgressRing Value="@(100.0 * otp.Seconds / otp.Period)" Diameter="18" Thickness="2"
-                              AriaLabel="@T.SecondsLeft(otp.Seconds)" />
-                <text class="hint">@T.SecondsLeft(otp.Seconds)</text>
-                <div class="spacer"></div>
-                <Button Id="copy-code" AriaLabel="@T.CopyNamed(T.OneTimeCode)"
-                        @onclick="() => CopyCode(item)">@T.Copy</Button>
-            </div>
-        }
-
-        @foreach (var row in Detail.Fields)
-        {
-            <div @key="row.Id" class="field">
-                <text class="label">@T.Field(row.Name)</text>
-                <div class="row">
-                    <text class="@(row.Monospaced ? "value mono" : "value")">@Detail.Shown(row)</text>
-                    @if (row.Secret)
-                    {
-                        <Button AriaLabel="@RevealName(row)" @onclick="() => Reveal(item, row)">@(Detail.IsRevealed(row) ? T.Hide : T.Reveal)</Button>
-                        <Button AriaLabel="@($"{T.LargeType}: {T.Field(row.Name)}")" @onclick="() => ShowLarge(item, row)">@T.LargeType</Button>
-                    }
-                    @if (Link(row) is { } link)
-                    {
-                        @if (link.Scheme == "ssh")
+                    <IconButton Id="share-link" Icon="IconName.Link" Label="@T.ShareByLink" IsDisabled="@(!Writable)" Click="@(() => Share(item))" />
+                    <IconMenu Id="more-actions" Icon="IconName.Ellipsis" Label="@T.MoreActions" IsDisabled="@(!Writable)">
+                        <MenuFlyoutItem @key="@("clone")" Id="clone" OnClick="@(_ => Actions.OpenEditor(new EditorMode.Copy(item)))">@T.Clone</MenuFlyoutItem>
+                        @if (item.IsArchived)
                         {
-                            <Button AriaLabel="@T.ConnectSsh" @onclick="() => Actions.ConnectSsh(row.Value)">@T.ConnectSsh</Button>
+                            <MenuFlyoutItem @key="@("unarchive")" Id="unarchive" OnClick="@(_ => Unarchive(item))">@T.Unarchive</MenuFlyoutItem>
                         }
                         else
                         {
-                            <Button AriaLabel="@T.OpenNamed(T.Field(row.Name))" @onclick="() => Open(link)">@T.Open</Button>
+                            <MenuFlyoutItem @key="@("archive")" Id="archive" OnClick="@(_ => Archive(item))">@T.ArchiveItem</MenuFlyoutItem>
                         }
-                    }
-                    <Button AriaLabel="@T.CopyNamed(T.Field(row.Name))" @onclick="() => Copy(item, row.Value, T.Field(row.Name))">@T.Copy</Button>
-                </div>
+                        @if (item.OrganizationId is null && Organizations(item).Count > 0)
+                        {
+                            <MenuFlyoutItem @key="@("share")" Id="share" OnClick="@(_ => Actions.Ask(new VaultDialog.Share([item])))">@T.MoveToOrganization</MenuFlyoutItem>
+                        }
+                        else if (item.OrganizationId is not null && Organizations(item).Any(o => o.Id == item.OrganizationId))
+                        {
+                            <MenuFlyoutItem @key="@("collections")" Id="collections" OnClick="@(_ => Actions.Ask(new VaultDialog.Collections(item)))">@T.CollectionsCommand</MenuFlyoutItem>
+                        }
+                        <MenuFlyoutItem @key="@("trash")" Id="trash" Class="danger" OnClick="@(_ => Actions.AskTrash([item]))">@T.MoveToTrash</MenuFlyoutItem>
+                    </IconMenu>
+                }
             </div>
-        }
-
-        @if (item.Notes is { Length: > 0 } notes)
-        {
-            <div class="row">
-                <text class="label">@T.Notes</text>
-                <div class="spacer"></div>
-                <Button Id="copy-notes" AriaLabel="@T.CopyNamed(T.Notes)" @onclick="() => Copy(item, notes, T.Notes)">@T.Copy</Button>
-            </div>
-            <text class="notes">@notes</text>
-        }
-        @if (item.HasPasskey)
-        {
-            <text class="hint">@T.Passkey</text>
-        }
-        @if (item.Attachments.Count > 0)
-        {
-            <text class="label">@T.Attachments</text>
-            @foreach (var attachment in item.Attachments)
+            @if (Actions.Blocked([item]) is { } blocked)
             {
-                <div @key="attachment.Id" class="row">
-                    <text class="value">@attachment.FileName</text>
-                    <text class="hint">@attachment.SizeName</text>
-                    @if (App.Services.Attachments is not null && TempAttachments.CanOpen(attachment.FileName))
-                    {
-                        <Button AriaLabel="@T.OpenNamed(attachment.FileName)" @onclick="() => OpenFile(item, attachment)">@T.Open</Button>
-                    }
-                    <Button AriaLabel="@($"{T.SaveAs} {attachment.FileName}")" @onclick="() => SaveFile(item, attachment)">@T.SaveAs</Button>
+                <text class="hint">@blocked</text>
+            }
+            @if (Detail.OneTimeCode() is { } otp)
+            {
+                <div class="record-group">
+                    <text class="label">@T.OneTimeCode</text>
+                    <div class="row">
+                        <text class="code">@otp.Shown</text>
+                        <ProgressRing Value="@(100.0 * otp.Seconds / otp.Period)" Diameter="18" Thickness="2"
+                                      AriaLabel="@T.SecondsLeft(otp.Seconds)" />
+                        <text class="hint seconds">@T.SecondsLeft(otp.Seconds)</text>
+                        <div class="spacer"></div>
+                        <IconButton Id="copy-code" Icon="IconName.Copy" Label="@T.CopyNamed(T.OneTimeCode)" Click="@(() => CopyCode(item))" />
+                    </div>
                 </div>
             }
-        }
 
-        @if (ShowInWatchtower is not null && Watchtower.PasswordIssue(item, App.Breaches) is { } issue)
-        {
-            <div class="row">
-                <text class="warning" id="password-finding">@T.PasswordFinding(issue)</text>
-                <div class="spacer"></div>
-                <Button Id="show-in-watchtower" @onclick="() => ShowInWatchtower(issue)">@T.ShowInWatchtower</Button>
-            </div>
-        }
-
-        @if (item.Revised is { } revised)
-        {
-            <text class="hint">@T.Updated(Date(revised))</text>
-        }
-        @if (item.Created is { } created)
-        {
-            <text class="hint">@T.Created(Date(created))</text>
-        }
-        @if (item.Deleted is { } deleted)
-        {
-            <text class="hint">@T.Deleted(Date(deleted))</text>
-        }
-        @if (item.Archived is { } archived)
-        {
-            <text class="hint">@T.Archived(Date(archived))</text>
-        }
-        @if (item.Kind == ItemKind.Login && item.Password is not null && Watchtower.PasswordSince(item) is { } since)
-        {
-            <text class="hint" id="password-since">@T.PasswordUpdated(Date(since))</text>
-        }
-
-        @if (Detail.PastPasswords is { Count: > 0 } past)
-        {
-            <Button Id="password-history" @onclick="() => ToggleHistory(item)">@T.PasswordHistory(past.Count)</Button>
-            @if (Detail.HistoryOpen)
+            @if (Detail.Fields.Count > 0)
             {
-                <div class="history" id="past-passwords">
-                    <Button Id="reveal-all-past" @onclick="() => RevealAllPast(item)">@(Detail.AllPastRevealed ? T.HideAll : T.RevealAll)</Button>
-                    @for (var at = 0; at < past.Count; at++)
+                <div class="record-group">
+                    @foreach (var row in Detail.Fields)
                     {
-                        var index = at;
-                        var entry = past[index];
-                        <div @key="index" class="field">
-                            <div class="row">
-                                <text class="value mono">@(Detail.IsPastRevealed(index) ? entry.Password : DetailViewModel.Mask)</text>
-                                <Button AriaLabel="@(Detail.IsPastRevealed(index) ? T.HideNamed(T.EarlierPassword(index + 1)) : T.RevealNamed(T.EarlierPassword(index + 1)))"
-                                        @onclick="() => RevealPast(item, index)">@(Detail.IsPastRevealed(index) ? T.Hide : T.Reveal)</Button>
-                                <Button AriaLabel="@T.CopyNamed(T.EarlierPassword(index + 1))"
-                                        @onclick="() => Copy(item, entry.Password, T.Field(new FieldName.Known(FieldLabel.Password)))">@T.Copy</Button>
+                        <div @key="row.Id" class="field">
+                            <div class="field-body">
+                                <text class="label">@T.Field(row.Name)</text>
+                                <text class="@(row.Monospaced ? "value mono" : "value")">@Detail.Shown(row)</text>
                             </div>
-                            @if (entry.Date is { } replaced)
-                            {
-                                <text class="hint">@T.Replaced(Date(replaced))</text>
-                            }
+                            <div class="field-actions">
+                                @if (row.Secret)
+                                {
+                                    <IconButton Icon="@(Detail.IsRevealed(row) ? IconName.EyeOff : IconName.Eye)" Label="@RevealName(row)"
+                                                Click="@(() => Reveal(item, row))" />
+                                    <IconButton Icon="IconName.Scaling" Label="@($"{T.LargeType}: {T.Field(row.Name)}")" Click="@(() => ShowLarge(item, row))" />
+                                }
+                                @if (Link(row) is { } link)
+                                {
+                                    @if (link.Scheme == "ssh")
+                                    {
+                                        <IconButton Icon="IconName.Terminal" Label="@T.ConnectSsh" Click="@(() => Actions.ConnectSsh(row.Value))" />
+                                    }
+                                    else
+                                    {
+                                        <IconButton Icon="IconName.ExternalLink" Label="@T.OpenNamed(T.Field(row.Name))" Click="@(() => Open(link))" />
+                                    }
+                                }
+                                <IconButton Icon="IconName.Copy" Label="@T.CopyNamed(T.Field(row.Name))"
+                                            Click="@(() => Copy(item, row.Value, T.Field(row.Name)))" />
+                            </div>
                         </div>
                     }
-                    <text class="hint">@T.PasswordHistoryNote</text>
                 </div>
             }
-        }
+
+            @if (item.Notes is { Length: > 0 } notes)
+            {
+                <div class="record-group">
+                    <div class="row">
+                        <text class="label">@T.Notes</text>
+                        <div class="spacer"></div>
+                        <IconButton Id="copy-notes" Icon="IconName.Copy" Label="@T.CopyNamed(T.Notes)" Click="@(() => Copy(item, notes, T.Notes))" />
+                    </div>
+                    <text class="notes">@notes</text>
+                </div>
+            }
+            @if (item.HasPasskey)
+            {
+                <div class="record-group row">
+                    <AppIcon Icon="IconName.KeyRound" />
+                    <text class="hint">@T.Passkey</text>
+                </div>
+            }
+            @if (item.Attachments.Count > 0)
+            {
+                <div class="record-group">
+                    <text class="label">@T.Attachments</text>
+                    @foreach (var attachment in item.Attachments)
+                    {
+                        <div @key="attachment.Id" class="field">
+                            <div class="field-body">
+                                <text class="value">@attachment.FileName</text>
+                                <text class="hint">@attachment.SizeName</text>
+                            </div>
+                            <div class="field-actions">
+                                @if (App.Services.Attachments is not null && TempAttachments.CanOpen(attachment.FileName))
+                                {
+                                    <IconButton Icon="IconName.ExternalLink" Label="@T.OpenNamed(attachment.FileName)" Click="@(() => OpenFile(item, attachment))" />
+                                }
+                                <IconButton Icon="IconName.Download" Label="@($"{T.SaveAs} {attachment.FileName}")" Click="@(() => SaveFile(item, attachment))" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (ShowInWatchtower is not null && Watchtower.PasswordIssue(item, App.Breaches) is { } issue)
+            {
+                <div class="record-group">
+                    <div class="@(issue == WatchtowerIssue.Breached ? "row record-finding breached" : "row record-finding")">
+                        <AppIcon Icon="IconName.CircleAlert" />
+                        <text class="grow" id="password-finding">@T.PasswordFinding(issue)</text>
+                    </div>
+                    <Button Id="show-in-watchtower" Class="quiet" @onclick="() => ShowInWatchtower(issue)">@T.ShowInWatchtower</Button>
+                </div>
+            }
+
+            @if (Detail.PastPasswords is { Count: > 0 } past)
+            {
+                <div class="record-group">
+                    <Button Id="password-history" Class="quiet" @onclick="() => ToggleHistory(item)">
+                        <AppIcon Icon="IconName.History" />
+                        <text>@T.PasswordHistory(past.Count)</text>
+                    </Button>
+                    @if (Detail.HistoryOpen)
+                    {
+                        <div class="history" id="past-passwords">
+                            <Button Id="reveal-all-past" Class="quiet" @onclick="() => RevealAllPast(item)">@(Detail.AllPastRevealed ? T.HideAll : T.RevealAll)</Button>
+                            @for (var at = 0; at < past.Count; at++)
+                            {
+                                var index = at;
+                                var entry = past[index];
+                                <div @key="index" class="field">
+                                    <div class="field-body">
+                                        <text class="value mono">@(Detail.IsPastRevealed(index) ? entry.Password : DetailViewModel.Mask)</text>
+                                        @if (entry.Date is { } replaced)
+                                        {
+                                            <text class="hint">@T.Replaced(Date(replaced))</text>
+                                        }
+                                    </div>
+                                    <div class="field-actions">
+                                        <IconButton Icon="@(Detail.IsPastRevealed(index) ? IconName.EyeOff : IconName.Eye)"
+                                                    Label="@(Detail.IsPastRevealed(index) ? T.HideNamed(T.EarlierPassword(index + 1)) : T.RevealNamed(T.EarlierPassword(index + 1)))"
+                                                    Click="@(() => RevealPast(item, index))" />
+                                        <IconButton Icon="IconName.Copy" Label="@T.CopyNamed(T.EarlierPassword(index + 1))"
+                                                    Click="@(() => Copy(item, entry.Password, T.Field(new FieldName.Known(FieldLabel.Password))))" />
+                                    </div>
+                                </div>
+                            }
+                            <text class="hint">@T.PasswordHistoryNote</text>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="record-group dates">
+                @if (item.Revised is { } revised)
+                {
+                    <text class="hint">@T.Updated(Date(revised))</text>
+                }
+                @if (item.Created is { } created)
+                {
+                    <text class="hint">@T.Created(Date(created))</text>
+                }
+                @if (item.Deleted is { } deleted)
+                {
+                    <text class="hint">@T.Deleted(Date(deleted))</text>
+                }
+                @if (item.Archived is { } archived)
+                {
+                    <text class="hint">@T.Archived(Date(archived))</text>
+                }
+                @if (item.Kind == ItemKind.Login && item.Password is not null && Watchtower.PasswordSince(item) is { } since)
+                {
+                    <text class="hint" id="password-since">@T.PasswordUpdated(Date(since))</text>
+                }
+            </div>
+        </div>
     }
 </div>
 
@@ -204,6 +262,13 @@
 
     /// <summary>Opens the Watchtower page at one issue.</summary>
     public Action<WatchtowerIssue>? ShowInWatchtower { get; set; }
+
+    ServerEnvironment? Environment(VaultItem item) =>
+        App.Sources.FirstOrDefault(source => source.Account.Id == item.AccountId)?.Account.Environment;
+
+    string Meta(VaultItem item) => item.FolderName is { Length: > 0 } folder
+        ? $"{T.ItemTypeName(item.Kind)} · {folder}"
+        : T.ItemTypeName(item.Kind);
 
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Detail, nameof(Detail.Revision), vm => vm.Revision);
@@ -320,13 +385,25 @@
     }
 }
 
-<style>
-    .detail { display: flex; flex-direction: column; gap: 4px; width: 320px; flex-shrink: 0; overflow-y: auto; scrollbar-color: rgba(128, 128, 128, 0.55) transparent; }
-    .field { display: flex; flex-direction: column; gap: 2px; }
-    .value { flex: 1; min-width: 0; }
-    .mono { font-family: monospace; }
-    .code { font-family: monospace; font-size: 20px; }
-    .notes { white-space: pre-wrap; }
-    .history { display: flex; flex-direction: column; gap: 6px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+<style global>
+    .detail { display: flex; flex-direction: column; flex-shrink: 0; width: 360px; min-height: 0; overflow: hidden; }
+    @media (max-width: 1099px) { .detail { width: 300px; } }
+    .record { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
+    .record > * { flex-shrink: 0; }
+    .record-empty { display: flex; flex-direction: column; flex: 1; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--aw-text-muted); }
+    .record-empty .app-icon { width: 24px; height: 24px; }
+    .record-head { display: flex; align-items: center; gap: 12px; }
+    .record-head .grow { display: flex; flex-direction: column; }
+    .record-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--aw-text-muted); }
+    .record-icon .app-icon, .record-icon .site-icon { width: 24px; height: 24px; }
+    .record-name { max-height: 48px; overflow: hidden; word-break: break-word; }
+    .actions { display: flex; align-items: center; gap: 4px; }
+    .actions .edit { gap: 8px; }
+    .code { font-family: var(--v-mono); font-size: 24px; line-height: 32px; font-weight: 500; }
+    .seconds { min-width: 40px; }
+    .history { display: flex; flex-direction: column; gap: 4px; }
+    .history > .aw-button { align-self: flex-start; }
+    .record-finding { font-size: 12px; line-height: 16px; color: var(--aw-warning); }
+    .record-finding.breached { color: var(--aw-danger); }
+    .record-finding .app-icon { color: inherit; }
 </style>

@@ -1,7 +1,8 @@
 <div class="code-row">
     @{ _ = Tick; }
-    <Button AriaLabel="@($"{(Item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)}: {Item.Name}")"
-            IsEnabled="@(Actions.Blocked([Item]) is null)" @onclick="ToggleFavorite">@(Item.Favorite ? "★" : "☆")</Button>
+    <IconButton Icon="IconName.Star" Filled="@Item.Favorite" On="@Item.Favorite"
+                Label="@($"{(Item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)}: {Item.Name}")"
+                IsDisabled="@(Actions.Blocked([Item]) is not null)" Click="ToggleFavorite" />
     <div class="code-names">
         <text class="code-name">@Item.Name</text>
         <text class="hint">@(Item.Username ?? "")</text>
@@ -11,10 +12,11 @@
         var now = App.Services.Time.GetUtcNow();
         var seconds = totp.SecondsRemaining(now);
         <text class="code-value">@totp.DisplayCode(now)</text>
+        <ProgressRing Value="@(100.0 * seconds / totp.Period)" Diameter="16" Thickness="2" AriaLabel="@T.SecondsLeft(seconds)" />
         <text class="@(seconds <= 5 ? "warning code-seconds" : "hint code-seconds")">@($"{seconds} s")</text>
-        <Button AriaLabel="@($"{T.CopyNamed(T.OneTimeCode)}: {Item.Name}")" @onclick="Copy">@T.Copy</Button>
+        <IconButton Icon="IconName.Copy" Label="@($"{T.CopyNamed(T.OneTimeCode)}: {Item.Name}")" Click="Copy" />
     }
-    <Button AriaLabel="@($"{T.OpenInVault}: {Item.Name}")" @onclick="Open">@T.OpenInVault</Button>
+    <IconButton Icon="IconName.ExternalLink" Label="@($"{T.OpenInVault}: {Item.Name}")" Click="Open" />
 </div>
 
 @code {

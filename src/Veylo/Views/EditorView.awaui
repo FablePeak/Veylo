@@ -10,6 +10,7 @@
              @onkeydown="OnKey">
             <text class="title">@Title</text>
             <div class="editor-body">
+                <text class="section-title form-section">@T.ItemSection</text>
                 @if (Editor.Mode is EditorMode.Create && App.Sources.Count > 1)
                 {
                     <text class="label">@T.Account</text>
@@ -62,7 +63,7 @@
                                      Text="@newFolder" TextChanged="SetNewFolder" />
                             <Button Id="editor-create-folder" IsEnabled="@(newFolder.Trim().Length > 0)"
                                     @onclick="CreateFolder">@T.Create</Button>
-                            <Button @onclick="StopNewFolder">@T.Cancel</Button>
+                            <Button Class="quiet" @onclick="StopNewFolder">@T.Cancel</Button>
                         </div>
                         <text class="hint">@T.NestHint</text>
                     }
@@ -73,6 +74,10 @@
                     }
                 }
 
+                @if (Editor.Kind is ItemKind.Login or ItemKind.SshKey || PropertyKeys.Any())
+                {
+                    <text class="section-title form-section">@(Editor.Kind == ItemKind.Login ? T.SignInSection : T.ItemTypeName(Editor.Kind))</text>
+                }
                 @if (Editor.Kind == ItemKind.Login)
                 {
                     <text class="label">@T.Label(FieldLabel.Username)</text>
@@ -103,7 +108,8 @@
                     }
                     <div class="row">
                         <DropDownButton Id="editor-scan" MenuAriaLabel="@T.ScanQrCode" IsEnabled="@(!Scanning)">
-                            @T.ScanQrCode
+                            <AppIcon Icon="IconName.QrCode" />
+                            <text>@T.ScanQrCode</text>
                             <Items>
                                 <MenuFlyoutItem @key="@("image")" OnClick="@(_ => Scan(ScanCopiedAsync))">@T.FromCopiedImage</MenuFlyoutItem>
                                 @if (App.Services.Screen is not null)
@@ -115,7 +121,7 @@
                         </DropDownButton>
                     </div>
 
-                    <text class="label">@T.Websites</text>
+                    <text class="section-title form-section">@T.Websites</text>
                     @for (var i = 0; i < Editor.Websites.Count; i++)
                     {
                         var site = Editor.Websites[i];
@@ -124,8 +130,7 @@
                             <div class="row">
                                 <TextBox Id="@($"editor-website-{number}")" Class="grow" AriaLabel="@T.WebsiteNumber(number)"
                                          Watermark="https://" Text="@site.Website" TextChanged="@(v => SetWebsite(site, v))" />
-                                <Button AriaLabel="@T.RemoveNamed(T.WebsiteNumber(number))"
-                                        @onclick="() => Editor.RemoveWebsite(site)">✕</Button>
+                                <IconButton Icon="IconName.X" Label="@T.RemoveNamed(T.WebsiteNumber(number))" Click="@(() => Editor.RemoveWebsite(site))" />
                             </div>
                             <div class="row">
                                 <ComboBox Class="match" AriaLabel="@T.MatchDetection" ItemsSource="@MatchNames"
@@ -133,21 +138,24 @@
                                           SelectedIndexChanged="@(index => ChooseMatch(site, index))" />
                                 @if (site.BeforeTrim is not null)
                                 {
-                                    <Button @onclick="() => Editor.TrimWebsite(site)">@T.Undo</Button>
+                                    <Button Class="quiet" @onclick="() => Editor.TrimWebsite(site)">@T.Undo</Button>
                                 }
                                 else if (WebsiteSiteOnly.Trimmed(site.Website) is not null)
                                 {
-                                    <Button @onclick="() => Editor.TrimWebsite(site)">@T.SiteOnly</Button>
+                                    <Button Class="quiet" @onclick="() => Editor.TrimWebsite(site)">@T.SiteOnly</Button>
                                 }
                                 @if (number > 1)
                                 {
-                                    <Button AriaLabel="@T.MoveUp" @onclick="() => Editor.MoveWebsiteUp(site)">↑</Button>
+                                    <IconButton Icon="IconName.ArrowUp" Label="@T.MoveUp" Click="@(() => Editor.MoveWebsiteUp(site))" />
                                 }
                             </div>
                         </div>
                     }
                     <div class="row">
-                        <Button Id="editor-add-website" @onclick="Editor.AddWebsite">@T.AddWebsite</Button>
+                        <Button Id="editor-add-website" Class="quiet add" @onclick="Editor.AddWebsite">
+                        <AppIcon Icon="IconName.Plus" />
+                        <text>@T.AddWebsite</text>
+                    </Button>
                     </div>
                 }
                 else if (Editor.Kind == ItemKind.SshKey)
@@ -175,31 +183,33 @@
                 }
                 else
                 {
-                    @foreach (var key in PropertyKeys)
-                    {
-                        <div @key="key" class="group">
-                            <text class="label">@T.PropertyName(key)</text>
-                            @if (key == "brand")
-                            {
-                                <ComboBox Id="editor-brand" AriaLabel="@T.PropertyName(key)" ItemsSource="@Brands"
-                                          SelectedIndex="@BrandIndex" SelectedIndexChanged="ChooseBrand" />
-                            }
-                            else if (key == "expMonth")
-                            {
-                                <ComboBox Id="editor-month" AriaLabel="@T.PropertyName(key)" ItemsSource="@Months"
-                                          SelectedIndex="@MonthIndex" SelectedIndexChanged="ChooseMonth" />
-                            }
-                            else
-                            {
-                                <TextBox Id="@($"editor-{key}")" AriaLabel="@T.PropertyName(key)"
-                                         IsPassword="@(IsSecret(key) && !Editor.ShowSecrets)" Text="@Editor.Property(key)"
-                                         TextChanged="@(v => Editor.SetProperty(key, v))" />
-                            }
-                        </div>
-                    }
+                    <div class="property-grid">
+                        @foreach (var key in PropertyKeys)
+                        {
+                            <div @key="key" class="@(IsShort(key) ? "group short" : "group")">
+                                <text class="label">@T.PropertyName(key)</text>
+                                @if (key == "brand")
+                                {
+                                    <ComboBox Id="editor-brand" AriaLabel="@T.PropertyName(key)" ItemsSource="@Brands"
+                                              SelectedIndex="@BrandIndex" SelectedIndexChanged="ChooseBrand" />
+                                }
+                                else if (key == "expMonth")
+                                {
+                                    <ComboBox Id="editor-month" AriaLabel="@T.PropertyName(key)" ItemsSource="@Months"
+                                              SelectedIndex="@MonthIndex" SelectedIndexChanged="ChooseMonth" />
+                                }
+                                else
+                                {
+                                    <TextBox Id="@($"editor-{key}")" AriaLabel="@T.PropertyName(key)"
+                                             IsPassword="@(IsSecret(key) && !Editor.ShowSecrets)" Text="@Editor.Property(key)"
+                                             TextChanged="@(v => Editor.SetProperty(key, v))" />
+                                }
+                            </div>
+                        }
+                    </div>
                 }
 
-                <text class="label">@T.CustomFields</text>
+                <text class="section-title form-section">@T.CustomFields</text>
                 @for (var i = 0; i < Editor.Fields.Count; i++)
                 {
                     var field = Editor.Fields[i];
@@ -212,7 +222,7 @@
                             <ComboBox Class="kind" AriaLabel="@T.CustomFieldType" ItemsSource="@FieldKinds"
                                       SelectedIndex="@((int)field.Kind)"
                                       SelectedIndexChanged="@(index => ChooseKind(field, index))" />
-                            <Button AriaLabel="@T.RemoveNamed(field.Name)" @onclick="() => Editor.RemoveField(field)">✕</Button>
+                            <IconButton Icon="IconName.X" Label="@T.RemoveNamed(field.Name)" Click="@(() => Editor.RemoveField(field))" />
                         </div>
                         @if (field.Kind == CustomFieldKind.Boolean)
                         {
@@ -230,14 +240,17 @@
                     </div>
                 }
                 <div class="row">
-                    <Button Id="editor-add-field" @onclick="Editor.AddField">@T.AddField</Button>
+                    <Button Id="editor-add-field" Class="quiet add" @onclick="Editor.AddField">
+                        <AppIcon Icon="IconName.Plus" />
+                        <text>@T.AddField</text>
+                    </Button>
                 </div>
 
-                <text class="label">@T.Notes</text>
+                <text class="section-title form-section">@T.Notes</text>
                 <TextBox Id="editor-notes" Class="multiline" AriaLabel="@T.Notes" AcceptsReturn="true"
                          Text="@Editor.Notes" TextChanged="SetNotes" />
 
-                <text class="label">@T.Attachments</text>
+                <text class="section-title form-section">@T.Attachments</text>
                 @foreach (var file in Editor.Attachments)
                 {
                     <div @key="file.Key" class="row">
@@ -249,53 +262,61 @@
                             {
                                 <text class="hint">@T.ReplacementSelected</text>
                             }
-                            <Button AriaLabel="@($"{T.ReplaceFile} {file.Name}")" @onclick="() => ReplaceFile(file)">@T.ReplaceFile</Button>
+                            <IconButton Icon="IconName.Upload" Label="@($"{T.ReplaceFile} {file.Name}")" Click="@(() => ReplaceFile(file))" />
                         }
-                        <Button AriaLabel="@T.RemoveNamed(file.Name)" @onclick="() => Editor.RemoveFile(file)">✕</Button>
+                        <IconButton Icon="IconName.X" Label="@T.RemoveNamed(file.Name)" Click="@(() => Editor.RemoveFile(file))" />
                     </div>
                 }
                 <div class="row">
-                    <Button Id="editor-add-files" @onclick="AddFiles">@T.AddFiles</Button>
+                    <Button Id="editor-add-files" Class="quiet add" @onclick="AddFiles">
+                        <AppIcon Icon="IconName.Plus" />
+                        <text>@T.AddFiles</text>
+                    </Button>
                 </div>
                 <text class="hint">@(Editor.Original is null ? T.FilesUploadAfterSave : T.ChangesAppliedOnSave)</text>
                 <text class="hint">@T.FilesEncrypted</text>
 
+                <text class="section-title form-section">@T.OptionsSection</text>
                 <CheckBox Id="editor-favorite" IsChecked="@Editor.Favorite" IsCheckedChanged="SetFavorite">@T.Favorite</CheckBox>
                 <CheckBox Id="editor-reprompt" IsChecked="@Editor.Reprompt" IsCheckedChanged="SetReprompt">@T.Reprompt</CheckBox>
-                <text class="hint">@T.RepromptHelp</text>
+                <text class="hint check-help">@T.RepromptHelp</text>
                 <CheckBox Id="editor-show-secrets" IsChecked="@Editor.ShowSecrets" IsCheckedChanged="SetShowSecrets">
                     @T.ShowHiddenValues
                 </CheckBox>
             </div>
 
-            @if (Editor.Problem is { } problem)
-            {
-                <InfoBar Severity="InfoBarSeverity.Error" Message="@problem" IsOpen="true" IsClosable="false" />
-                @if (Editor.Conflict)
+            <div class="editor-footer">
+                @if (Editor.Problem is { } problem)
                 {
-                    <div class="row">
-                        <Button Id="editor-reload" @onclick="Reload">@T.Reload</Button>
-                    </div>
+                    <InfoBar Severity="InfoBarSeverity.Error" Message="@problem" IsOpen="true" IsClosable="false" />
+                    @if (Editor.Conflict)
+                    {
+                        <div class="row">
+                            <Button Id="editor-reload" @onclick="Reload">@T.Reload</Button>
+                        </div>
+                    }
                 }
-            }
-            @if (Editor.Source is { CanWrite: false })
-            {
-                <text class="warning">@T.ChangesNeedConnection</text>
-            }
-            <div class="row">
-                @if (Editor.Saving)
+                @if (Editor.Source is { CanWrite: false })
                 {
-                    <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                    <text class="warning">@T.ChangesNeedConnection</text>
                 }
-                <div class="spacer"></div>
-                <Button Id="editor-cancel" IsEnabled="@(!Editor.Saving)" @onclick="Actions.CancelEditor">@T.Cancel</Button>
-                <Button Id="editor-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@T.Save</Button>
+                <div class="dialog-footer">
+                    @if (Editor.Saving)
+                    {
+                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                    }
+                    <div class="spacer"></div>
+                    <Button Id="editor-cancel" Class="quiet" IsEnabled="@(!Editor.Saving)" @onclick="Actions.CancelEditor">@T.Cancel</Button>
+                    <Button Id="editor-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@T.Save</Button>
+                </div>
             </div>
         </div>
     </FocusScope>
 </div>
 
 @code {
+    static bool IsShort(string key) => key is "expMonth" or "expYear" or "city" or "state" or "postalCode" or "country";
+
     static readonly string[] BrandValues =
         ["", "Visa", "Mastercard", "Amex", "Discover", "JCB", "UnionPay", "Diners Club", "Maestro", "Other"];
 

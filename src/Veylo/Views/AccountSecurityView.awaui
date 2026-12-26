@@ -1,10 +1,10 @@
-<div class="group">
-    <text class="subheading">@T.Fingerprint</text>
+<div class="form">
+    <text class="section-title">@T.Fingerprint</text>
     @if (Model.Fingerprint.Count > 0)
     {
         <div class="row">
             <text class="phrase-words grow" id="fingerprint">@string.Join("-", Model.Fingerprint)</text>
-            <Button AriaLabel="@T.CopyNamed(T.Fingerprint)" @onclick="CopyFingerprint">@T.Copy</Button>
+            <IconButton Icon="IconName.Copy" Label="@T.CopyNamed(T.Fingerprint)" Click="CopyFingerprint" />
         </div>
         <text class="hint">@T.FingerprintHelp</text>
     }
@@ -13,7 +13,7 @@
         <text class="hint">@T.FingerprintNotReady</text>
     }
 
-    <text class="subheading">@T.TwoStepLogin</text>
+    <text class="section-title">@T.TwoStepLogin</text>
     <text class="hint">@T.TwoStepHelp</text>
     @if (Model.TwoStepWebOnly)
     {
@@ -24,7 +24,7 @@
     {
         @foreach (var provider in ShownProviders(providers))
         {
-            <div @key="provider" class="row">
+            <div @key="provider" class="entry line">
                 <text class="grow">@T.TwoStepMethod(provider)</text>
                 @if (providers.GetValueOrDefault(provider))
                 {
@@ -46,7 +46,7 @@
         }
         @if (providers.Values.Any(on => on))
         {
-            <div class="row">
+            <div class="entry line">
                 <text class="grow">@T.RecoveryCode</text>
                 <Button Id="recovery-code" @onclick="ShowRecovery">@T.ShowEllipsis</Button>
             </div>
@@ -57,14 +57,14 @@
         <text class="hint">@T.Loading</text>
     }
 
-    <text class="subheading">@T.MasterPasswordAndKeys</text>
+    <text class="section-title">@T.MasterPasswordAndKeys</text>
     <text class="hint">@T.PasswordChangeHelp</text>
     <div class="row">
         <Button Id="change-password" @onclick="ChangePassword">@T.ChangeMasterPassword</Button>
         <Button Id="change-kdf" @onclick="ChangeKdf">@T.KeySettings</Button>
     </div>
 
-    <text class="subheading">@T.Devices</text>
+    <text class="section-title">@T.Devices</text>
     <text class="hint">@T.DevicesHelp</text>
     @if (Model.Devices is { } devices)
     {
@@ -83,14 +83,14 @@
         }
         @if (devices.Count > 3 && !Model.ShowAllDevices)
         {
-            <div class="row"><Button Id="all-devices" @onclick="Model.ShowDevices">@T.ShowAllCount(devices.Count)</Button></div>
+            <div class="row"><Button Id="all-devices" Class="quiet" @onclick="Model.ShowDevices">@T.ShowAllCount(devices.Count)</Button></div>
         }
     }
     else
     {
         <text class="hint">@T.Loading</text>
     }
-    <div class="row"><Button Id="sign-out-everywhere" @onclick="SignOut">@T.SignOutEverywhere</Button></div>
+    <div class="row"><Button Id="sign-out-everywhere" Class="quiet danger" @onclick="SignOut">@T.SignOutEverywhere</Button></div>
 </div>
 
 @code {

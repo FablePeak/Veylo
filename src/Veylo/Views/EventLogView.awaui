@@ -1,16 +1,20 @@
-<div class="group">
+<div class="form">
     @if (Model.Organizations.Count == 0)
     {
         <text class="hint">@T.NoOrganizations</text>
     }
     else
     {
-        <text class="label">@T.Organization</text>
-        <ComboBox Id="events-organization" AriaLabel="@T.Organization" ItemsSource="@Names"
-                  SelectedIndex="@Index" SelectedIndexChanged="ChooseOrganization" Placeholder="@T.ChooseOrganization" />
-        <text class="label">@T.Period</text>
-        <ComboBox Id="events-days" AriaLabel="@T.Period" ItemsSource="@Periods"
-                  SelectedIndex="@Array.IndexOf(DayChoices, Model.Days)" SelectedIndexChanged="ChooseDays" />
+        <div class="setting">
+            <div class="setting-text"><text>@T.Organization</text></div>
+            <ComboBox Id="events-organization" AriaLabel="@T.Organization" ItemsSource="@Names"
+                      SelectedIndex="@Index" SelectedIndexChanged="ChooseOrganization" Placeholder="@T.ChooseOrganization" />
+        </div>
+        <div class="setting">
+            <div class="setting-text"><text>@T.Period</text></div>
+            <ComboBox Id="events-days" AriaLabel="@T.Period" ItemsSource="@Periods"
+                      SelectedIndex="@Array.IndexOf(DayChoices, Model.Days)" SelectedIndexChanged="ChooseDays" />
+        </div>
         @if (Model.LoadingEvents)
         {
             <text class="hint">@T.Loading</text>
@@ -23,9 +27,12 @@
             }
             @foreach (var row in events.Take(Limit))
             {
-                <div @key="row.Index" class="entry">
-                    <text>@row.What</text>
-                    <text class="hint">@Line(row)</text>
+                <div @key="row.Index" class="entry line">
+                    <text class="event-time">@row.When</text>
+                    <div class="setting-text">
+                        <text>@row.What</text>
+                        <text class="hint">@Line(row)</text>
+                    </div>
                 </div>
             }
             @if (events.Count > Limit)
@@ -52,7 +59,7 @@
     IReadOnlyList<string> Periods => [.. DayChoices.Select(T.LastDays)];
 
     static string Line(EventRow row) =>
-        string.Join(" · ", new[] { row.When, row.Who, row.Where }.Where(part => part.Length > 0));
+        string.Join(" · ", new[] { row.Who, row.Where }.Where(part => part.Length > 0));
 
     void ChooseOrganization(int index)
     {

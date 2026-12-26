@@ -17,8 +17,8 @@
             {
                 <text class="warning" id="approval-failed">@T.AnswerFailed</text>
             }
-            <div class="row">
-                <Button Id="ignore-sign-in" @onclick="App.IgnoreSignIn">@T.Ignore</Button>
+            <div class="dialog-footer">
+                <Button Id="ignore-sign-in" Class="quiet" @onclick="App.IgnoreSignIn">@T.Ignore</Button>
                 <div class="spacer"></div>
                 <Button Id="deny-sign-in" IsEnabled="@(!Prompt.Busy)" @onclick="Deny">@T.Deny</Button>
                 <Button Id="approve-sign-in" IsEnabled="@(!Prompt.Busy)" @onclick="Approve">@T.Approve</Button>
@@ -42,7 +42,3 @@
 
     void Deny() => _ = App.AnswerSignInAsync(false);
 }
-
-<style global>
-    .phrase-words { font-family: Consolas, monospace; font-size: 15px; word-break: break-all; }
-</style>

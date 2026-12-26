@@ -119,7 +119,7 @@ public sealed class WatchtowerPageTests : IDisposable
         Assert.Contains("Weak passwords (1)", page.Text);
         Assert.Contains("Unsecured websites (1)", page.Text);
         Assert.DoesNotContain(Shared, page.Text);
-        Assert.Equal("Watchtower (3)", SidebarEntry(page, "Watchtower").TextContent.Trim());
+        Assert.Equal("Watchtower 3", SidebarEntry(page, "Watchtower").TextContent.Trim());
     }
 
     [Fact]

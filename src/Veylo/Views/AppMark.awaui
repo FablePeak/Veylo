@@ -1,0 +1,11 @@
+@using AwAUI.Svg
+
+<div class="app-mark">
+    <Svg Document="@Letter" class="app-mark-letter" />
+</div>
+
+@code {
+    // The one place the mark is drawn, until there is a logo to put here.
+    static readonly SvgDocument Letter = SvgDocument.Parse(
+        "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 6l7 12 7-12\"/></svg>");
+}

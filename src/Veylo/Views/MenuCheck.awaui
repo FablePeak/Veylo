@@ -1,0 +1,15 @@
+@* A menu entry that can be checked: the check has its own column, so that the names stay in line. *@
+
+<span class="menu-check">
+    @if (On)
+    {
+        <AppIcon Icon="IconName.Check" />
+    }
+</span>
+<text>@Text</text>
+
+@code {
+    public bool On { get; set; }
+
+    public string Text { get; set; } = "";
+}

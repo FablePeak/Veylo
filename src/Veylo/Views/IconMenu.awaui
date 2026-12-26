@@ -1,0 +1,22 @@
+@* A button that is only an icon and opens a menu; its name is read out, and shown as a tooltip. *@
+
+<ToolTip Content="@Label" ShowDelay="400" Side="Side.Top">
+    <div class="icon-menu" id="@Id">
+        <MenuFlyout Trigger="@(new AppIcon { Icon = Icon })" TriggerClass="aw-button icon-button" TriggerAriaLabel="@Label"
+                    MenuAriaLabel="@Label" IsEnabled="@(!IsDisabled)">
+            @Children
+        </MenuFlyout>
+    </div>
+</ToolTip>
+
+@code {
+    public string? Id { get; set; }
+
+    public IconName Icon { get; set; }
+
+    public string Label { get; set; } = "";
+
+    public bool IsDisabled { get; set; }
+
+    public NodeList? Children { get; set; }
+}
