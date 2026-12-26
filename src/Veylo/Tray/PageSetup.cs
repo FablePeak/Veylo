@@ -4,6 +4,7 @@ using AwAUI.Themes.Fluent;
 using AwAUI.UI;
 using Veylo.Services;
 using Veylo.State;
+using Veylo.Vault;
 
 namespace Veylo.Tray;
 
@@ -20,21 +21,34 @@ public static class PageSetup
             root.Input.Clipboard = new CopyingClipboard(clipboard, app.CopyAsync);
         }
 
-        return new Motion(root, platform.Get<IReducedMotionPreference>(), app);
+        return new Look(root, platform, app);
     }
 
-    /// <summary>Less movement when Windows or the app's own setting asks for it.</summary>
-    sealed class Motion : IDisposable
+    /// <summary>
+    /// The colours the app is set to, and less movement when Windows or the app's own setting asks for it.
+    /// The high contrast of Windows goes before the colours of the app.
+    /// </summary>
+    sealed class Look : IDisposable
     {
         readonly UIRoot _root;
+        readonly PlatformServices _platform;
         readonly IReducedMotionPreference? _system;
+        readonly IAppearancePreference? _colors;
         readonly AppModel _app;
 
-        public Motion(UIRoot root, IReducedMotionPreference? system, AppModel app)
+        public Look(UIRoot root, PlatformServices platform, AppModel app)
         {
-            (_root, _system, _app) = (root, system, app);
+            (_root, _platform, _app) = (root, platform, app);
+            _system = platform.Get<IReducedMotionPreference>();
+            _colors = platform.Get<IAppearancePreference>();
             app.PropertyChanged += OnAppChanged;
-            if (system is not null) system.PrefersReducedMotionChanged += OnSystemChanged;
+            if (_system is not null) _system.PrefersReducedMotionChanged += OnSystemChanged;
+            if (_colors is not null)
+            {
+                _colors.PrefersDarkChanged += OnColorsChanged;
+                app.SetSystemDark(_colors.PrefersDark);
+            }
+
             Set();
         }
 
@@ -42,6 +56,7 @@ public static class PageSetup
         {
             _app.PropertyChanged -= OnAppChanged;
             if (_system is not null) _system.PrefersReducedMotionChanged -= OnSystemChanged;
+            if (_colors is not null) _colors.PrefersDarkChanged -= OnColorsChanged;
         }
 
         void OnAppChanged(object? sender, PropertyChangedEventArgs e)
@@ -52,7 +67,21 @@ public static class PageSetup
         // AwAUI applies the system's choice itself; this runs after it and puts the app's choice back.
         void OnSystemChanged(bool reduced) => Set();
 
-        void Set() => _root.Host?.Pipeline.SetPrefersReducedMotion(
-            _app.ReduceMotion || (_system?.PrefersReducedMotion ?? false));
+        void OnColorsChanged(bool dark)
+        {
+            _app.SetSystemDark(dark);
+            Set();
+        }
+
+        void Set()
+        {
+            _root.Host?.Pipeline.SetPrefersReducedMotion(_app.ReduceMotion || (_system?.PrefersReducedMotion ?? false));
+            FluentTheme.SetVariant(_root, _platform.Settings?.HighContrast == true ? FluentThemeVariant.System : _app.Theme switch
+            {
+                ColorTheme.Light => FluentThemeVariant.Light,
+                ColorTheme.Dark => FluentThemeVariant.Dark,
+                _ => FluentThemeVariant.System,
+            });
+        }
     }
 }

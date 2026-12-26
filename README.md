@@ -2,6 +2,20 @@
 
 A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.24, its DataGrid and its MVVM package.
 
+## Install
+
+Each [release](https://github.com/FablePeak/Veylo/releases) has the app for 64-bit Windows 10 and 11 in three forms:
+
+| File | For |
+| --- | --- |
+| `Veylo-…-win-x64-setup.exe` | Installs Veylo for your Windows user, without administrator rights, with an entry in the Start menu. Remove it in Windows Settings › Apps; you are asked whether the vault copy, the settings and the saved sign-ins go too |
+| `Veylo-…-win-x64.exe` | The program itself. Nothing is installed: put it in a folder of your own and start it |
+| `Veylo-…-win-x64.zip` | The same program with the license and the notices |
+
+The files are not signed, so Windows SmartScreen warns when a downloaded one is started. Each has its SHA-256 beside it.
+
+**Updates.** Settings › About looks for a newer version, and Veylo looks once a day by itself unless you turn that off there. A new version is installed only when you press "Update and restart".
+
 ## Data, files and network
 
 > **Do not use Veylo with a real vault yet.** It has only been tested against made-up servers, never against a real Bitwarden or Vaultwarden server.
@@ -23,6 +37,7 @@ The lists below are everything the finished port is allowed to do. Anything else
 | Your account's icon service: your server, or `icons.bitwarden.net` for the cloud | Website icons. The website's domain is sent | While icons are on (the default) |
 | `api.pwnedpasswords.com` | Breach check. Only the first 5 characters of each password's SHA-1 are sent | Only when you click the check |
 | `api.2fa.directory` | The list of sites that offer two-step login. Nothing about the vault is sent | At most once a week, for Watchtower |
+| `api.github.com`, and `github.com` with the storage it names for a download | The latest release of Veylo, and the new program. Nothing about you, the vault or the version you have is sent | Once a day while "Look for a new version once a day" is on (the default), when you click the check, and when you install an update |
 
 Sign-in pages (SSO), websites and Send links open in your browser; the browser makes those connections. An `ssh://` link starts your SSH program. Plain HTTP is allowed on the local network only.
 
@@ -36,7 +51,7 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 | Temporary folder | An attachment you open, deleted when the vault locks |
 | Clipboard | Copies stay out of clipboard history. Veylo tries to clear them after 30 seconds by default, on lock and on exit. A remote desktop or clipboard tool can still take a copy |
 | `HKCU` registry | `Software\Classes\bitwarden` during single sign-on only, then restored. The browser extension's host, when you click Connect next to a browser, removed by Remove. An entry under `Software\Microsoft\Windows\CurrentVersion\Run`, when you turn on "Open Veylo when you sign in to Windows" |
-| Beside the program | For the browser extension, after Connect: a small file that names the host and the one extension allowed to start it. It holds nothing about the vault |
+| Beside the program | For the browser extension, after Connect: `Veylo.BrowserHost.exe`, which the app carries inside itself, and a small file that names it and the one extension allowed to start it. They hold nothing about the vault, and Remove deletes them. During an update, the old program until the new one has started |
 
 The master password, keys, tokens, passwords and one-time codes are never logged, and are never written to disk in the clear except in an export you ask for.
 
@@ -44,7 +59,7 @@ The master password, keys, tokens, passwords and one-time codes are never logged
 
 ## Browser extension
 
-The extension in [extension/](extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It talks to Veylo through `Veylo.BrowserHost.exe`, which lies beside the program, and through a pipe that only your Windows user can open. Nothing goes over the network.
+The extension in [extension/](extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It talks to Veylo through `Veylo.BrowserHost.exe`, which Veylo puts beside itself when you press Connect, and through a pipe that only your Windows user can open. Nothing goes over the network.
 
 It is not in any browser's store. Each release carries it as `veylo-extension-…-chrome.zip` (Chrome, Edge and other Chromium browsers) and `veylo-extension-…-firefox.zip`, and you load it yourself, as [its README](extension/README.md) says. Then turn on "Allow the browser extension" in Settings and press Connect next to the browser.
 
@@ -84,10 +99,10 @@ GitHub Actions runs two workflows on Windows:
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo` and keeps it as a download for 14 days. Tests, type-checks and packs the browser extension, kept as a download too |
-| `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the zip files of the app and of the browser extension, each with its SHA-256. Readers of the repository see it only after it is published on GitHub |
+| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo`, installs, updates and uninstalls it, and keeps it as a download for 14 days. Tests, type-checks and packs the browser extension, kept as a download too |
+| `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the installer, the program and the zip file of the app and the zip files of the browser extension, each with its SHA-256. The version comes from the tag; raise the one in `Directory.Build.props` with it. Readers of the repository see it only after it is published on GitHub |
 
-The program is not signed, so Windows SmartScreen warns when a downloaded copy is started. To make the same package on your machine:
+To make the same files on your machine (the installer only with [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
 ```powershell
 ./eng/publish.ps1 -Version 0.0.0-dev

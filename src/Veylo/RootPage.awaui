@@ -5,7 +5,12 @@
     @{ _ = Revision.State.Value; }
     @if (Settings is { } section)
     {
-        <SettingsView App="@App" T="@App.Text" Section="@section" SectionChanged="OpenSettings" OnDone="CloseSettings" />
+        <SettingsView App="@App" T="@App.Text" Section="@section" SectionChanged="OpenSettings" OnDone="CloseSettings"
+                      OnImport="Actions.OpenImport" OnExport="Actions.OpenExport" ImportBlocked="@ImportBlocked" />
+        @if (App.Phase is AppPhase.Vault)
+        {
+            <TransferLayer App="@App" Actions="@Actions" T="@App.Text" />
+        }
     }
     else
     {
@@ -13,7 +18,7 @@
         {
             case AppPhase.Vault:
                 <VaultView @key="1" App="@App" Vault="@Vault" Detail="@Detail" Actions="@Actions" T="@App.Text" OnSettings="ShowSettings"
-                           SavesWaiting="@App.Browser.PendingSaves.Count" />
+                           SavesWaiting="@App.Browser.PendingSaves.Count" NewVersion="@App.NewVersion?.Version" />
                 break;
             case AppPhase.Locked:
                 <UnlockView @key="2" App="@App" Unlock="@Unlock" T="@App.Text" OnSettings="ShowSettings" />
@@ -111,6 +116,8 @@
 
         e.PreventDefault();
     }
+
+    string? ImportBlocked => App.Phase is AppPhase.Vault ? Actions.Blocked() : null;
 
     void ShowSettings() => Settings = SettingsSection.General;
 

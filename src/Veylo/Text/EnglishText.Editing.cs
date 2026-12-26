@@ -159,6 +159,9 @@ public sealed partial class EnglishText
     public override string DeleteFolder => "Delete folder";
     public override string DeleteFolderTitle(string name) => $"Delete the folder “{name}”?";
     public override string DeleteFolderMessage => "Its items aren't deleted; they move out of the folder.";
+    public override string DeleteFolderLevelMessage =>
+        "Only this level is deleted. The folders inside it move up one level with their items. Items directly in it aren't deleted; they move out of the folder.";
+    public override string NewFolderInside(string name) => $"New folder in {name}";
     public override string MoveToFolder => "Move to folder";
     public override string FolderNotInAccount => "That folder is not in their account.";
 

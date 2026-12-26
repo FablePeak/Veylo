@@ -1,28 +1,25 @@
 @using AwAUI.Platform
 
-<div class="detail panel" id="detail">
+<div class="detail" id="detail">
     @{ _ = Revision.State.Value; _ = Changes.State.Value; }
     @if (Detail.Item is not { } item)
     {
-        <div class="record-empty">
-            <AppIcon Icon="IconName.KeyRound" />
-            <text class="hint">@T.NothingSelected</text>
+        <div class="record-empty panel">
+            <div class="empty-tiles" aria-hidden="true">
+                <div class="tile tile-2 large"><AppIcon Icon="IconName.CreditCard" /></div>
+                <div class="tile tile-5 large"><AppIcon Icon="IconName.KeyRound" /></div>
+                <div class="tile tile-4 large"><AppIcon Icon="IconName.IdCard" /></div>
+            </div>
+            <text class="section-title">@T.NothingSelected</text>
+            <text class="hint">@T.NothingSelectedHint</text>
         </div>
     }
     else
     {
-        <div class="record" @key="item.Id">
-            <div class="record-head">
-                <div class="record-icon">
-                    @if (App.ShowWebsiteIcons && App.Services.Icons is { } icons && item.Host is { Length: > 0 } host && Environment(item) is { } environment)
-                    {
-                        <SiteIcon @key="host" Fallback="Icons.Of(item.Kind)" Size="24" Store="@icons" Host="@host" Environment="@environment" />
-                    }
-                    else
-                    {
-                        <AppIcon Icon="Icons.Of(item.Kind)" />
-                    }
-                </div>
+        <div class="record turn-a" @key="item.Id">
+            <div class="record-head panel">
+                <ItemTile Kind="item.Kind" Name="@item.Name" Large="true" Store="@(App.ShowWebsiteIcons ? App.Services.Icons : null)"
+                          Host="@(item.Host ?? "")" Environment="@Environment(item)" />
                 <div class="grow">
                     <ToolTip Content="@(ToolTipFor.Heading(item.Name))" ShowDelay="400" Side="Side.Bottom">
                         <text class="record-title clamped" id="record-name">@item.Name</text>
@@ -38,12 +35,12 @@
                 }
                 else
                 {
-                    <Button Id="edit" Class="edit" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Edit(item))">
+                    <Button Id="edit" Class="edit" IsAccent="true" IsEnabled="@Writable" @onclick="() => Actions.OpenEditor(new EditorMode.Edit(item))">
                         <AppIcon Icon="IconName.Pencil" />
                         <text>@T.Edit</text>
                     </Button>
                     <div class="spacer"></div>
-                    <IconButton Id="favorite" Icon="IconName.Star" Filled="@item.Favorite" On="@item.Favorite"
+                    <IconButton Id="favorite" Class="star" Icon="IconName.Star" Filled="@item.Favorite" On="@item.Favorite"
                                 Label="@(item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)" IsDisabled="@(!Writable)"
                                 Click="@(() => ToggleFavorite(item))" />
                     @if (item.OrganizationId is null)
@@ -90,18 +87,18 @@
                     <div class="row">
                         <CodeCountdown App="@App" Code="@totp" T="@T" />
                         <div class="spacer"></div>
-                        <IconButton Id="copy-code" Icon="IconName.Copy" Label="@T.CopyNamed(T.OneTimeCode)" Click="@(() => CopyCode(item))" />
+                        <IconButton Id="copy-code" Icon="@CopyIcon("code")" Class="@CopyClass("code")" Label="@T.CopyNamed(T.OneTimeCode)" Click="@(() => CopyCode(item))" />
                     </div>
                 </div>
             }
 
             @if (Detail.Fields is { Count: > 0 } fields)
             {
-                <div class="record-group">
+                <div class="record-group fields">
                     @foreach (var row in fields)
                     {
-                        <div @key="row.Id" class="field">
-                            <div class="field-body">
+                        <div @key="row.Id" class="field copies">
+                            <div class="field-body" @onclick="@(() => Copy(item, row.Value, T.Field(row.Name), row.Id))">
                                 <text class="label">@T.Field(row.Name)</text>
                                 <text class="@(row.Monospaced ? "value mono" : "value")">@Detail.Shown(row)</text>
                             </div>
@@ -123,8 +120,8 @@
                                         <IconButton Icon="IconName.ExternalLink" Label="@T.OpenNamed(T.Field(row.Name))" Click="@(() => Open(link))" />
                                     }
                                 }
-                                <IconButton Icon="IconName.Copy" Label="@T.CopyNamed(T.Field(row.Name))"
-                                            Click="@(() => Copy(item, row.Value, T.Field(row.Name)))" />
+                                <IconButton Icon="@CopyIcon(row.Id)" Class="@CopyClass(row.Id)" Label="@T.CopyNamed(T.Field(row.Name))"
+                                            Click="@(() => Copy(item, row.Value, T.Field(row.Name), row.Id))" />
                             </div>
                         </div>
                     }
@@ -137,7 +134,7 @@
                     <div class="row">
                         <text class="label">@T.Notes</text>
                         <div class="spacer"></div>
-                        <IconButton Id="copy-notes" Icon="IconName.Copy" Label="@T.CopyNamed(T.Notes)" Click="@(() => Copy(item, notes, T.Notes))" />
+                        <IconButton Id="copy-notes" Icon="@CopyIcon("notes")" Class="@CopyClass("notes")" Label="@T.CopyNamed(T.Notes)" Click="@(() => Copy(item, notes, T.Notes, "notes"))" />
                     </div>
                     <text class="notes">@notes</text>
                 </div>
@@ -338,12 +335,17 @@
     void ShowLarge(VaultItem item, ItemField row) =>
         Actions.Guard(item, () => Actions.Ask(new VaultDialog.LargeType(row.Value)));
 
-    void Copy(VaultItem item, string value, string name) =>
-        Actions.Guard(item, () => _ = Actions.CopyAsync(value, name));
+    void Copy(VaultItem item, string value, string name, string? key = null) =>
+        Actions.Guard(item, () => _ = Actions.CopyAsync(value, name, key));
+
+    // The button of what was just copied shows a check for as long as the message stands.
+    IconName CopyIcon(string key) => Actions.JustCopied == key ? IconName.Check : IconName.Copy;
+
+    string? CopyClass(string key) => Actions.JustCopied == key ? "done" : null;
 
     // The code of the moment it is copied, which may be after the master password was typed.
     void CopyCode(VaultItem item) => Actions.Guard(item, () =>
-        _ = Actions.CopyAsync(item.Totp!.Code(App.Services.Time.GetUtcNow()), T.OneTimeCode));
+        _ = Actions.CopyAsync(item.Totp!.Code(App.Services.Time.GetUtcNow()), T.OneTimeCode, "code"));
 
     // Opening the list asks for the master password where the item does; closing it never does.
     void ToggleHistory(VaultItem item)
@@ -372,20 +374,19 @@
 }
 
 <style global>
-    .detail { display: flex; flex-direction: column; flex-shrink: 0; width: 360px; min-height: 0; overflow: hidden; }
+    .detail { display: flex; flex-direction: column; flex-shrink: 0; width: 344px; min-height: 0; overflow: hidden; }
     @media (max-width: 1099px) { .detail { width: 300px; } }
-    .record { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
+    .record { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; }
     .record > * { flex-shrink: 0; }
-    .record-empty { display: flex; flex-direction: column; flex: 1; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--aw-text-muted); }
-    .record-empty .app-icon { width: 24px; height: 24px; }
-    .record-head { display: flex; align-items: center; gap: 12px; }
+    .record-empty { display: flex; flex-direction: column; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; }
+    .empty-tiles { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .record-head { display: flex; align-items: center; gap: 14px; padding: 16px; }
     .record-head .grow { display: flex; flex-direction: column; }
-    .record-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--aw-text-muted); }
-    .record-icon .app-icon, .record-icon .site-icon { width: 24px; height: 24px; }
-    .actions { display: flex; align-items: center; gap: 4px; }
+    .actions { display: flex; align-items: center; gap: 2px; }
     .actions .edit { gap: 8px; }
     .code { font-family: var(--v-mono); font-size: 24px; line-height: 32px; font-weight: 500; }
     .seconds { min-width: 40px; }
+    .record > .hint { padding: 0 14px; }
     .history { display: flex; flex-direction: column; gap: 4px; }
     .history > .aw-button { align-self: flex-start; }
     .record-finding { font-size: 12px; line-height: 16px; color: var(--aw-warning); }

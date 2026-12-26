@@ -1,12 +1,13 @@
 # Veylo interface redesign
 
 The look and the behaviour every screen of Veylo has to have, and the list used to check that none was left out.
-Direction: the "switchboard" of [taste-skill](https://github.com/Leonxlnx/taste-skill): one steady scope at the left,
-one index in the middle, one record at the right. Quiet neutral surfaces, one accent, few lines, fast answers.
+Direction: the sidebar at the left says where, the list in the middle what, the record at the right the rest. Soft light in
+pastels behind translucent panels, one blue accent, coloured tiles for the items, round buttons. The colours follow
+[triwarden](https://github.com/sinhong2011/triwarden); the code and the drawings here are Veylo's own.
 
 This changes looks and layout only. What the app does, stores and sends stays as it is.
 
-## 1. What is wrong today
+## 1. What was wrong at first
 
 - Every button has the same bold label and the same border, so nothing leads. The item pane starts with seven or eight
   equal buttons over three rows, before any data.
@@ -32,25 +33,25 @@ Override Fluent's own tokens, so that every control follows. Names on the right 
 
 | Role | Token | Light | Dark |
 | --- | --- | --- | --- |
-| Ground: window, sidebar, toolbar | `--aw-bg` | `#F1F4F4` | `#131819` |
-| Panel: list, record, settings page | `--aw-surface` | `#FFFFFF` | `#1B2123` |
-| Raised: menu, dialog, toast, tooltip | `--v-raised` | `#FFFFFF` | `#252D2F` |
-| Text | `--aw-text` | `#182022` | `#E6EBEB` |
-| Secondary text | `--aw-text-muted` | `#566265` | `#9FABAD` |
-| Hairline | `--aw-border` | `#DEE4E5` | `#2E3739` |
-| Edge of an input | `--aw-input-edge`, `--aw-control-edge` | `#7F8C8F` | `#728083` |
-| Accent | `--aw-accent` | `#0E6672` | `#62C3CF` |
-| Accent, hover / pressed | `--aw-accent-hover`, `-pressed` | `#0B5661` / `#08464F` | `#83D2DB` / `#4BADB9` |
-| Text on accent | `--aw-accent-text` | `#FFFFFF` | `#05262B` |
-| Selected row | `--v-selected` | `#D9EBED` | `#1D3F45` |
-| Hover on a quiet control or row | `--v-hover` | `rgba(24, 32, 34, 0.06)` | `rgba(230, 235, 235, 0.07)` |
-| Pressed quiet control | `--v-pressed` | `rgba(24, 32, 34, 0.11)` | `rgba(230, 235, 235, 0.12)` |
-| Danger / success / warning | `--aw-danger`, `-success`, `-warning` | `#B3261E` / `#3F7418` / `#8A5300` | `#FF8A80` / `#94CC6E` / `#F0B35A` |
+| Ground of the window | `--aw-bg` | `#F2F2F8` | `#12141F` |
+| Light on the ground, five corners | `--v-wash-1` … `-5` | rose, peach, mint, lavender, sky at 34 to 46 % | the same at 5 to 14 % |
+| Panel: list, record, settings page | `--v-panel`, edge `--v-panel-edge` | white at 74 %, edge 92 % | white at 7 %, edge 9 % |
+| Solid surface: inputs | `--aw-surface` | `#FFFFFF` | `#252834` |
+| Raised: menu, dialog, toast, tooltip | `--v-raised` | `#FFFFFF` | `#2A2D3B` |
+| Text | `--aw-text` | `#12151F` | `#F0F1F6` |
+| Secondary text | `--aw-text-muted` | `#565A6B` | `#A9ACBD` |
+| Hairline | `--aw-border` | `rgba(24, 26, 48, .11)` | `rgba(255, 255, 255, .12)` |
+| Edge of an input | `--aw-input-edge`, `--aw-control-edge` | `#7C8092` | `#7E8297` |
+| Accent | `--aw-accent` | `#0F74B3` | `#80C5EF` |
+| Selected row of a list | `--v-selected` | accent at 15 % | accent at 20 % |
+| Open page of the sidebar | `--v-here` | `rgba(36, 30, 72, .12)` | `rgba(255, 255, 255, .14)` |
+| Danger / success / warning | `--aw-danger`, `-success`, `-warning` | `#BF2B2B` / `#26762F` / `#8F5200` | `#FF9A94` / `#7FD992` / `#F5BD66` |
+| Star | `--v-star` | `#D99400` | `#FFCB47` |
+| Tiles, ground and letter | `--v-tile-1` … `-5`, `--v-ink-1` … `-5` | the five pastels, dark letters | deep tones, light letters |
 
-- The accent is a deep petrol, and the greys lean slightly to it. It is not the blue of the present logo: the logo will
-  follow later. Each colour stands in one place, so that a later change is one edit. The success green is kept yellowish,
-  so that it is not taken for the accent.
-- All text pairs were computed at 4.8:1 or better, input edges at 3:1 or better. Keep them there.
+- Every colour stands once, at the top of `SharedStyles.awaui`; that file is the authority for the values.
+- The search box in the toolbar has a hairline and a shadow instead of the edge of an input, as it stands alone.
+- With less transparency (`.root.opaque`) the wash goes and the panels are solid.
 - The accent is only for: the one primary action, the selected tab or row marker, focus, links, a checked box, progress.
 - Red is only for an error, a warning about loss, and the final button of an action that deletes.
 - High contrast stays with the system: set none of these in `forced-colors: active` or `data-theme="high-contrast"`.
@@ -75,17 +76,23 @@ Sentence case everywhere. No text under 12 px, no uppercase, no letter spacing.
 
 ### Space, shape, depth
 
-- Steps: 4, 8, 12, 16, 24, 32. Label to its field 4, between fields 12, between groups 24, padding of a panel 16.
-- Radius: 4 controls and rows, 8 panels, menus, dialogs, toast.
-- A panel is told from the ground by its colour and one hairline. A shadow only on what floats: menu
-  `0 4px 16px rgba(0,0,0,.14)`, dialog `0 12px 40px rgba(0,0,0,.22)`.
-- No panel in a panel, no line where space is enough, no badges, gradients, glow or tinted cards.
+- Steps: 4, 6, 8, 10, 14, 20, 26. Between panels and to the edge of the window 10.
+- Forms: 6 from a name to its field and to the hint below it, 10 to a button that belongs to the field, 14 to the next name,
+  26 to the next heading.
+- Radius: 9 rows of the sidebar, 10 inputs and rows of the list, 12 menus, 14 panels, 18 dialogs. Buttons are pills.
+- A shadow only on what floats, and a faint one under the toolbar's search box.
 
 ### Icons
 
 One component, `Views/AppIcon.awaui`: an inline `svg` with Lucide paths, chosen by an enum, 16 px, stroke 1.75 of 24,
 `currentColor`, hidden from accessibility (the control has the name). Paths are constants in one C# file. Lucide is ISC
 licensed: add it to `THIRD_PARTY_NOTICES.md`. Replace the glyphs used as icons today (`✕ ⋯ ★ ☆ ✓`).
+Icons are drawn in the text colour. Folders have a light tint of it, and the open one is drawn open.
+
+What stands before an item is a tile (`ItemTile`): the icon of the website, else the first letter of a login in one of five
+colours that its name decides, else the icon of the type in the colour of the type. The star of a favourite has its own place
+at the end of the name.
+
 An icon-only button always has an `AriaLabel` and a tooltip with the same words, plus its shortcut if it has one.
 
 ## 3. Controls
@@ -93,18 +100,18 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 | Control | Rule |
 | --- | --- |
 | Primary button | Filled accent. Exactly one per view, and one in an open dialog. |
-| Secondary button | Panel-coloured with a hairline, regular weight. |
+| Secondary button | A faint fill, no edge, regular weight. |
 | Quiet button (`.quiet`) | No border or fill until hover. For toolbars, rows, cancel, links to other pages. |
-| Icon button (`.icon-button`) | Quiet, 28 × 28, icon 16. In a row of a list at least 26 × 26. |
+| Icon button (`.icon-button`) | Quiet, round, 32 × 32, icon 16. In a row of a list at least 26 × 26. |
 | Danger | Quiet red text in a page; filled red as the last step of a dialog that deletes. |
 | Segments (generator modes, Text / File, account pages, tray tabs) | One group on a `--v-hover` track; the chosen one is a panel-coloured tab with accent text. Never filled accent. |
-| Text box, number box, combo box, date box, text area | All 32 high (area from 72), panel colour, 1 px `--aw-input-edge` on all sides, radius 4, padding 10. In a dialog the same. No thicker bottom line. |
+| Text box, number box, combo box, date box, text area | All 32 high (area from 72), surface colour, 1 px `--aw-input-edge` on all sides, radius 10, padding 10. In a dialog the same. No thicker bottom line. |
 | Input states | Hover: edge as text colour. Focus: accent edge plus one 1 px outer ring. Error: red edge and a red sentence under it. Disabled: ground colour, muted text, still readable. Read-only: no edge. |
 | Password, PIN and secret boxes | Mono when revealed, reveal as an icon button inside the right end where the box already offers it. |
 | Search boxes | Search icon in the left end, clear button in the right end when there is text. |
 | Number box | Left-aligned digits, width for its value (96), range as help under it. |
 | Check box | Text beside it, help directly under the text (gap 2) and indented to it, 12 to the next option. |
-| Combo box list, menu | Raised, radius 8, padding 4, entries 30 high, **left-aligned**, hover `--v-hover`, chosen one with a check icon in a fixed 20 px column at the left. Long lists scroll inside. |
+| Combo box list, menu | Raised, radius 12, padding 5, entries 32 high, **left-aligned**, hover `--v-hover`, chosen one with a check icon in a fixed 20 px column at the left. Long lists scroll inside. |
 | Tooltip | Raised, 12 px, after 400 ms. |
 | Info bar | Tinted 8 % with an icon and text, no thick side line. |
 | Pointer | A hand over everything a click acts on, its icon and text included. Text boxes keep the text cursor. What is disabled shows the arrow. |
@@ -115,9 +122,11 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 
 - Feedback within one frame: hover and pressed states on every control. A click changes something at once; work over
   about 300 ms shows a ring in the control that started it, without moving its neighbours.
-- Motion: hover colours 100 ms; menu, combo list and tooltip fade with a 4 px slide in 120 ms; dialog and its shade
-  160 ms; toast 160 ms. `ease-out`, only `opacity` and `transform`, and only on entering. None on switching items,
-  pages or sidebar entries, on grid rows, or on layout sizes. All off with reduced motion.
+- Motion: colours 90 to 120 ms; a pressed button gives way a little and springs back; menus 150 ms; a dialog 200 to 240 ms in
+  and 140 ms out; the list and the record rise 8 px in 200 ms when another page or item is chosen; Settings fade in. Only
+  `opacity` and `transform`. Never on single rows of the list or on layout sizes. All off with reduced motion.
+- What closes goes through `Presence`: it stays for 140 ms, out of reach of the pointer, the keys and a screen reader.
+- A copy button shows a check mark for as long as the message about the copy stands.
 - Nothing jumps: space for scroll bars, counts, the seconds of a code and the busy ring is reserved; digits are mono;
   a ticking code changes only its text and ring.
 - Lists stay virtual. No per-row `style`, `opacity`, `transform` or `id`, no broad ancestor `:hover`. Actions of a row
@@ -126,36 +135,57 @@ An icon-only button always has an `AriaLabel` and a tooltip with the same words,
 - Focus goes into an opened dialog and back to the control that opened it. Escape closes the top layer only.
 - At the smallest window size nothing overlaps or is cut without an ellipsis. Vietnamese labels are longer: check both.
 
+- The shade behind a dialog is light (10 % in light colours): a dark one made the whole window flash with each small question.
+- Rows have no transition for the pointer: while a list scrolls, every row that passes it would fade in and out.
+- The headings of the list and its panel share one solid colour, `--v-list`: the rows scroll away under the headings.
+
 ## 5. Main window
 
-`toolbar 48 | sidebar 224 | list, flexible | record 360 | status 28`
+`sidebar 232, full height | toolbar 36 above: list, flexible | record 344`
 
-**Small windows.** The window is at least 880 × 560. Below a width of 1100 the sidebar is 200 and the record 300. The list
-never scrolls sideways: under 570 wide it leaves out Folder, under 450 also Website. Name, User name and Changed always
+**Small windows.** The window is at least 880 × 560. Below a width of 1100 the sidebar is 200 and the record 300 wide. The list
+never scrolls sideways: under 570 wide it leaves out Folder, under 440 also Website. Name, User name and Changed always
 stay. The limits are the width of the list, not of the window, and a column left out no longer sorts the list.
 
-- **Toolbar.** Left: search (from the sidebar's right edge, 360 wide), Filters (quiet, funnel icon, count). Right: pending
-  logins (secondary with count), Sync, Search and commands (icon and `Ctrl+K`), Lock, Add account, Settings as icon
-  buttons. **New item** is the page's primary button, with a plus, at the top of the sidebar column in the same line, so it
-  stays in place on every page. In the Sends page "New Send" is the primary one and New item is secondary.
-- **Sidebar.** On the ground, no frame. Rows 30 high, icon 16, text, count at the right in muted digits. Selected: filled
-  `--v-selected`, text in text colour at 600, icon in accent. 12 px of space before the tools (Sends, Generator, Watchtower),
-  the types, Folders, Collections and Archive. Children are indented 16 per level; a row without children has no empty
-  arrow column. "New folder" is a quiet button with an icon under the tree; rename and delete are icon buttons beside it
-  while a folder is chosen; "Leave organization" is a quiet button.
-- **Grid.** One panel, no stripes, hairlines between rows, rows 34, header 32 in muted 12 px. No sideways scrolling at any size (see Small windows).
-  Every cell ends in an ellipsis. The name cell has a 16 px site icon, or the icon of the item's type. Selected:
-  `--v-selected`; the current cell has no box of its own except for keyboard focus. Name in text colour, the other columns
-  muted. An empty list says why and offers the next step (clear filters, or new item).
-- **Record.** One panel. Header: type or site icon 32, name (two lines at most, then an ellipsis; a tooltip has all of a long one), type and folder under it in muted text.
-  Actions in one row: `Edit` (secondary, with text), then icon buttons Favorite (filled star when on), Move to folder,
-  Share by link, and More. More holds Clone, Archive or Unarchive, Move to organization or Collections, Move to Trash.
-  In the trash: Restore (secondary) and Delete forever (danger).
-  Then the one-time code, large, with its ring and Copy; then fields as rows: label over value, icon buttons at the right in
-  a fixed order (Reveal, Large type, Open, Copy), Copy always last and in the same column. A hairline between rows. Notes,
-  attachments, finding, history, dates follow as groups with 24 between; dates as one quiet block at the end.
-  Nothing chosen: a muted icon and one sentence in the middle of the panel.
-- **Status.** 12 px muted. Toast: raised, above the status line, centred, above dialogs' footers but never over their buttons.
+- **Sidebar.** On the ground, no frame. Rows 32 high, icon 16, text, the number of items at the right in muted digits (none for
+  zero). In this order: All items, Favorites, the types; the tools; Folders; Collections; Archive and Trash. 14 px before each
+  group. The open page: filled `--v-here`, 600. The arrow of a folder stands at the right end, so that all names begin in one
+  line. "New folder" follows the tree. At the foot, one panel with what concerns the whole vault: clear the clipboard, the
+  last sync, Sync, Lock or Unlock, Add account, Settings.
+- **Toolbar.** Search and Filters, then at the right pending logins, search and commands, and **New item**, the primary
+  button. It stays in place on every page. In the Sends page "New Send" is the primary one and New item is secondary.
+- **List.** One panel. Its head names what is shown and how many items; for a folder it has new folder, rename and delete. Rows 42 with a
+  tile of 28, no lines, header 32 in muted 12 px. Every cell ends in an ellipsis. Selected: `--v-selected`; the current cell
+  has no box of its own except for keyboard focus. Name in text colour at 600, the other columns muted, the folder by its last
+  part. An empty list says why and offers the next step.
+- **Record.** Cards on the ground. Head: tile 52, name (two lines at most, then an ellipsis; a tooltip has all of a long one),
+  type and folder. Actions in one row: `Edit` (accent), then icon buttons Favorite, Move to folder, Share by link, and More.
+  In the trash: Restore and Delete forever (danger). Then the one-time code, then the fields as rows of one card: label over
+  value, icon buttons at the right in a fixed order (Reveal, Large type, Open, Copy), Copy always last and in the same column.
+  A click on a value copies it too. Notes, attachments, finding and history follow as cards; dates as one quiet block at the
+  end. Nothing chosen: three tiles and one sentence.
+- **Toast.** Raised, a pill at the foot in the middle, never over the buttons of a dialog.
+- **Focus order** follows the eye: sidebar, toolbar, list, record.
+
+### Folders
+
+- Rows are as wide as the sidebar on every level; only their contents step in: 16, 14, 12, then 10 px a level. A thin line under
+  a folder joins what is in it. The name always ends before the arrow.
+- Under the pointer, a folder's number gives way to two buttons: a new folder inside it, and delete. The head of the list has
+  the same two and rename for the folder shown.
+- A nested folder, or one with a long name, shows its whole path as a tooltip. The head of the list shows the way to the folder
+  in the muted colour before its name; when room is short, the way is cut first.
+- Deleting removes one level: the folders below move up into its place.
+
+### Light and dark
+
+Settings, General, Theme: System, Light or Dark. The button beside Settings at the foot of the sidebar switches at once. The
+title bar follows. The high contrast of Windows goes before all of them.
+
+### Files and dialogs over Settings
+
+- A picked picture shows as itself, 56 px square; any other file, and one that is only on the server, as a paper clip.
+- Import and Export open over the page they were asked for on, and closing them leaves that page.
 
 ## 6. Checklist of every screen
 
@@ -176,7 +206,7 @@ A row is done when it follows sections 2 to 4 and its own note, in light and dar
 
 | # | Screen | View | Note |
 | --- | --- | --- | --- |
-| 7 | Toolbar, sidebar, status line | `VaultView`, `DropRow` | Section 5. A drop target shows an accent outline while items are held over it. |
+| 7 | Toolbar, sidebar and its foot | `VaultView`, `DropRow` | Section 5. A drop target shows an accent outline while items are held over it. |
 | 8 | Search suggestions, filter chips | `VaultView` | Suggestions look and behave as a menu. Chips: 24 high, `--v-hover`, cross icon; clear all is quiet. |
 | 9 | Item list with and without site icons, empty, no match | `VaultView`, `NameCell`, `SiteIcon`, `VaultColumns` | Section 5. |
 | 10 | Record of each type, trash, archive, offline, protected | `DetailView` | Section 5. |
@@ -261,7 +291,7 @@ control at the right, where it is a combo box; check boxes as in section 3.
 
 ## 7. What must not change
 
-- Every `Id`, every `AriaLabel`, roles, keyboard ways and focus order. New controls get a name too.
+- Every `Id`, every `AriaLabel`, roles and keyboard ways. New controls get a name too.
 - Every function keeps a visible control. A menu counts, a shortcut alone does not.
 - Secrets stay masked until revealed, and protected items still ask first.
 - Wording stays, except where a control needs a new name. New words go to both languages.

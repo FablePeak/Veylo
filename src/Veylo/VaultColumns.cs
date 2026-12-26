@@ -20,13 +20,13 @@ public static class VaultColumns
             Name(text, names, cell),
             Text(text.ColumnUserName, item => item.Username ?? "", DataGridLength.Star(2.3), 80, names),
             Text(text.ColumnWebsite, item => item.Host ?? "", DataGridLength.Star(2), 80, names),
-            Text(text.ColumnFolder, item => item.FolderName ?? "", DataGridLength.Star(2), 70, names),
+            Folder(text, names, icon: cell is not null),
             Changed(text),
         ];
     }
 
     /// <summary>How many of the columns a list of this width has room for: all, all but the folder, or also but the website.</summary>
-    public static int CountFor(double width) => width >= 570 ? 5 : width >= 450 ? 4 : 3;
+    public static int CountFor(double width) => width >= 570 ? 5 : width >= 440 ? 4 : 3;
 
     /// <summary>That many of the columns of <see cref="Create"/>. The same objects, so that each keeps its sort order.</summary>
     public static IList<DataGridColumn> Fit(IList<DataGridColumn> all, int count)
@@ -44,16 +44,32 @@ public static class VaultColumns
 
     static DataGridColumn Name(AppText text, StringComparer names, Func<VaultItem, Node>? cell)
     {
-        if (cell is null) return Text(text.ColumnName, item => item.Name, DataGridLength.Star(3), 120, names);
+        if (cell is null) return Text(text.ColumnName, item => item.Name, DataGridLength.Star(3.4), 120, names);
 
         return new DataGridTemplateColumn
         {
             Header = text.ColumnName,
-            Width = DataGridLength.Star(3),
+            Width = DataGridLength.Star(3.4),
             MinWidth = 120,
             CellTemplate = row => row is VaultItem item ? cell(item) : new NameCell(),
             // The grid sorts by what this returns, and hands it to the comparer, never the row.
             ValueGetter = row => (row as VaultItem)?.Name,
+            Comparer = names,
+        };
+    }
+
+    static DataGridColumn Folder(AppText text, StringComparer names, bool icon)
+    {
+        if (!icon) return Text(text.ColumnFolder, item => item.FolderName ?? "", DataGridLength.Star(2), 70, names);
+
+        return new DataGridTemplateColumn
+        {
+            Header = text.ColumnFolder,
+            Width = DataGridLength.Star(2),
+            MinWidth = 70,
+            CellTemplate = row => new FolderCell { Path = (row as VaultItem)?.FolderName ?? "" },
+            // By the whole path, so that a folder stays beside the ones below it.
+            ValueGetter = row => (row as VaultItem)?.FolderName ?? "",
             Comparer = names,
         };
     }

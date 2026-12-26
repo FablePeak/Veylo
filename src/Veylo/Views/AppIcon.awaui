@@ -1,9 +1,12 @@
-<Svg Document="@Icons.Document(Icon, Filled)" class="@(Class is null ? "app-icon" : "app-icon " + Class)" />
+<Svg Document="@(Tinted ? Icons.Tinted(Icon) : Icons.Document(Icon, Filled))" class="@(Class is null ? "app-icon" : "app-icon " + Class)" />
 
 @code {
     public IconName Icon { get; set; }
 
     public bool Filled { get; set; }
+
+    /// <summary>Filled lightly behind the outline.</summary>
+    public bool Tinted { get; set; }
 
     public string? Class { get; set; }
 }

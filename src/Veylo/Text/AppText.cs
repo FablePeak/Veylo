@@ -155,6 +155,7 @@ public abstract partial class AppText
 
     // Item detail
     public abstract string NothingSelected { get; }
+    public abstract string NothingSelectedHint { get; }
     public abstract string ItemDetails { get; }
     public abstract string Notes { get; }
     public abstract string Attachments { get; }

@@ -29,7 +29,7 @@ public sealed class GeneratorPageTests : IDisposable
     PageHost Generator()
     {
         var page = Page();
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "Generator"));
+        page.Click(page.Entry("Generator"));
         return page;
     }
 

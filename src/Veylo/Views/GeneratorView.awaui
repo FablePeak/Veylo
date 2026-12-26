@@ -394,13 +394,13 @@
 }
 
 <style global>
-    .generator { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 0; }
+    .generator { display: flex; gap: 10px; flex: 1; min-width: 0; min-height: 0; }
     .generator-panel { display: flex; flex-direction: column; flex-shrink: 0; padding: 12px 0; border-top: 1px solid var(--aw-border); border-bottom: 1px solid var(--aw-border); }
     .gen-main { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
     .generator > .gen-main { padding: 16px; overflow-y: auto; }
     .gen-main > * { flex-shrink: 0; }
     .gen-value-row { display: flex; align-items: center; gap: 8px; }
-    .gen-value { flex: 1; min-width: 0; min-height: 32px; font-family: var(--v-mono); font-size: 22px; line-height: 32px; font-weight: 500; word-break: break-all; }
+    .gen-value { flex: 1; min-width: 0; min-height: 36px; font-family: var(--v-mono); font-size: 26px; line-height: 36px; font-weight: 500; word-break: break-all; }
     .gen-meter [part="track"] { height: 4px; border: 0; border-radius: 2px; background-color: var(--v-hover); }
     .gen-meter [part="indicator"] { border-radius: 2px; background-color: var(--aw-success); }
     .gen-meter.weak [part="indicator"] { background-color: var(--aw-danger); }

@@ -113,11 +113,18 @@ jobs:
         env:
           VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
         run: ./eng/publish.ps1 -Version $env:VERSION
+      - name: Install, update and uninstall
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
+        run: ./eng/check-installer.ps1 -Setup "artifacts/Veylo-$env:VERSION-win-x64-setup.exe" -Version $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: veylo-win-x64
           path: |
             artifacts/*.zip
             artifacts/*.zip.sha256
+            artifacts/*.exe
+            artifacts/*.exe.sha256
           if-no-files-found: error
           retention-days: 14

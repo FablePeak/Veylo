@@ -367,7 +367,7 @@ public sealed class ProtectionPageTests : IDisposable
         var page = Unlocked();
         page.WaitFor(() => page.App.Sources[0].CanWrite);
         page.App.RememberGenerated("made-up-generated", GeneratorMode.Password);
-        page.Click(page.All().First(e => e.Role == AwAUI.UI.Role.TreeItem && e.TextContent.Trim() == "Sends"));
+        page.Click(page.Entry("Sends"));
         page.Click("new-send");
         page.Type("send-name", "Door");
         page.Type("send-text", "made-up-door-code");

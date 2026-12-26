@@ -9,6 +9,7 @@
 
     case WatchtowerRow.Finding finding:
         <div class="watch-row finding">
+            <PlainTile Kind="finding.Item.Kind" Name="@finding.Item.Name" />
             <div class="watch-names">
                 <text class="watch-line">@finding.Item.Name</text>
                 <text class="watch-detail">@finding.Detail</text>
@@ -62,6 +63,7 @@
 
     case WatchtowerRow.FollowUp follow:
         <div class="watch-row follow-up">
+            <PlainTile Kind="follow.Item.Kind" Name="@follow.Item.Name" />
             <div class="watch-names">
                 <text class="watch-line">@follow.Item.Name</text>
                 <text class="watch-detail">@Who(follow.Item)</text>
@@ -101,6 +103,7 @@
                 <CheckBox AriaLabel="@entry.Item.Name" IsChecked="@entry.Selected" IsEnabled="@(!entry.Keeper)"
                           IsCheckedChanged="@(_ => Page.Toggle(entry.Item))" />
             }
+            <PlainTile Kind="entry.Item.Kind" Name="@entry.Item.Name" />
             <div class="watch-names">
                 <text class="watch-line">@entry.Item.Name</text>
                 <text class="watch-detail">@Who(entry.Item)</text>

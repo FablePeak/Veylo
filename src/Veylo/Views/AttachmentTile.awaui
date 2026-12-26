@@ -1,0 +1,40 @@
+@* What a chosen file looks like: a picture as itself, any other file as a paper clip. The name stands beside it. *@
+
+@{ _ = Drawn; }
+<div class="@(_picture is null ? "tile tile-5 file" : "tile site file")" aria-hidden="true">
+    @if (_picture is { } picture)
+    {
+        <Image Source="@picture" Width="Side" Height="Side" />
+    }
+    else
+    {
+        <AppIcon Icon="IconName.Paperclip" />
+    }
+</div>
+
+@code {
+    const int Side = 56;
+
+    ImageSource? _picture;
+    [State] bool _drawn;
+
+    /// <summary>The file, or null for one that is only on the server: nothing is fetched to show it.</summary>
+    public byte[]? Contents { get; set; }
+
+    protected override void OnMount() => _ = DrawAsync();
+
+    async Task DrawAsync()
+    {
+        if (Contents is not { } file) return;
+        // Twice the size it is shown at, for a screen with small pixels. A photo takes a while to open.
+        var small = await Task.Run(() => Thumbnails.Make(file, Side * 2));
+        if (small is null || !IsMounted) return;
+        _picture = ImageSource.FromBitmap(small);
+        Drawn = true;
+    }
+}
+
+<style global>
+    .tile.file { width: 56px; height: 56px; border-radius: 12px; }
+    .tile.file > .app-icon { width: 22px; height: 22px; }
+</style>

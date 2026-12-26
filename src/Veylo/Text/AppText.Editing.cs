@@ -107,6 +107,8 @@ public abstract partial class AppText
     public abstract string DeleteFolder { get; }
     public abstract string DeleteFolderTitle(string name);
     public abstract string DeleteFolderMessage { get; }
+    public abstract string DeleteFolderLevelMessage { get; }
+    public abstract string NewFolderInside(string name);
     public abstract string MoveToFolder { get; }
     public abstract string FolderNotInAccount { get; }
 

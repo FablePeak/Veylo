@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Publishes Veylo with Native AOT, checks the result and packs it into a zip file.
+    Publishes Veylo with Native AOT, checks the result and leaves it as one program and as a zip file.
 .DESCRIPTION
     Used by the GitHub workflows. Runs the same way on a developer's machine.
 #>
@@ -20,21 +20,23 @@ $log = Join-Path $Output 'publish.log'
 if (Test-Path $folder) { throw "$folder is there already. Remove it or choose another version." }
 New-Item -ItemType Directory -Force $Output | Out-Null
 
-dotnet publish (Join-Path $root 'src/Veylo.Desktop') -c Release -r win-x64 -o $folder "-p:Version=$Version" |
+# The host a browser starts. The app carries it inside itself.
+$hostProgram = Join-Path $Output 'host/Veylo.BrowserHost.exe'
+dotnet publish (Join-Path $root 'src/Veylo.BrowserHost') -c Release -r win-x64 -o (Split-Path $hostProgram) "-p:Version=$Version" |
     Tee-Object $log
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
-# The host a browser starts, beside the app.
-dotnet publish (Join-Path $root 'src/Veylo.BrowserHost') -c Release -r win-x64 -o $folder "-p:Version=$Version" |
-    Tee-Object $log -Append
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish of the browser host failed with exit code $LASTEXITCODE." }
+dotnet publish (Join-Path $root 'src/Veylo.Desktop') -c Release -r win-x64 -o $folder "-p:Version=$Version" "-p:BrowserHostProgram=$hostProgram" |
+    Tee-Object $log -Append
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
 
-# The program and the browser host, with nothing else beside them and no need for the Visual C++ runtime, which not
-# every computer has.
+# One program, with nothing else beside it and no need for the Visual C++ runtime, which not every computer has.
 $program = Join-Path $folder 'Veylo.Desktop.exe'
-$hostProgram = Join-Path $folder 'Veylo.BrowserHost.exe'
-$beside = Get-ChildItem $folder -Recurse -File |
-    Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -ne $program -and $_.FullName -ne $hostProgram }
+$beside = Get-ChildItem $folder -Recurse -File | Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -ne $program }
 if ($beside) { throw "Unexpected files: $($beside.Name -join ', ')" }
+$latin = [Text.Encoding]::Latin1
+$inside = $latin.GetString([IO.File]::ReadAllBytes($program)).Contains(
+    $latin.GetString([IO.File]::ReadAllBytes($hostProgram)), [StringComparison]::Ordinal)
+if (-not $inside) { throw 'The program does not carry the browser host.' }
 foreach ($file in $program, $hostProgram) {
     $needed = [regex]::Matches([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)),
         '(?i)\b(vcruntime|msvcp)[\w-]*\.dll').Value | Sort-Object -Unique
@@ -104,6 +106,23 @@ finally {
 Get-ChildItem $folder -Filter *.pdb | Remove-Item
 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md' | ForEach-Object { Copy-Item (Join-Path $root $_) $folder }
 Compress-Archive -Path $folder -DestinationPath $zip -Force
-$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$zip.sha256", "$hash  $name.zip`n")
-Write-Host "$zip ($([Math]::Round((Get-Item $zip).Length / 1MB, 1)) MB, SHA-256 $hash)"
+# The same program as a download of its own. An update in the app looks for this name.
+$single = "$folder.exe"
+Copy-Item $program $single -Force
+
+# The installer. A machine without Inno Setup still gets the other two; GitHub's runners have it.
+$setup = "$folder-setup.exe"
+$compiler = 'ISCC.exe', "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
+    ForEach-Object { (Get-Command $_ -ErrorAction Ignore).Source } | Select-Object -First 1
+if ($compiler) {
+    & $compiler /Qp "/DVersion=$Version" "/DProgram=$program" "/DOutput=$Output" (Join-Path $PSScriptRoot 'installer.iss')
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
+}
+elseif ($env:GITHUB_ACTIONS) { throw 'Inno Setup is not on this machine.' }
+else { Write-Warning 'Inno Setup 6 is not installed, so there is no installer.' }
+
+foreach ($file in $zip, $single, $setup | Where-Object { Test-Path $_ }) {
+    $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText("$file.sha256", "$hash  $(Split-Path $file -Leaf)`n")
+    Write-Host "$file ($([Math]::Round((Get-Item $file).Length / 1MB, 1)) MB, SHA-256 $hash)"
+}

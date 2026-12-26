@@ -15,6 +15,9 @@ public sealed class IconStore(
     Func<bool> isEnabled,
     int memoryBudget = IconStore.DefaultMemoryBudget) : IDisposable
 {
+    /// <summary>The name of the cache's key in the secret store.</summary>
+    public const string KeyName = "icon-cache-key";
+
     public const int DefaultMemoryBudget = 6 * 1024 * 1024;
 
     const string NoIconHost = "veylo-no-icon.invalid";

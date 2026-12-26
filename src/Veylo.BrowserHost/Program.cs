@@ -10,7 +10,8 @@ using Veylo.Bridge;
 var origin = args.FirstOrDefault(arg => arg.StartsWith("chrome-extension://", StringComparison.Ordinal))
     ?? (args.Length >= 2 ? args[1] : null);
 var browser = PeerProcess.StartedBy(Environment.ProcessId);
-var app = Path.Combine(AppContext.BaseDirectory, BridgePipe.AppFileName);
+var app = Path.Combine(
+    AppContext.BaseDirectory, NativeHost.AppFileFor(Path.GetFileName(Environment.ProcessPath) ?? NativeHost.HostFileName));
 var pipe = BridgePipe.Name;
 
 using var input = Console.OpenStandardInput();

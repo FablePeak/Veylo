@@ -1,23 +1,36 @@
-<div class="site-icon">
-    @{ _ = Arrived; }
-    @if (Store.Get(Host) is { } data)
-    {
+@{ _ = Arrived; }
+@if (Store.Get(Host) is { } data)
+{
+    <div class="@(Bare ? "site-icon" : Large ? "tile site large" : "tile site")" aria-hidden="true">
         <Image Source="@(ImageSource.FromBytes(data, Host))" Width="@Size" Height="@Size" />
-    }
-    else
-    {
-        <AppIcon Icon="Fallback" />
-    }
-</div>
+    </div>
+}
+else if (Bare)
+{
+    <div class="site-icon">
+        <AppIcon Icon="Icons.Of(Kind)" />
+    </div>
+}
+else
+{
+    <PlainTile Kind="Kind" Name="@Name" Large="Large" />
+}
 
 @code {
     [State] int _arrived;
     IconStore? _watched;
 
-    /// <summary>What stands there until the website's icon is known.</summary>
-    public IconName Fallback { get; set; } = IconName.Globe;
+    /// <summary>The item: its tile stands there until the website's icon is known.</summary>
+    public ItemKind Kind { get; set; }
 
-    public int Size { get; set; } = 16;
+    public string Name { get; set; } = "";
+
+    public bool Large { get; set; }
+
+    /// <summary>Only the icon, without a tile around it, for a list of narrow rows.</summary>
+    public bool Bare { get; set; }
+
+    int Size => Bare ? 16 : Large ? 32 : 18;
 
     public IconStore Store { get; set; } = null!;
     public string Host { get; set; } = "";

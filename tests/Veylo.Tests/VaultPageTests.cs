@@ -146,7 +146,7 @@ public sealed class VaultPageTests : IDisposable
         Assert.InRange(_page.Rows().Length, 1, 60);
     }
 
-    AwAUI.UI.Element Sidebar(string text) => _page.All().First(e => e.TextContent.Trim() == text);
+    AwAUI.UI.Element Sidebar(string text) => _page.Entry(text);
 
     // The buttons of a field are icons: their names say what they do to which field.
     AwAUI.UI.Element DetailButton(string verb) =>

@@ -16,6 +16,25 @@ public sealed class AccountStoreTests : IDisposable
     private string PathOf(string id, string file) => Path.Combine(_folder.Path, "Accounts", id, file);
 
     [Fact]
+    public async Task Erasing_all_leaves_no_account_and_no_secret_even_of_a_damaged_one()
+    {
+        var good = TestAccounts.Saved();
+        var damaged = good with { Id = "0123456789abcdef" };
+        foreach (var account in new[] { good, damaged })
+        {
+            Store.Save(account);
+            await Store.SetRefreshTokenAsync("made-up", account.Id);
+        }
+
+        File.WriteAllText(PathOf(damaged.Id, "account.json"), "{");
+        await Store.EraseAllAsync();
+
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_folder.Path, "Accounts")));
+        Assert.Null(await Store.RefreshTokenAsync(good.Id));
+        Assert.Null(await Store.RefreshTokenAsync(damaged.Id));
+    }
+
+    [Fact]
     public void The_id_comes_from_the_server_and_the_email()
     {
         var server = new ServerEnvironment.SelfHosted(new Uri("https://Vault.Example.Test/"));

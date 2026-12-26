@@ -157,6 +157,9 @@ public sealed partial class VietnameseText
     public override string DeleteFolder => "Xoá thư mục";
     public override string DeleteFolderTitle(string name) => $"Xoá thư mục “{name}”?";
     public override string DeleteFolderMessage => "Các mục bên trong không bị xoá mà được chuyển ra khỏi thư mục.";
+    public override string DeleteFolderLevelMessage =>
+        "Chỉ xoá cấp này. Các thư mục con được đưa lên một cấp cùng các mục của chúng. Mục nằm ngay trong thư mục này không bị xoá mà được chuyển ra ngoài.";
+    public override string NewFolderInside(string name) => $"Thư mục mới trong {name}";
     public override string MoveToFolder => "Chuyển vào thư mục";
     public override string FolderNotInAccount => "Tài khoản của mục không có thư mục đó.";
 

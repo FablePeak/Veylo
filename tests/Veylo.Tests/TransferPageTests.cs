@@ -278,7 +278,6 @@ public sealed class TransferPageTests : IDisposable
         Assert.Contains("Mật khẩu tệp", page.Text);
 
         page.Click("export-cancel");
-        page.Click("settings");
         page.Click("settings-import");
 
         Assert.Contains("Chọn tệp", page.Text);

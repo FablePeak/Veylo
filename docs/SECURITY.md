@@ -20,10 +20,10 @@ The server and the disk hold the vault encrypted with keys that come from your m
 | Files you choose | Exports, saved attachments, downloaded Sends | Only a password-protected export is encrypted |
 | Clipboard | What you copy | Left out of the clipboard history. Veylo tries to clear its copy after the set time, on lock and on exit |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | The path of the program, when "Open at sign-in" is on | |
-| `HKCU\Software\…\NativeMessagingHosts` and manifest files beside the program | The browser connection, after you click Connect | Removed by Remove |
+| `HKCU\Software\…\NativeMessagingHosts` and the host with its manifest files beside the program | The browser connection, after you click Connect | Removed by Remove and by uninstalling |
 | `HKCU\Software\Classes\bitwarden`, with `sso-registration.txt` as backup | Only while a single sign-on runs | The earlier value is put back |
 
-Deleting an account (log out) removes its folder and its Credential Manager entries. The master password is never written.
+Deleting an account (log out) removes its folder and its Credential Manager entries. Uninstalling keeps them unless you choose to delete them. The master password is never written.
 
 The browser extension keeps nothing on disk. It holds, in the browser's session storage, the addresses of pages with a waiting "Save login?" card and of "Sign in with" attempts.
 
@@ -36,6 +36,7 @@ The browser extension keeps nothing on disk. It holds, in the browser's session 
 | `icons.bitwarden.net`, or your server's icon service | Website icons, unless turned off. The service learns the host names of your logins |
 | `api.pwnedpasswords.com` | Only when you run the breach check. The first five characters of each password's SHA-1 hash are sent |
 | `api.2fa.directory` | Opening Watchtower, at most once a week |
+| `api.github.com`, `github.com` and the storage GitHub names for a download | Once a day unless turned off in Settings › About, on "Check for updates", and to download an update. The request names the app and nothing else |
 
 Other pages are opened in your own browser: single sign-on, the web vault, saved websites, Send links and Veylo's source. `ssh.exe` connects to a server when you ask it to. The browser connection is a named pipe on this computer.
 
@@ -52,6 +53,12 @@ Veylo does not protect you against malware that runs under your Windows account.
 - A PIN that survives a restart can be attacked: the program can unseal the DPAPI secret, or reset the count of wrong tries.
 - With the browser connection on, a program can start `Veylo.BrowserHost.exe` itself. Without any question in the app it can then list the names and user names of the logins for any site, see the emails of unlocked accounts, get generated passwords, change the generator settings within their limits, and queue and save a **new** login. It cannot get a saved password or code, or change an existing password, without your approval.
 - The name of the browser in an approval comes from the program that started the host. A program can pretend to be your browser and use an approval that browser still holds.
+
+### Updates
+
+- An update is installed only when you press the button. The program comes over HTTPS from the releases of `FablePeak/Veylo` only, and is compared with the SHA-256 that GitHub names for the file before anything is replaced.
+- **The files are not signed.** The hash comes from GitHub as well, so it finds a damaged download but not a release that was put there by someone who took over the GitHub account or its build. Whoever can publish a release there can change the program you get.
+- The program lies in a folder your Windows user can write to, as every program installed without administrator rights. Malware that runs as you can replace it.
 
 ### In the browser
 

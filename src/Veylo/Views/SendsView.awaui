@@ -25,7 +25,9 @@
                 {
                     <Button @key="(send.AccountId, send.Id)" Class="@(IsSelected(send) ? "send-row quiet on" : "send-row quiet")" AriaLabel="@send.Name"
                             @onclick="() => Pick(send)">
-                        <AppIcon Icon="@(send.Kind == SendKind.File ? IconName.Paperclip : IconName.StickyNote)" />
+                        <div class="@(send.Kind == SendKind.File ? "tile tile-2" : "tile tile-5")">
+                            <AppIcon Icon="@(send.Kind == SendKind.File ? IconName.Paperclip : IconName.StickyNote)" />
+                        </div>
                         <div class="send-names">
                             <text class="send-name">@send.Name</text>
                             <text class="hint send-status">@($"{Status(send)}{(send.HasPassword ? " · " + T.Label(FieldLabel.Password) : "")}")</text>
@@ -44,7 +46,7 @@
     else
     {
         <div class="send-detail send-intro panel">
-            <AppIcon Icon="IconName.Send" Class="intro-icon" />
+            <div class="tile tile-4 large"><AppIcon Icon="IconName.Send" /></div>
             <text class="title">@T.SendsIntroTitle</text>
             <text class="hint">@T.SendsIntro</text>
             <div class="row">
@@ -114,14 +116,13 @@
 }
 
 <style global>
-    .sends { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 0; }
-    .send-pane { display: flex; flex-direction: column; gap: 8px; width: 360px; flex-shrink: 0; min-height: 0; padding: 8px; }
+    .sends { display: flex; gap: 10px; flex: 1; min-width: 0; min-height: 0; }
+    .send-pane { display: flex; flex-direction: column; gap: 8px; width: 360px; flex-shrink: 0; min-height: 0; padding: 10px; }
     .send-pane > .row { flex-shrink: 0; }
     .send-pane > .hint { margin: 16px auto; }
     .send-list { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; }
-    .send-list .aw-button.send-row { flex-shrink: 0; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 4px 8px; overflow: hidden; }
+    .send-list .aw-button.send-row { flex-shrink: 0; justify-content: flex-start; gap: 12px; min-height: 50px; padding: 4px 10px; border-radius: 10px; overflow: hidden; }
     .send-list .aw-button.send-row.on { background-color: var(--v-selected); }
-    .send-row .app-icon { color: var(--aw-text-muted); }
     .send-names { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
     .send-name, .send-status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .send-detail { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; min-height: 0; padding: 16px; overflow-y: auto; }
@@ -129,7 +130,6 @@
     .send-title { word-break: break-word; }
     .send-actions { margin-top: 16px; }
     .send-intro { align-items: center; justify-content: center; text-align: center; }
-    .send-intro .intro-icon { width: 24px; height: 24px; color: var(--aw-text-muted); }
     .send-text { white-space: pre-wrap; word-break: break-word; }
     .send-time { width: 96px; flex-shrink: 0; }
 </style>

@@ -10,7 +10,7 @@
     }
     else
     {
-        <text class="@(Compact ? "code-value" : "code")">@Code.DisplayCode(now)</text>
+        <text class="@(Compact ? "code-value" : "code")" @onclick="() => Click?.Invoke()">@Code.DisplayCode(now)</text>
         <ProgressRing Value="@(100.0 * seconds / Code.Period)" Diameter="@(Compact ? 16 : 18)" Thickness="2"
                       AriaLabel="@T.SecondsLeft(seconds)" />
         @if (Compact)
@@ -33,6 +33,9 @@
     public Totp Code { get; set; } = null!;
     public bool Compact { get; set; }
     public bool InTray { get; set; }
+
+    /// <summary>What a click on the code does, where it does something.</summary>
+    public Action? Click { get; set; }
 
     protected override void OnMount()
     {

@@ -1,0 +1,18 @@
+@* Turns the window dark or light at once. Following Windows is chosen in the settings. *@
+
+@{ _ = Revision.State.Value; }
+<IconButton Id="theme" Icon="@(App.IsDark ? IconName.Sun : IconName.Moon)" Label="@(App.IsDark ? T.UseLightTheme : T.UseDarkTheme)" Click="Switch" />
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(App, nameof(App.Revision), app => app.Revision);
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    void Switch() => App.SetTheme(App.IsDark ? ColorTheme.Light : ColorTheme.Dark);
+}

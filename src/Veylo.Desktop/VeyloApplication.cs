@@ -9,6 +9,7 @@ using Veylo.Services;
 using Veylo.Sessions;
 using Veylo.State;
 using Veylo.Tray;
+using Veylo.Updates;
 using Veylo.Vault;
 
 namespace Veylo.Desktop;
@@ -24,7 +25,7 @@ sealed class VeyloApplication : Application
     protected override Node? CreateMainView()
     {
         var demo = System.Environment.GetCommandLineArgs().Contains("--demo");
-        var attachments = new TempAttachments(Path.Combine(Path.GetTempPath(), "Veylo", "Attachments"));
+        var attachments = Attachments();
         // Copies left by a run that did not end by locking.
         attachments.Clear();
         var model = new AppModel(demo ? DemoServices(attachments) : Services(attachments));
@@ -88,22 +89,43 @@ sealed class VeyloApplication : Application
         StartAtLogin = StartAtLogin(),
     };
 
+    internal static TempAttachments Attachments() => new(Path.Combine(Path.GetTempPath(), "Veylo", "Attachments"));
+
     // The host lies beside the app.
     static PipeBrowserChannel? BrowserChannel() =>
-        OperatingSystem.IsWindows() ? new PipeBrowserChannel(AppContext.BaseDirectory) : null;
+        OperatingSystem.IsWindows()
+            ? new PipeBrowserChannel(Path.Combine(AppContext.BaseDirectory, NativeHost.HostFileFor(ProgramName)))
+            : null;
 
-    static BrowserRegistrar? Registrar() =>
-        OperatingSystem.IsWindows() ? new BrowserRegistrar(new UserRegistry(), AppContext.BaseDirectory) : null;
+    internal static BrowserRegistrar? Registrar() =>
+        OperatingSystem.IsWindows()
+            ? new BrowserRegistrar(new UserRegistry(), AppContext.BaseDirectory, ProgramName, CarriedHost)
+            : null;
+
+    // Read once, at the start: an update renames the file that runs.
+    internal static readonly string? ProgramPath = System.Environment.ProcessPath;
+
+    static string ProgramName => Path.GetFileName(ProgramPath) ?? NativeHost.AppFileName;
+
+    /// <summary>The browser host inside a published program (see the project file); null in a normal build.</summary>
+    static byte[]? CarriedHost()
+    {
+        using var host = typeof(VeyloApplication).Assembly.GetManifestResourceStream(NativeHost.HostFileName);
+        if (host is null) return null;
+        var contents = new byte[host.Length];
+        host.ReadExactly(contents);
+        return contents;
+    }
 
     static RunAtLogin? StartAtLogin() =>
-        OperatingSystem.IsWindows() && System.Environment.ProcessPath is { } program ? new RunAtLogin(program) : null;
+        OperatingSystem.IsWindows() && ProgramPath is { } program ? new RunAtLogin(program) : null;
 
     static BrowserPageReader? PageReader() => OperatingSystem.IsWindows() ? new BrowserPageReader() : null;
 
     ScreenCapture? Screen() =>
         OperatingSystem.IsWindows() ? new ScreenCapture(() => (Lifetime as DesktopApplicationLifetime)?.MainWindow) : null;
 
-    static string DataFolder =>
+    internal static string DataFolder =>
         Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Veylo");
 
     AppServices Services(TempAttachments attachments)
@@ -126,6 +148,10 @@ sealed class VeyloApplication : Application
         return new AppServices
         {
             Web = web,
+            Updates = new UpdateFeed(web),
+            Program = ProgramPath is { } program
+                ? new RunningProgram(program, () => (Lifetime as DesktopApplicationLifetime)?.Shutdown(0))
+                : null,
             TwoFactor = new TwoFactorDirectory(Path.Combine(DataFolder, "2fa-directory.json"), web, TimeProvider.System),
             Sessions = sessions,
             Settings = settings,
@@ -178,7 +204,7 @@ sealed class VeyloApplication : Application
     /// <summary>The key of the icon cache, made on the first start.</summary>
     static async Task<byte[]> IconKeyAsync(ISecretStore secrets)
     {
-        const string Name = "icon-cache-key";
+        const string Name = IconStore.KeyName;
         const int Bytes = 32;
         var key = new byte[Bytes];
         if (await secrets.GetAsync(Name, CancellationToken.None) is { } saved

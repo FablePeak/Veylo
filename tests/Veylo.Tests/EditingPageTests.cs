@@ -165,7 +165,7 @@ public sealed class EditingPageTests : IDisposable
         Assert.Equal(["trash mail"], _source.Calls);
         Assert.Empty(page.RowNames());
 
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "Trash"));
+        page.Click(page.Entry("Trash"));
         page.Select("Mail");
         page.Click("delete-forever");
         Assert.Contains("This can't be undone.", page.Text);
@@ -271,17 +271,19 @@ public sealed class EditingPageTests : IDisposable
         page.Click("dialog-ok");
         Assert.Contains("create-folder Home", _source.Calls);
 
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "Work"));
+        page.Click(page.Entry("Work"));
         page.Click("rename-folder");
         page.Type("dialog-name", "s");
         page.Click("dialog-ok");
         Assert.Contains("rename-folders s=Works/Servers,w=Works", _source.Calls);
 
         page.Click("delete-folder");
-        Assert.Contains("Its items aren't deleted", page.Text);
+        Assert.Contains("Only this level is deleted", page.Text);
         page.Click("dialog-ok");
+        Assert.Contains("rename-folders s=Servers", _source.Calls);
         Assert.Contains("delete-folder w", _source.Calls);
         Assert.DoesNotContain("delete-folder s", _source.Calls);
+        Assert.Equal(["Home", "Servers"], _source.Folders.Select(folder => folder.Name).Order());
     }
 
     [Theory]
@@ -313,7 +315,7 @@ public sealed class EditingPageTests : IDisposable
         page.Select("Mail", "Shop");
 
         var drags = (HeadlessDragSource)page.Window.DragSource!;
-        drags.Handler = (data, _) => page.Drop(page.All().Single(e => e.HasClass("drop-row") && e.TextContent == "Work"), data);
+        drags.Handler = (data, _) => page.Drop(page.All().Single(e => e.HasClass("drop-row") && e.TextContent.StartsWith("Work", StringComparison.Ordinal)), data);
         page.Drag(page.Cell("Mail"));
 
         Assert.Equal(1, drags.StartCount);

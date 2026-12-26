@@ -13,7 +13,7 @@ else if (Section == SettingsSection.Keys)
 }
 else
 {
-<div class="page-frame" id="settings-page">
+<div class="page-frame page-in" id="settings-page">
     @{ _ = Revision.State.Value; }
     <div class="page-nav">
         <Button Id="settings-done" Class="quiet nav" @onclick="OnDone">
@@ -41,6 +41,19 @@ else
             <div class="setting-text"><text>@T.Language</text></div>
             <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
                       SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
+        </div>
+
+        <div class="setting">
+            <div class="setting-text"><text>@T.Theme</text></div>
+            <div class="row segments" role="group" aria-label="@T.Theme">
+                @foreach (var theme in Themes)
+                {
+                    <Button @key="theme" Id="@("theme-" + theme)" Class="@(App.Theme == theme ? "on" : "")" @onclick="() => App.SetTheme(theme)">
+                        <AppIcon Icon="@ThemeIcon(theme)" />
+                        <text>@ThemeName(theme)</text>
+                    </Button>
+                }
+            </div>
         </div>
 
         <CheckBox Id="website-icons" IsChecked="@App.ShowWebsiteIcons"
@@ -92,15 +105,19 @@ else
         {
             <text class="section-title">@T.ImportAndExport</text>
             <div class="row">
-                <Button Id="settings-import" Class="with-icon" @onclick="Import">
+                <Button Id="settings-import" Class="with-icon" IsEnabled="@(ImportBlocked is null)" @onclick="OnImport">
                     <AppIcon Icon="IconName.Upload" />
                     <text>@T.ImportTitle</text>
                 </Button>
-                <Button Id="settings-export" Class="with-icon" @onclick="Export">
+                <Button Id="settings-export" Class="with-icon" @onclick="OnExport">
                     <AppIcon Icon="IconName.Download" />
                     <text>@T.ExportTitle</text>
                 </Button>
             </div>
+            @if (ImportBlocked is { } reason)
+            {
+                <text class="hint">@reason</text>
+            }
         }
         }
 
@@ -288,7 +305,7 @@ else
 
         @if (Section == SettingsSection.About)
         {
-            <AboutView T="@T" OnHelp="ShowHelp" OnShortcuts="ShowKeys" />
+            <AboutView App="@App" Version="@App.Revision" T="@T" OnHelp="ShowHelp" OnShortcuts="ShowKeys" />
         }
 
     </div>
@@ -395,6 +412,14 @@ else
     public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
     public Action OnDone { get; set; } = null!;
+
+    /// <summary>Open their dialogs over this page.</summary>
+    public Action OnImport { get; set; } = null!;
+    public Action OnExport { get; set; } = null!;
+
+    /// <summary>Why nothing can be imported now, or null.</summary>
+    public string? ImportBlocked { get; set; }
+
     public SettingsSection Section { get; set; }
     public Action<SettingsSection> SectionChanged { get; set; } = null!;
 
@@ -402,6 +427,22 @@ else
         _revision ??= ObservableStateAdapter.For(App, nameof(App.Revision), app => app.Revision);
 
     IReadOnlyList<string> Languages => [T.SystemLanguage, T.EnglishLanguage, T.VietnameseLanguage];
+
+    static readonly ColorTheme[] Themes = [ColorTheme.System, ColorTheme.Light, ColorTheme.Dark];
+
+    string ThemeName(ColorTheme theme) => theme switch
+    {
+        ColorTheme.Light => T.LightTheme,
+        ColorTheme.Dark => T.DarkTheme,
+        _ => T.SystemLanguage,
+    };
+
+    static IconName ThemeIcon(ColorTheme theme) => theme switch
+    {
+        ColorTheme.Light => IconName.Sun,
+        ColorTheme.Dark => IconName.Moon,
+        _ => IconName.Monitor,
+    };
 
     int LanguageIndex => App.Language switch
     {
@@ -431,11 +472,6 @@ else
     protected override void OnUnmount() => _revision?.Dispose();
 
     void Stay() => Leaving = "";
-
-    // Both close the settings: their dialogs lie over the vault.
-    void Import() => App.Request(shell => shell.Actions.OpenImport());
-
-    void Export() => App.Request(shell => shell.Actions.OpenExport());
 
     void ClosePage() => AccountPage = "";
 

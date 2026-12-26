@@ -1,0 +1,30 @@
+@* Import and export with their message, for a page other than the vault, which shows them itself. *@
+
+@{ _ = Changes.State.Value; }
+<Presence @key="@("toast")" Content="@ToastNode" Still="@App.ReduceMotion" />
+<Presence @key="@("transfer")" Content="@TransferNode" Still="@App.ReduceMotion" />
+
+@code {
+    ObservableStateAdapter<int>? _changes;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Changes =>
+        _changes ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
+
+    Node? ToastNode => Actions.Toast is { } toast ? new ToastView { Key = toast, Toast = toast, T = T, Undo = Undo } : null;
+
+    Node? TransferNode => Show(Actions, T);
+
+    /// <summary>The dialog that is open, if any. Only one of the two ever is.</summary>
+    public static Node? Show(VaultActions actions, AppText text) =>
+        actions.Importer is { } importer ? new ImportView { Key = importer, Actions = actions, Importer = importer, T = text }
+        : actions.Exporter is { } exporter ? new ExportView { Key = exporter, Actions = actions, Exporter = exporter, T = text }
+        : null;
+
+    protected override void OnUnmount() => _changes?.Dispose();
+
+    void Undo() => _ = Actions.UndoAsync();
+}

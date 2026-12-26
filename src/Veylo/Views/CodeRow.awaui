@@ -1,14 +1,15 @@
 <div class="code-row">
-    <IconButton Icon="IconName.Star" Filled="@Item.Favorite" On="@Item.Favorite"
+    <IconButton Class="star" Icon="IconName.Star" Filled="@Item.Favorite" On="@Item.Favorite"
                 Label="@($"{(Item.Favorite ? T.RemoveFromFavorites : T.AddToFavorites)}: {Item.Name}")"
                 IsDisabled="@(Actions.Blocked([Item]) is not null)" Click="ToggleFavorite" />
-    <div class="code-names">
+    <PlainTile Kind="Item.Kind" Name="@Item.Name" />
+    <div class="code-names" @onclick="Copy">
         <text class="code-name">@Item.Name</text>
         <text class="hint">@(Item.Username ?? "")</text>
     </div>
     @if (Item.Totp is { } totp)
     {
-        <CodeCountdown App="@App" Code="@totp" T="@T" Compact="true" />
+        <CodeCountdown App="@App" Code="@totp" T="@T" Compact="true" Click="Copy" />
         <IconButton Icon="IconName.Copy" Label="@($"{T.CopyNamed(T.OneTimeCode)}: {Item.Name}")" Click="Copy" />
     }
     <IconButton Icon="IconName.ExternalLink" Label="@($"{T.OpenInVault}: {Item.Name}")" Click="Open" />

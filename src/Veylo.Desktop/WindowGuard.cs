@@ -13,6 +13,7 @@ namespace Veylo.Desktop;
 /// </summary>
 sealed partial class WindowGuard
 {
+    const uint DarkTitle = 20;
     const uint Destroyed = 0x0082;
     const uint PowerBroadcast = 0x0218;
     const uint SessionChange = 0x02B1;
@@ -30,15 +31,21 @@ sealed partial class WindowGuard
     readonly HashSet<nint> _windows = [];
     nint _pointer;
     bool _hidden;
+    bool _dark;
 
     public WindowGuard(AppModel app, WindowManager windows)
     {
         _app = app;
         _hidden = app.HideFromCapture;
+        _dark = app.IsDark;
         s_current = this;
         windows.WindowOpened += Watch;
         foreach (var window in windows.Windows) Watch(window);
-        app.PropertyChanged += (_, _) => ApplyCapture();
+        app.PropertyChanged += (_, _) =>
+        {
+            ApplyCapture();
+            ApplyColors();
+        };
         app.Locked += () => windows.CloseSecondaryWindows();
     }
 
@@ -65,6 +72,7 @@ sealed partial class WindowGuard
         SetWindowSubclass(window, &Procedure, 1, 0);
         WTSRegisterSessionNotification(window, 0);
         if (_hidden) Hide(window, true);
+        DarkenTitle(window, _dark);
     }
 
     unsafe void Detach(nint window)
@@ -72,6 +80,20 @@ sealed partial class WindowGuard
         if (!_windows.Remove(window)) return;
         WTSUnRegisterSessionNotification(window);
         RemoveWindowSubclass(window, &Procedure, 1);
+    }
+
+    void ApplyColors()
+    {
+        if (_dark == _app.IsDark) return;
+        _dark = _app.IsDark;
+        foreach (var window in _windows) DarkenTitle(window, _dark);
+    }
+
+    // The title bar is drawn by Windows, which knows nothing of the app's own choice.
+    static void DarkenTitle(nint window, bool dark)
+    {
+        var on = dark ? 1 : 0;
+        DwmSetWindowAttribute(window, DarkTitle, in on, sizeof(int));
     }
 
     void ApplyCapture()
@@ -140,6 +162,9 @@ sealed partial class WindowGuard
 
     [LibraryImport("comctl32.dll")]
     private static partial nint DefSubclassProc(nint window, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmSetWindowAttribute(nint window, uint attribute, in int value, uint size);
 
     [LibraryImport("wtsapi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

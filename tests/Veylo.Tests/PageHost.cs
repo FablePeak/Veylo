@@ -20,8 +20,10 @@ sealed class PageHost : IDisposable
     readonly HeadlessWindow _window;
     readonly UIHost _host;
 
-    public PageHost(AppModel app, Component? page = null)
+    /// <param name="motion">With it, what closes stays drawn until it has faded out. Without, it is gone at once.</param>
+    public PageHost(AppModel app, Component? page = null, bool motion = false)
     {
+        _platform.ReducedMotionPreference.PrefersReducedMotion = !motion;
         // Continuations of the app's background work run here, on the test's thread, when it settles.
         SynchronizationContext.SetSynchronizationContext(_queue);
         App = app;
@@ -117,6 +119,14 @@ sealed class PageHost : IDisposable
         foreach (var name in more) Click(Cell(name), KeyModifiers.Control);
     }
 
+    /// <summary>Lets that much time pass for the page's own clock, in steps no longer than a frame.</summary>
+    public void Wait(TimeSpan time)
+    {
+        var clock = _host.Root.Clock!;
+        var until = clock.Now + time;
+        while (clock.Now < until) Settle();
+    }
+
     public Element Cell(string name) => Rows().Select(FirstCell).Single(cell => cell.TextContent.Trim() == name);
 
     public string Text => _host.Root.RootElement.TextContent;
@@ -176,6 +186,16 @@ sealed class PageHost : IDisposable
         element.Children.SelectMany(child => Descendants(child).Prepend(child));
 
     public Element ById(string id) => All().Single(e => e.Id == id);
+
+    /// <summary>An entry of the sidebar by its name, without the number behind it.</summary>
+    public Element Entry(string name) => All().First(e => e.Role == Role.TreeItem && NameOfEntry(e) == name);
+
+    /// <summary>The names in the sidebar from top to bottom, each with its number where it has one.</summary>
+    public string[] Entries() =>
+        [.. All().Where(e => e.Role == Role.TreeItem).Select(e => Descendants(e).First(row => row.GetAttribute("part") == "label").TextContent.Trim())];
+
+    static string? NameOfEntry(Element entry) =>
+        Descendants(entry).FirstOrDefault(e => e.HasClass("sidebar-name"))?.TextContent.Trim();
 
     public bool Has(string id) => All().Any(e => e.Id == id);
 

@@ -154,6 +154,7 @@ public sealed partial class EnglishText : AppText
     public override string LastSynced(string when) => $"Synced {when}";
 
     public override string NothingSelected => "Select an item";
+    public override string NothingSelectedHint => "Its details show here. Click a value to copy it.";
     public override string ItemDetails => "Item details";
     public override string Notes => "Notes";
     public override string Attachments => "Attachments";

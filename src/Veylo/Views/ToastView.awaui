@@ -1,0 +1,13 @@
+<div class="toast" id="toast" role="status">
+    <text>@Toast.Message</text>
+    @if (Toast.CanUndo)
+    {
+        <Button Id="undo" @onclick="Undo">@T.Undo</Button>
+    }
+</div>
+
+@code {
+    public Toast Toast { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action Undo { get; set; } = null!;
+}

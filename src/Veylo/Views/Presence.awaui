@@ -1,0 +1,67 @@
+@using AwAUI
+@using AwAUI.Platform
+@* Shows something that opens and closes. What closes stays drawn while it fades out, out of reach of the pointer, the
+   keyboard and a screen reader; with less motion it is gone at once. *@
+
+@Frame()
+
+@code {
+    static readonly TimeSpan Fade = TimeSpan.FromMilliseconds(140);
+
+    Node? _shown;
+    IDisposable? _leaving;
+
+    /// <summary>What to show; null once it is closed.</summary>
+    public Node? Content { get; set; }
+
+    /// <summary>The app's own setting for less motion. The one of Windows is read here.</summary>
+    public bool Still { get; set; }
+
+    Node Frame()
+    {
+        Follow();
+        if (_shown is not { } shown) return new AwAUI.UI.Div { Class = "presence" };
+        return _leaving is null
+            ? new AwAUI.UI.Div { Class = "presence", Children = [shown] }
+            : new AwAUI.UI.Div
+            {
+                Class = "presence leaving",
+                AriaHidden = true,
+                Attributes = { ["inert"] = "" },
+                OnKeyDownCapture = Ignore,
+                Children = [shown],
+            };
+    }
+
+    void Follow()
+    {
+        if (Content is not null)
+        {
+            _leaving?.Dispose();
+            _leaving = null;
+            _shown = Content;
+        }
+        else if (_shown is not null && _leaving is null)
+        {
+            var still = Still || Platform.Get<IReducedMotionPreference>() is { PrefersReducedMotion: true };
+            if (still || Root?.Clock is not { } clock) _shown = null;
+            else _leaving = clock.Schedule(Fade, Leave);
+        }
+    }
+
+    void Leave()
+    {
+        _leaving = null;
+        _shown = null;
+        Invalidate();
+    }
+
+    // A second Enter or Escape is not meant for what has just closed.
+    static void Ignore(KeyEvent e)
+    {
+        e.PreventDefault();
+        e.StopPropagation();
+    }
+
+    protected override void OnUnmount() => _leaving?.Dispose();
+}

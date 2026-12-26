@@ -11,6 +11,11 @@ public abstract partial class AppText
     public abstract string Accounts { get; }
     public abstract string BrowserPage { get; }
     public abstract string About { get; }
+    public abstract string Theme { get; }
+    public abstract string LightTheme { get; }
+    public abstract string DarkTheme { get; }
+    public abstract string UseLightTheme { get; }
+    public abstract string UseDarkTheme { get; }
     public abstract string ReduceMotion { get; }
     public abstract string ReduceMotionHelp { get; }
     public abstract string ReduceTransparency { get; }
@@ -23,6 +28,23 @@ public abstract partial class AppText
     // About
     public abstract string AboutTagline { get; }
     public abstract string VersionNumber(string version);
+    public abstract string CheckForUpdates { get; }
+    public abstract string CheckForUpdatesDaily { get; }
+    public abstract string CheckForUpdatesHelp { get; }
+    public abstract string DemoHasNoUpdates { get; }
+    public abstract string CheckingForUpdates { get; }
+    public abstract string UpToDate { get; }
+    public abstract string UpdateIsAvailable(string version);
+    public abstract string UpdateShort(string version);
+    public abstract string InstallUpdate { get; }
+    public abstract string InstallUpdateHelp { get; }
+    public abstract string DownloadingUpdate(string version, int percent);
+    public abstract string RestartingForUpdate { get; }
+    public abstract string UpdateNoConnection { get; }
+    public abstract string UpdateNoRelease { get; }
+    public abstract string UpdateBadDownload { get; }
+    public abstract string UpdateNotReplaced { get; }
+    public abstract string DownloadPage { get; }
     public abstract string LicenseLine { get; }
     public abstract string NotAffiliated { get; }
     public abstract string NoticesLine { get; }

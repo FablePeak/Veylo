@@ -4,6 +4,7 @@ using Veylo.Browser;
 using Veylo.Icons;
 using Veylo.Services;
 using Veylo.Sessions;
+using Veylo.Updates;
 using Veylo.Vault;
 
 namespace Veylo.State;
@@ -15,6 +16,16 @@ public interface IStartAtLogin
 
     /// <summary>False when the system did not allow the change.</summary>
     bool Set(bool on);
+}
+
+/// <summary>The file of the running program.</summary>
+public interface IProgram
+{
+    /// <summary>Puts another version in its place. Throws when the folder does not allow it.</summary>
+    void Replace(byte[] contents);
+
+    /// <summary>Closes the app and starts the file that is there now.</summary>
+    void Restart();
 }
 
 /// <summary>What the app needs from outside. The demo has no <see cref="Sessions"/>: no network and no disk.</summary>
@@ -57,6 +68,12 @@ public sealed class AppServices
 
     /// <summary>Reaches the public services, such as the breach check; null where nothing may go to the network.</summary>
     public HttpMessageHandler? Web { get; init; }
+
+    /// <summary>Where newer versions of the app are; null where nothing may go to the network.</summary>
+    public UpdateFeed? Updates { get; init; }
+
+    /// <summary>The running program, for an update; null where it cannot be replaced.</summary>
+    public IProgram? Program { get; init; }
 
     /// <summary>The list of sites that offer two-step login; null where there is no network or disk.</summary>
     public TwoFactorDirectory? TwoFactor { get; init; }

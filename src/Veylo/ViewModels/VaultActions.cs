@@ -23,7 +23,8 @@ public closed record VaultDialog
     /// <summary>The master password, asked for again before <see cref="Then"/>.</summary>
     public sealed record Reprompt(VaultItem Item, Action Then) : VaultDialog;
 
-    public sealed record NewFolder : VaultDialog;
+    /// <summary>With a parent, the new folder goes into that one; else into the one the list shows.</summary>
+    public sealed record NewFolder(string? Parent = null) : VaultDialog;
 
     public sealed record RenameFolder(string Path) : VaultDialog;
 
@@ -91,6 +92,9 @@ public sealed class VaultActions : ObservableObject, IDisposable
     public VaultDialog? Dialog { get; private set; }
 
     public Toast? Toast { get; private set; }
+
+    /// <summary>What was just copied, by the key given with it, while the message about it stands.</summary>
+    public string? JustCopied { get; private set; }
 
     public string? Error { get; private set; }
 
@@ -234,7 +238,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
     }
 
     /// <returns>False when the clipboard did not take it.</returns>
-    public async Task<bool> CopyAsync(string value, string name)
+    public async Task<bool> CopyAsync(string value, string name, string? key = null)
     {
         if (!await _app.CopyAsync(value))
         {
@@ -242,7 +246,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
             return false;
         }
 
-        Say(_app.ClipboardSeconds > 0 ? Text.CopiedClears(name, _app.ClipboardSeconds) : Text.Copied(name));
+        Say(_app.ClipboardSeconds > 0 ? Text.CopiedClears(name, _app.ClipboardSeconds) : Text.Copied(name), copied: key);
         return true;
     }
 
@@ -368,7 +372,11 @@ public sealed class VaultActions : ObservableObject, IDisposable
         name = name.Trim().Trim('/');
         if (name.Length == 0 || Source(accountId) is not { } source) return;
         CloseDialog();
-        if (await TryAsync(() => source.CreateFolderAsync(name))) Say(Text.FolderCreated);
+        if (await TryAsync(() => source.CreateFolderAsync(name)))
+        {
+            _vault.Unfold(name);
+            Say(Text.FolderCreated);
+        }
     }
 
     /// <summary>Renames a folder and every folder below it, in each account that has them.</summary>
@@ -400,9 +408,18 @@ public sealed class VaultActions : ObservableObject, IDisposable
         if (all) Say(Text.FolderRenamed);
     }
 
+    /// <summary>
+    /// Asks about one level of the folders. The folders below it stay and move up into its place: with their old names
+    /// they would keep the deleted one in the sidebar.
+    /// </summary>
     public void AskDeleteFolder(string path) =>
         Ask(new VaultDialog.Confirm(
-            Text.DeleteFolderTitle(path), Text.DeleteFolderMessage, Text.DeleteFolder, () => DeleteFolderAsync(path)) { Deletes = true });
+            Text.DeleteFolderTitle(path),
+            _app.Sources.SelectMany(source => source.Folders).Any(folder => IsBelow(path, folder.Name))
+                ? Text.DeleteFolderLevelMessage
+                : Text.DeleteFolderMessage,
+            Text.DeleteFolder,
+            () => DeleteFolderAsync(path)) { Deletes = true });
 
     async Task DeleteFolderAsync(string path)
     {
@@ -410,6 +427,19 @@ public sealed class VaultActions : ObservableObject, IDisposable
         var any = false;
         foreach (var source in _app.Sources.ToList())
         {
+            var moved = source.Folders.Where(folder => IsBelow(path, folder.Name))
+                .ToDictionary(folder => folder.Id, folder => MovedUp(path, folder.Name), StringComparer.Ordinal);
+            if (moved.Count > 0)
+            {
+                any = true;
+                // The level stays where the folders below it could not be moved out of it.
+                if (!await TryAsync(() => source.RenameFoldersAsync(moved), keepError: !all))
+                {
+                    all = false;
+                    continue;
+                }
+            }
+
             foreach (var folder in source.Folders.Where(folder => folder.Name == path).ToList())
             {
                 any = true;
@@ -418,8 +448,15 @@ public sealed class VaultActions : ObservableObject, IDisposable
         }
 
         if (any && all) Say(Text.FolderDeleted);
-        if (_vault.Filter is VaultFilter.InFolder filter && filter.Path == path) _vault.Filter = new VaultFilter.AllItems();
+        if (!all || _vault.Filter is not VaultFilter.InFolder shown) return;
+        if (shown.Path == path) _vault.Filter = new VaultFilter.AllItems();
+        else if (IsBelow(path, shown.Path)) _vault.Filter = new VaultFilter.InFolder(MovedUp(path, shown.Path));
     }
+
+    static bool IsBelow(string path, string name) => name.StartsWith(path + "/", StringComparison.Ordinal);
+
+    /// <summary>The name of a folder below the path once that level is gone: "A/B/C" without "A/B" is "A/C".</summary>
+    static string MovedUp(string path, string name) => path[..(path.LastIndexOf('/') + 1)] + name[(path.Length + 1)..];
 
     public void AskLeave(Grouping organization) =>
         Ask(new VaultDialog.Confirm(
@@ -684,9 +721,10 @@ public sealed class VaultActions : ObservableObject, IDisposable
         _toastTimer?.Dispose();
     }
 
-    void Say(string message, Func<Task>? undo = null)
+    void Say(string message, Func<Task>? undo = null, string? copied = null)
     {
         _undo = undo;
+        JustCopied = copied;
         Toast = new Toast(message, undo is not null);
         _toastTimer?.Dispose();
         var shown = Toast;
@@ -702,6 +740,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
     void Dismiss()
     {
         Toast = null;
+        JustCopied = null;
         _toastTimer?.Dispose();
         _toastTimer = null;
         Touch();

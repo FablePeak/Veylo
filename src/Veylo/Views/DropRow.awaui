@@ -1,16 +1,50 @@
 @using AwAUI.Platform
 
-<div class="@(Held ? "drop-row over" : "drop-row")" @ondragover="Over" @ondragleave="Left" @ondrop="Dropped"><SidebarLabel Icon="IconName.Folder" Text="@Header" /></div>
+<div class="@ClassName" @ondragover="Over" @ondragleave="Left" @ondrop="Dropped"><SidebarLabel Icon="@(Open ? IconName.FolderOpen : IconName.Folder)" Tinted="true" Text="@Header" Count="Count" Tip="@FullName" />@if (Path is { } path)
+{
+    <div class="folder-actions" @onclick="Keep">
+        <IconButton Icon="IconName.Plus" Label="@T.NewFolderInside(Header)" IsDisabled="Locked" Click="@(() => AddInside(path))" />
+        <IconButton Icon="IconName.Trash" Label="@($"{T.DeleteFolder}: {Header}")" IsDisabled="Locked" Click="@(() => Delete(path))" />
+    </div>
+}</div>
 
 @code {
     [State] bool _held;
 
+    string ClassName => (Path is null ? "drop-row" : "drop-row folder") + (Held ? " over" : "");
+
+    /// <summary>A name longer than this may be cut, and is while the buttons show.</summary>
+    const int SureToFit = 12;
+
+    // In a deeper level there is less room, and the folders above may be scrolled away: the whole way to it shows.
+    string? FullName => Path is { } path && (path.Contains('/') || Header.Length > SureToFit) ? path.Replace("/", " / ") : null;
+
     public string Header { get; set; } = "";
+
+    public int Count { get; set; }
+
+    /// <summary>The folder whose items the list shows, or one above it: drawn open.</summary>
+    public bool Open { get; set; }
+
+    /// <summary>The whole path of the folder; null for the entry of the items without one, which has no buttons.</summary>
+    public string? Path { get; set; }
+
+    public AppText T { get; set; } = null!;
+
+    /// <summary>Whether folders cannot be changed now.</summary>
+    public bool Locked { get; set; }
+
+    public Action<string> AddInside { get; set; } = null!;
+
+    public Action<string> Delete { get; set; } = null!;
 
     /// <summary>Whether items are being dragged that could go here.</summary>
     public Func<bool> Accepts { get; set; } = null!;
 
     public Action Drop { get; set; } = null!;
+
+    // A click on a button is not one on the row, which would open the folder.
+    static void Keep(PointerEvent e) => e.StopPropagation();
 
     void Over(DragEvent e)
     {
@@ -32,5 +66,5 @@
 }
 
 <style>
-    .drop-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+    .drop-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
 </style>

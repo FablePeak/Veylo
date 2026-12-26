@@ -13,8 +13,6 @@ namespace Veylo.Bridge;
 [SupportedOSPlatform("windows")]
 public static class BridgePipe
 {
-    public const string AppFileName = "Veylo.Desktop.exe";
-
     public static string Name
     {
         get

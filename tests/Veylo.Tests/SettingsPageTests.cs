@@ -22,7 +22,7 @@ public sealed class SettingsPageTests : IDisposable
         _folder.Dispose();
     }
 
-    PageHost Page(string language = "en-US", bool demo = true, IStartAtLogin? login = null)
+    PageHost Page(string language = "en-US", bool demo = true, IStartAtLogin? login = null, bool motion = false)
     {
         var app = new AppModel(new AppServices
         {
@@ -39,7 +39,7 @@ public sealed class SettingsPageTests : IDisposable
             StartAtLogin = login ?? _login,
         });
         app.Start();
-        return _page = new PageHost(app);
+        return _page = new PageHost(app, motion: motion);
     }
 
     AppSettings Saved() => new SettingsStore(_folder.Path).Load();
@@ -70,7 +70,7 @@ public sealed class SettingsPageTests : IDisposable
     [Fact]
     public void Motion_is_reduced_when_the_app_is_told_to()
     {
-        var page = Page();
+        var page = Page(motion: true);
         page.OpenSettings(SettingsSection.General);
         bool Reduced() => page.Host.Pipeline.StyleEngine.Environment.Media.PrefersReducedMotion;
         Assert.False(Reduced());
@@ -81,6 +81,44 @@ public sealed class SettingsPageTests : IDisposable
 
         page.Click("reduce-motion");
         Assert.False(Reduced());
+    }
+
+    [Fact]
+    public void The_window_is_light_or_dark_as_chosen_or_as_the_system_is()
+    {
+        var page = Page();
+        string? Shown() => page.Host.Root.RootElement.GetAttribute("data-theme");
+        page.Click("theme");
+        Assert.Equal("dark", Shown());
+        Assert.Equal(ColorTheme.Dark, Saved().Theme);
+        Assert.Equal("Switch to light mode", page.ById("theme").GetAttribute("aria-label"));
+
+        page.OpenSettings(SettingsSection.General);
+        page.Click("theme-Light");
+        Assert.Equal("light", Shown());
+        Assert.Equal(ColorTheme.Light, Saved().Theme);
+
+        page.Click("theme-System");
+        Assert.Null(Shown());
+        Assert.False(page.App.IsDark);
+        page.App.SetSystemDark(true);
+        Assert.True(page.App.IsDark);
+    }
+
+    [Theory]
+    [InlineData("settings-import", "import-dialog", "import-cancel")]
+    [InlineData("settings-export", "export-dialog", "export-cancel")]
+    public void Import_and_export_open_over_the_settings_and_leave_them_open(string button, string dialog, string cancel)
+    {
+        var page = Page();
+        page.OpenSettings(SettingsSection.General);
+        page.Click(button);
+        Assert.True(page.Has(dialog));
+        Assert.True(page.Has("settings-page"));
+
+        page.Click(cancel);
+        Assert.False(page.Has(dialog));
+        Assert.True(page.Has("settings-page"));
     }
 
     [Fact]
@@ -227,7 +265,6 @@ public sealed class SettingsPageTests : IDisposable
         page.Click("settings-import");
         Check("import");
         page.Click("import-cancel");
-        page.OpenSettings(SettingsSection.General);
         page.Click("settings-export");
         Check("export");
         page.Click("export-cancel");
@@ -257,7 +294,7 @@ public sealed class SettingsPageTests : IDisposable
             Check(entry);
         }
 
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "Sends"));
+        page.Click(page.Entry("Sends"));
         page.Click("new-send");
         Check("new send");
 

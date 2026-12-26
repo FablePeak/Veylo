@@ -36,7 +36,7 @@ public sealed class SendPageTests : IDisposable
     PageHost Sends()
     {
         var page = Page();
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "Sends"));
+        page.Click(page.Entry("Sends"));
         return page;
     }
 

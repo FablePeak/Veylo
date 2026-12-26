@@ -1,0 +1,20 @@
+@* The folder of an item in the list: only its own name, as the sidebar shows where it lies. *@
+
+@if (Path.Length > 0)
+{
+    <div class="folder-cell">
+        <AppIcon Icon="IconName.Folder" Tinted="true" />
+        <text>@Name</text>
+    </div>
+}
+
+@code {
+    public string Path { get; set; } = "";
+
+    string Name => Path[(Path.LastIndexOf('/') + 1)..];
+}
+
+<style global>
+    .folder-cell { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
+    .folder-cell > text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>

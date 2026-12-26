@@ -6,149 +6,23 @@
 <div class="vault-shell" @onkeydown="OnKey">
     @{ _ = Revision.State.Value; _ = Changes.State.Value; }
     @{ var chips = Vault.Chips; }
-    <div class="vault-page">
-        <div class="toolbar">
-            <div class="toolbar-new">
-                <DropDownButton Id="new-item" Class="@(Vault.Filter.IsTool ? "new-item" : "new-item accent")" MenuAriaLabel="@T.NewItem"
-                                IsEnabled="@(Actions.Blocked() is null)">
-                    <AppIcon Icon="IconName.Plus" />
-                    <text>@T.NewItem</text>
-                    <Items>
-                        @foreach (var kind in NewKinds)
-                        {
-                            <MenuFlyoutItem @key="kind" OnClick="@(_ => New(kind))">@T.ItemTypeName(kind)</MenuFlyoutItem>
-                        }
-                    </Items>
-                </DropDownButton>
-            </div>
-            @if (!Vault.Filter.IsTool)
+    <div class="vault-page page-in">
+        <div class="side">
+            @if (App.Sources.Count > 1)
             {
-                <div class="search" @onkeydown="OnSearchKey">
-                    <TextBox Id="vault-search" AriaLabel="@T.SearchVault" Watermark="@T.SearchVault"
-                             InnerLeftContent="@(new AppIcon { Icon = IconName.Search })" InnerRightContent="@ClearSearchButton"
-                             Text="@Vault.SearchText" TextChanged="Type" OnSubmit="@(_ => SubmitSearch())" />
-                    @if (Suggestions.Count > 0)
-                    {
-                        <div class="suggestions" id="search-suggestions">
-                            @foreach (var suggestion in Suggestions)
-                            {
-                                <Button @key="suggestion.Text" Class="@(suggestion == Picked ? "suggestion quiet on" : "suggestion quiet")"
-                                        AriaLabel="@T.AddFilter(ChipName(suggestion))"
-                                        @onclick="() => Vault.Accept(suggestion)">@($"{ChipName(suggestion)}   {suggestion.Text}")</Button>
-                            }
-                        </div>
-                    }
-                </div>
-                <DropDownButton Id="filters" Class="quiet filters" MenuAriaLabel="@T.Filters">
-                    <AppIcon Icon="IconName.ListFilter" />
-                    <text>@(chips.Count > 0 ? $"{T.Filters} ({chips.Count})" : T.Filters)</text>
-                    <Items>
-                        <MenuFlyoutItem @key="@("any-type")" OnClick="@(_ => SetFilters(App.Filters with { Type = null }))"><MenuCheck On="@(App.Filters.Type is null)" Text="@(T.AnyType)" /></MenuFlyoutItem>
-                        @foreach (var kind in NewKinds)
-                        {
-                            <MenuFlyoutItem @key="@("type-" + kind)" OnClick="@(_ => SetFilters(App.Filters with { Type = kind }))"><MenuCheck On="@(App.Filters.Type == kind)" Text="@(VaultViewModel.KindName(kind, T))" /></MenuFlyoutItem>
-                        }
-                        <MenuFlyoutItem @key="@("favorites")" OnClick="@(_ => SetFilters(App.Filters with { Favorites = !App.Filters.Favorites }))"><MenuCheck On="@(App.Filters.Favorites)" Text="@(T.Favorites)" /></MenuFlyoutItem>
-                        <MenuFlyoutItem @key="@("code")" OnClick="@(_ => SetFilters(App.Filters with { HasCode = !App.Filters.HasCode }))"><MenuCheck On="@(App.Filters.HasCode)" Text="@(T.HasOneTimeCode)" /></MenuFlyoutItem>
-                        <MenuFlyoutItem @key="@("passkey")" OnClick="@(_ => SetFilters(App.Filters with { HasPasskey = !App.Filters.HasPasskey }))"><MenuCheck On="@(App.Filters.HasPasskey)" Text="@(T.HasPasskeyFilter)" /></MenuFlyoutItem>
-                        <MenuFlyoutItem @key="@("issue")" OnClick="@(_ => SetFilters(App.Filters with { HasIssue = !App.Filters.HasIssue }))"><MenuCheck On="@(App.Filters.HasIssue)" Text="@(T.WeakOrReused)" /></MenuFlyoutItem>
-                        @if (Vault.Organizations.Count > 0)
-                        {
-                            <MenuFlyoutItem @key="@("vault-all")" OnClick="@(_ => App.SetFilters(App.Filters, null))"><MenuCheck On="@(App.SearchVault is null)" Text="@(T.AllVaults)" /></MenuFlyoutItem>
-                            <MenuFlyoutItem @key="@("vault-personal")" OnClick="@(_ => App.SetFilters(App.Filters, VaultSearch.Personal))"><MenuCheck On="@(App.SearchVault == VaultSearch.Personal)" Text="@(T.MyVault)" /></MenuFlyoutItem>
-                            @foreach (var organization in Vault.Organizations)
-                            {
-                                <MenuFlyoutItem @key="organization.Id" OnClick="@(_ => App.SetFilters(App.Filters, organization.Id))"><MenuCheck On="@(App.SearchVault == organization.Id)" Text="@(organization.Name)" /></MenuFlyoutItem>
-                            }
-                        }
-                    </Items>
-                </DropDownButton>
+                <ComboBox Id="account-filter" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                          SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount" />
             }
-            <div class="spacer"></div>
-            <div class="sync-state">
-                @if (Vault.IsSyncing)
-                {
-                    <ProgressRing IsIndeterminate="true" Diameter="16" Thickness="2" AriaLabel="@T.Syncing" />
-                }
-            </div>
-            @if (SavesWaiting > 0)
-            {
-                <Button Id="pending-saves" @onclick="ShowSaves">@T.LoginsToSave(SavesWaiting)</Button>
-            }
-            <IconButton Id="sync" Icon="IconName.RefreshCw" Label="@T.SyncNow" Side="Side.Bottom" IsDisabled="@Vault.IsSyncing" Click="Sync" />
-            @if (!App.IsDemo)
-            {
-                @if (App.LockedAccounts.Count > 0)
-                {
-                    <IconButton Id="unlock-other" Icon="IconName.KeyRound" Label="@T.Unlock" Side="Side.Bottom" Click="UnlockAnother" />
-                }
-                <IconButton Id="add-account" Icon="IconName.UserPlus" Label="@T.AddAccount" Side="Side.Bottom" Click="AddAccount" />
-                <IconButton Id="lock" Icon="IconName.Lock" Label="@T.LockAll" Side="Side.Bottom" Click="Lock" />
-            }
-            <ToolTip Content="@($"{T.SearchAndCommands} (Ctrl+K)")" ShowDelay="400" Side="Side.Bottom">
-                <AwAUI.UI.Button id="palette-button" class="aw-button quiet palette-button" aria-label="@($"{T.SearchAndCommands} (Ctrl+K)")"
-                                 @onclick="App.OpenPalette">
-                    <AppIcon Icon="IconName.Search" />
-                    <text class="keycap">Ctrl+K</text>
-                </AwAUI.UI.Button>
-            </ToolTip>
-            <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Side="Side.Bottom" Click="OnSettings" />
-        </div>
-
-        @if (chips.Count > 0 && !Vault.Filter.IsTool)
-        {
-            <div class="row chips" id="filter-chips">
-                @foreach (var chip in chips)
-                {
-                    <Button @key="chip.Text" Class="chip" AriaLabel="@T.RemoveFilter(ChipName(chip))" @onclick="() => Vault.RemoveChip(chip)">
-                        <text>@ChipName(chip)</text>
-                        <AppIcon Icon="IconName.X" />
-                    </Button>
-                }
-                <Button Id="clear-filters" Class="quiet" @onclick="Vault.ClearFilters">@T.ClearFilters</Button>
-            </div>
-        }
-        @if (ProblemText.Length > 0)
-        {
-            <InfoBar Severity="InfoBarSeverity.Warning" Message="@ProblemText" IsOpen="true" IsClosable="false" />
-        }
-        @if (Actions.Error is { } error)
-        {
-            <div class="row" id="action-error">
-                <InfoBar Class="grow" Severity="InfoBarSeverity.Error" Message="@error" IsOpen="true" IsClosable="false" />
-                @if (Actions.CanReload)
-                {
-                    <Button Id="reload" @onclick="Reload">@T.Reload</Button>
-                }
-                <Button Id="dismiss-error" @onclick="Actions.ClearError">@T.Close</Button>
-            </div>
-        }
-
-        <div class="columns">
             <div class="sidebar">
-                @if (App.Sources.Count > 1)
-                {
-                    <ComboBox Id="account-filter" AriaLabel="@T.Account" ItemsSource="@AccountNames"
-                              SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount" />
-                }
                 <TreeView Items="@Vault.Sidebar(T)" AriaLabel="@T.Sidebar" IsSelectionControlled="true"
-                          SelectedKey="@SidebarKey" SelectedKeyChanged="ChooseFilter" ItemTemplate="SidebarEntry" DefaultExpandedKeys="@ExpandedFirst" />
+                          SelectedKey="@SidebarKey" SelectedKeyChanged="ChooseFilter" ItemTemplate="SidebarEntry"
+                          ExpandedKeys="@Vault.Unfolded" ExpandedKeysChanged="@(keys => Vault.Unfolded = keys)" />
                 <div class="sidebar-actions">
-                    <div class="row">
-                        <Button Id="new-folder" Class="quiet sidebar-button" IsEnabled="@(Actions.Blocked() is null)"
-                                @onclick="() => Actions.Ask(new VaultDialog.NewFolder())">
-                            <AppIcon Icon="IconName.FolderPlus" />
-                            <text>@T.NewFolder</text>
-                        </Button>
-                        <div class="spacer"></div>
-                        @if (Vault.Filter is VaultFilter.InFolder folder)
-                        {
-                            <IconButton Id="rename-folder" Icon="IconName.Pencil" Label="@T.RenameFolder" IsDisabled="@(Actions.Blocked() is not null)"
-                                        Click="@(() => Actions.Ask(new VaultDialog.RenameFolder(folder.Path)))" />
-                            <IconButton Id="delete-folder" Icon="IconName.Trash" Label="@T.DeleteFolder" IsDisabled="@(Actions.Blocked() is not null)"
-                                        Click="@(() => Actions.AskDeleteFolder(folder.Path))" />
-                        }
-                    </div>
+                    <Button Id="new-folder" Class="quiet sidebar-button" IsEnabled="@(Actions.Blocked() is null)"
+                            @onclick="() => Actions.Ask(new VaultDialog.NewFolder())">
+                        <AppIcon Icon="IconName.FolderPlus" />
+                        <text>@T.NewFolder</text>
+                    </Button>
                     @if (Organizations.Count > 0)
                     {
                         <DropDownButton Id="leave-organization" Class="quiet sidebar-button" MenuAriaLabel="@T.LeaveOrganization"
@@ -165,121 +39,247 @@
                     }
                 </div>
             </div>
-
-            @if (Vault.Filter is VaultFilter.Codes)
-            {
-                <CodesView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" T="@T" />
-            }
-            else if (Vault.Filter is VaultFilter.Sends)
-            {
-                <SendsView App="@App" Actions="@Actions" Vault="@Vault" Revision="@(Vault.Revision + Actions.Revision)" T="@T" />
-            }
-            else if (Vault.Filter is VaultFilter.Watchtower watch)
-            {
-                <WatchtowerView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" Only="@watch.Only" T="@T" />
-            }
-            else if (Vault.Filter is VaultFilter.Generator)
-            {
-                <GeneratorView App="@App" Actions="@Actions" T="@T" />
-            }
-            else
-            {
-                <div class="list-area">
-                    <DragArea Press="PressRow" Move="DragRows">
-                        <DataGrid Ref="@_grid"
-                                  ItemsSource="@Vault.View"
-                                  Columns="@Columns"
-                                  RowKey="RowId"
-                                  RowHeight="34"
-                                  HeaderHeight="32"
-                                  GridLines="DataGridGridLines.Horizontal"
-                                  SelectionMode="GridSelectionMode.Extended"
-                                  IsReadOnly="true"
-                                  IsSelectionControlled="false"
-                                  SelectedItem="@Vault.Selected"
-                                  SelectionChanged="OnSelectionChanged"
-                                  AriaLabel="@T.ItemList"
-                                  Style="flex: 1; min-width: 0; min-height: 0;" />
-                    </DragArea>
-                    @if (Vault.View.Count == 0)
-                    {
-                        <div class="list-empty" id="list-empty">
-                            <text class="hint">@(chips.Count > 0 || Vault.SearchText.Length > 0 ? T.NoResults : T.NothingHere)</text>
-                            @if (chips.Count > 0)
-                            {
-                                <Button Id="empty-clear-filters" @onclick="Vault.ClearFilters">@T.ClearFilters</Button>
-                            }
-                            else if (Vault.SearchText.Length == 0 && Vault.Filter is VaultFilter.AllItems && Actions.Blocked() is null)
-                            {
-                                <Button Id="empty-new" @onclick="() => New(ItemKind.Login)">@T.NewItemOfKind(ItemKind.Login)</Button>
-                            }
-                        </div>
-                    }
-                </div>
-
-                @if (Vault.Selection.Count > 1)
+            <div class="side-foot panel">
+                @if (App.HasPendingClear)
                 {
-                    <SelectionView App="@App" Actions="@Actions" Vault="@Vault" T="@T" Clear="ClearSelection" />
+                    <Button Id="clear-clipboard" @onclick="ClearClipboard">@T.ClearClipboard</Button>
+                }
+                @if (NewVersion is { } version)
+                {
+                    <Button Id="update-available" Class="with-icon" @onclick="ShowUpdate">
+                        <AppIcon Icon="IconName.Download" />
+                        <text>@T.UpdateShort(version.ToString())</text>
+                    </Button>
+                }
+                @if (Vault.LastSynced is { } synced)
+                {
+                    <text class="hint synced">@T.LastSynced(synced.ToLocalTime().ToString("g", T.Culture))</text>
+                }
+                <div class="side-foot-row">
+                    <IconButton Id="sync" Icon="IconName.RefreshCw" Label="@T.SyncNow" IsDisabled="@Vault.IsSyncing" Click="Sync" />
+                    <div class="sync-state">
+                        @if (Vault.IsSyncing)
+                        {
+                            <ProgressRing IsIndeterminate="true" Diameter="16" Thickness="2" AriaLabel="@T.Syncing" />
+                        }
+                    </div>
+                    <div class="spacer"></div>
+                    @if (!App.IsDemo)
+                    {
+                        @if (App.LockedAccounts.Count > 0)
+                        {
+                            <IconButton Id="unlock-other" Icon="IconName.KeyRound" Label="@T.Unlock" Click="UnlockAnother" />
+                        }
+                        <IconButton Id="add-account" Icon="IconName.UserPlus" Label="@T.AddAccount" Click="AddAccount" />
+                        <IconButton Id="lock" Icon="IconName.Lock" Label="@T.LockAll" Click="Lock" />
+                    }
+                    <ThemeButton App="@App" T="@T" />
+                    <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Click="OnSettings" />
+                </div>
+            </div>
+        </div>
+
+        <div class="main">
+            <div class="toolbar">
+                @if (!Vault.Filter.IsTool)
+                {
+                    <div class="search" @onkeydown="OnSearchKey">
+                        <TextBox Id="vault-search" AriaLabel="@T.SearchVault" Watermark="@T.SearchVault"
+                                 InnerLeftContent="@(new AppIcon { Icon = IconName.Search })" InnerRightContent="@ClearSearchButton"
+                                 Text="@Vault.SearchText" TextChanged="Type" OnSubmit="@(_ => SubmitSearch())" />
+                        @if (Suggestions.Count > 0)
+                        {
+                            <div class="suggestions" id="search-suggestions">
+                                @foreach (var suggestion in Suggestions)
+                                {
+                                    <Button @key="suggestion.Text" Class="@(suggestion == Picked ? "suggestion quiet on" : "suggestion quiet")"
+                                            AriaLabel="@T.AddFilter(ChipName(suggestion))"
+                                            @onclick="() => Vault.Accept(suggestion)">@($"{ChipName(suggestion)}   {suggestion.Text}")</Button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <DropDownButton Id="filters" Class="quiet filters" MenuAriaLabel="@T.Filters">
+                        <AppIcon Icon="IconName.ListFilter" />
+                        <text>@(chips.Count > 0 ? $"{T.Filters} ({chips.Count})" : T.Filters)</text>
+                        <Items>
+                            <MenuFlyoutItem @key="@("any-type")" OnClick="@(_ => SetFilters(App.Filters with { Type = null }))"><MenuCheck On="@(App.Filters.Type is null)" Text="@(T.AnyType)" /></MenuFlyoutItem>
+                            @foreach (var kind in NewKinds)
+                            {
+                                <MenuFlyoutItem @key="@("type-" + kind)" OnClick="@(_ => SetFilters(App.Filters with { Type = kind }))"><MenuCheck On="@(App.Filters.Type == kind)" Text="@(VaultViewModel.KindName(kind, T))" /></MenuFlyoutItem>
+                            }
+                            <MenuFlyoutItem @key="@("favorites")" OnClick="@(_ => SetFilters(App.Filters with { Favorites = !App.Filters.Favorites }))"><MenuCheck On="@(App.Filters.Favorites)" Text="@(T.Favorites)" /></MenuFlyoutItem>
+                            <MenuFlyoutItem @key="@("code")" OnClick="@(_ => SetFilters(App.Filters with { HasCode = !App.Filters.HasCode }))"><MenuCheck On="@(App.Filters.HasCode)" Text="@(T.HasOneTimeCode)" /></MenuFlyoutItem>
+                            <MenuFlyoutItem @key="@("passkey")" OnClick="@(_ => SetFilters(App.Filters with { HasPasskey = !App.Filters.HasPasskey }))"><MenuCheck On="@(App.Filters.HasPasskey)" Text="@(T.HasPasskeyFilter)" /></MenuFlyoutItem>
+                            <MenuFlyoutItem @key="@("issue")" OnClick="@(_ => SetFilters(App.Filters with { HasIssue = !App.Filters.HasIssue }))"><MenuCheck On="@(App.Filters.HasIssue)" Text="@(T.WeakOrReused)" /></MenuFlyoutItem>
+                            @if (Vault.Organizations.Count > 0)
+                            {
+                                <MenuFlyoutItem @key="@("vault-all")" OnClick="@(_ => App.SetFilters(App.Filters, null))"><MenuCheck On="@(App.SearchVault is null)" Text="@(T.AllVaults)" /></MenuFlyoutItem>
+                                <MenuFlyoutItem @key="@("vault-personal")" OnClick="@(_ => App.SetFilters(App.Filters, VaultSearch.Personal))"><MenuCheck On="@(App.SearchVault == VaultSearch.Personal)" Text="@(T.MyVault)" /></MenuFlyoutItem>
+                                @foreach (var organization in Vault.Organizations)
+                                {
+                                    <MenuFlyoutItem @key="organization.Id" OnClick="@(_ => App.SetFilters(App.Filters, organization.Id))"><MenuCheck On="@(App.SearchVault == organization.Id)" Text="@(organization.Name)" /></MenuFlyoutItem>
+                                }
+                            }
+                        </Items>
+                    </DropDownButton>
+                }
+                <div class="spacer"></div>
+                @if (SavesWaiting > 0)
+                {
+                    <Button Id="pending-saves" @onclick="ShowSaves">@T.LoginsToSave(SavesWaiting)</Button>
+                }
+                <ToolTip Content="@($"{T.SearchAndCommands} (Ctrl+K)")" ShowDelay="400" Side="Side.Bottom">
+                    <AwAUI.UI.Button id="palette-button" class="aw-button quiet palette-button" aria-label="@($"{T.SearchAndCommands} (Ctrl+K)")"
+                                     @onclick="App.OpenPalette">
+                        <AppIcon Icon="IconName.Search" />
+                        <text class="keycap">Ctrl+K</text>
+                    </AwAUI.UI.Button>
+                </ToolTip>
+                <DropDownButton Id="new-item" Class="@(Vault.Filter.IsTool ? "new-item" : "new-item accent")" MenuAriaLabel="@T.NewItem"
+                                IsEnabled="@(Actions.Blocked() is null)">
+                    <AppIcon Icon="IconName.Plus" />
+                    <text>@T.NewItem</text>
+                    <Items>
+                        @foreach (var kind in NewKinds)
+                        {
+                            <MenuFlyoutItem @key="kind" OnClick="@(_ => New(kind))">@T.ItemTypeName(kind)</MenuFlyoutItem>
+                        }
+                    </Items>
+                </DropDownButton>
+            </div>
+
+            @if (chips.Count > 0 && !Vault.Filter.IsTool)
+            {
+                <div class="row chips" id="filter-chips">
+                    @foreach (var chip in chips)
+                    {
+                        <Button @key="chip.Text" Class="chip" AriaLabel="@T.RemoveFilter(ChipName(chip))" @onclick="() => Vault.RemoveChip(chip)">
+                            <text>@ChipName(chip)</text>
+                            <AppIcon Icon="IconName.X" />
+                        </Button>
+                    }
+                    <Button Id="clear-filters" Class="quiet" @onclick="Vault.ClearFilters">@T.ClearFilters</Button>
+                </div>
+            }
+            @if (ProblemText.Length > 0)
+            {
+                <InfoBar Severity="InfoBarSeverity.Warning" Message="@ProblemText" IsOpen="true" IsClosable="false" />
+            }
+            @if (Actions.Error is { } error)
+            {
+                <div class="row" id="action-error">
+                    <InfoBar Class="grow" Severity="InfoBarSeverity.Error" Message="@error" IsOpen="true" IsClosable="false" />
+                    @if (Actions.CanReload)
+                    {
+                        <Button Id="reload" @onclick="Reload">@T.Reload</Button>
+                    }
+                    <Button Id="dismiss-error" @onclick="Actions.ClearError">@T.Close</Button>
+                </div>
+            }
+
+            <div class="@(Turned ? "columns turn-a" : "columns turn-b")">
+                @if (Vault.Filter is VaultFilter.Codes)
+                {
+                    <CodesView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" T="@T" />
+                }
+                else if (Vault.Filter is VaultFilter.Sends)
+                {
+                    <SendsView App="@App" Actions="@Actions" Vault="@Vault" Revision="@(Vault.Revision + Actions.Revision)" T="@T" />
+                }
+                else if (Vault.Filter is VaultFilter.Watchtower watch)
+                {
+                    <WatchtowerView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" Only="@watch.Only" T="@T" />
+                }
+                else if (Vault.Filter is VaultFilter.Generator)
+                {
+                    <GeneratorView App="@App" Actions="@Actions" T="@T" />
                 }
                 else
                 {
-                    <DetailView App="@App" Detail="@Detail" Actions="@Actions" T="@T" ShowInWatchtower="ShowInWatchtower" />
-                }
-            }
-        </div>
+                    <div class="list-area panel">
+                        <div class="list-head">
+                            @if (Vault.Filter is VaultFilter.InFolder { Path: var place })
+                            {
+                                @if (place.Contains('/'))
+                                {
+                                    <text class="list-path" id="list-path">@(place[..(place.LastIndexOf('/') + 1)].Replace("/", " / ").TrimEnd())</text>
+                                }
+                                <ToolTip Content="@(place.Replace("/", " / "))" ShowDelay="400" Side="Side.Bottom">
+                                    <AwAUI.UI.Text class="list-title" id="list-title">@ListTitle</AwAUI.UI.Text>
+                                </ToolTip>
+                            }
+                            else
+                            {
+                                <text class="list-title" id="list-title">@ListTitle</text>
+                            }
+                            <text class="hint">@T.ItemCount(Vault.View.Count, Vault.TotalCount)</text>
+                            @if (Vault.HiddenCount > 0)
+                            {
+                                <text class="hint">@T.HiddenItems(Vault.HiddenCount)</text>
+                            }
+                            <div class="spacer"></div>
+                            @if (Vault.Filter is VaultFilter.InFolder folder)
+                            {
+                                <IconButton Id="folder-inside" Icon="IconName.FolderPlus" Label="@T.NewFolderInside(ListTitle)" IsDisabled="@(Actions.Blocked() is not null)"
+                                            Click="@(() => AddFolderInside(folder.Path))" />
+                                <IconButton Id="rename-folder" Icon="IconName.Pencil" Label="@T.RenameFolder" IsDisabled="@(Actions.Blocked() is not null)"
+                                            Click="@(() => Actions.Ask(new VaultDialog.RenameFolder(folder.Path)))" />
+                                <IconButton Id="delete-folder" Icon="IconName.Trash" Label="@T.DeleteFolder" IsDisabled="@(Actions.Blocked() is not null)"
+                                            Click="@(() => Actions.AskDeleteFolder(folder.Path))" />
+                            }
+                        </div>
+                        <DragArea Press="PressRow" Move="DragRows">
+                            <DataGrid Ref="@_grid"
+                                      ItemsSource="@Vault.View"
+                                      Columns="@Columns"
+                                      RowKey="RowId"
+                                      RowHeight="42"
+                                      HeaderHeight="32"
+                                      GridLines="DataGridGridLines.None"
+                                      SelectionMode="GridSelectionMode.Extended"
+                                      IsReadOnly="true"
+                                      IsSelectionControlled="false"
+                                      SelectedItem="@Vault.Selected"
+                                      SelectionChanged="OnSelectionChanged"
+                                      AriaLabel="@T.ItemList"
+                                      Style="flex: 1; min-width: 0; min-height: 0;" />
+                        </DragArea>
+                        @if (Vault.View.Count == 0)
+                        {
+                            <div class="list-empty" id="list-empty">
+                                <text class="hint">@(chips.Count > 0 || Vault.SearchText.Length > 0 ? T.NoResults : T.NothingHere)</text>
+                                @if (chips.Count > 0)
+                                {
+                                    <Button Id="empty-clear-filters" @onclick="Vault.ClearFilters">@T.ClearFilters</Button>
+                                }
+                                else if (Vault.SearchText.Length == 0 && Vault.Filter is VaultFilter.AllItems && Actions.Blocked() is null)
+                                {
+                                    <Button Id="empty-new" @onclick="() => New(ItemKind.Login)">@T.NewItemOfKind(ItemKind.Login)</Button>
+                                }
+                            </div>
+                        }
+                    </div>
 
-        <div class="row status">
-            @if (!Vault.Filter.IsTool)
-            {
-                <text>@T.ItemCount(Vault.View.Count, Vault.TotalCount)</text>
-            }
-            @if (Vault.HiddenCount > 0)
-            {
-                <text>@T.HiddenItems(Vault.HiddenCount)</text>
-            }
-            <div class="spacer"></div>
-            @if (App.HasPendingClear)
-            {
-                <Button Id="clear-clipboard" Class="quiet" @onclick="ClearClipboard">@T.ClearClipboard</Button>
-            }
-            @if (Vault.LastSynced is { } synced)
-            {
-                <text>@T.LastSynced(synced.ToLocalTime().ToString("g", T.Culture))</text>
-            }
+                    @if (Vault.Selection.Count > 1)
+                    {
+                        <SelectionView App="@App" Actions="@Actions" Vault="@Vault" T="@T" Clear="ClearSelection" />
+                    }
+                    else
+                    {
+                        <DetailView App="@App" Detail="@Detail" Actions="@Actions" T="@T" ShowInWatchtower="ShowInWatchtower" />
+                    }
+                }
+            </div>
         </div>
     </div>
 
     <!-- Outside the padded page: what lies over the page would otherwise make the window scroll. -->
-    @if (Actions.Toast is { } toast)
-    {
-        <div class="toast" id="toast" role="status">
-            <text>@toast.Message</text>
-            @if (toast.CanUndo)
-            {
-                <Button Id="undo" @onclick="Undo">@T.Undo</Button>
-            }
-        </div>
-    }
-    @if (Actions.Editor is { } editor)
-    {
-        <EditorView @key="editor" App="@App" Actions="@Actions" Editor="@editor" T="@T" />
-    }
-    @if (Actions.Composer is { } composer)
-    {
-        <SendEditorView @key="composer" App="@App" Actions="@Actions" Editor="@composer" T="@T" />
-    }
-    @if (Actions.Importer is { } importer)
-    {
-        <ImportView @key="importer" Actions="@Actions" Importer="@importer" T="@T" />
-    }
-    @if (Actions.Exporter is { } exporter)
-    {
-        <ExportView @key="exporter" Actions="@Actions" Exporter="@exporter" T="@T" />
-    }
-    @if (Actions.Dialog is { } dialog)
-    {
-        <DialogView @key="dialog" App="@App" Actions="@Actions" Vault="@Vault" Dialog="@dialog" T="@T" />
-    }
+    <Presence @key="@("toast")" Content="@ToastNode" Still="@App.ReduceMotion" />
+    <Presence @key="@("editor")" Content="@EditorNode" Still="@App.ReduceMotion" />
+    <Presence @key="@("composer")" Content="@ComposerNode" Still="@App.ReduceMotion" />
+    <Presence @key="@("transfer")" Content="@TransferNode" Still="@App.ReduceMotion" />
+    <Presence @key="@("dialog")" Content="@DialogNode" Still="@App.ReduceMotion" />
 </div>
 
 @code {
@@ -302,14 +302,60 @@
     // A parameter, so that a save arriving from the browser draws the toolbar again.
     public int SavesWaiting { get; set; }
 
+    /// <summary>A newer version of the app, once one is known.</summary>
+    public Veylo.Updates.AppVersion? NewVersion { get; set; }
+
+    Node? ToastNode => Actions.Toast is { } toast ? new ToastView { Key = toast, Toast = toast, T = T, Undo = Undo } : null;
+
+    Node? EditorNode => Actions.Editor is { } editor
+        ? new EditorView { Key = editor, App = App, Actions = Actions, Editor = editor, T = T }
+        : null;
+
+    Node? ComposerNode => Actions.Composer is { } composer
+        ? new SendEditorView { Key = composer, App = App, Actions = Actions, Editor = composer, T = T }
+        : null;
+
+    Node? TransferNode => TransferLayer.Show(Actions, T);
+
+    Node? DialogNode => Actions.Dialog is { } dialog
+        ? new DialogView { Key = dialog, App = App, Actions = Actions, Vault = Vault, Dialog = dialog, T = T }
+        : null;
+
+    VaultFilter? _turnedTo;
+    bool _turned;
+
+    // Changes with every other page of the sidebar, which starts the movement of the page again.
+    bool Turned
+    {
+        get
+        {
+            if (_turnedTo != Vault.Filter) (_turnedTo, _turned) = (Vault.Filter, !_turned);
+            return _turned;
+        }
+    }
+
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Vault, nameof(Vault.Revision), vm => vm.Revision);
 
     ObservableStateAdapter<int> Changes =>
         _changes ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
 
-    // The folders are open from the start: they are where rows are dragged to.
-    static readonly IReadOnlyCollection<object> ExpandedFirst = ["folders"];
+    string ListTitle => Vault.Filter switch
+    {
+        VaultFilter.AllItems => T.AllItems,
+        VaultFilter.Favorites => T.Favorites,
+        VaultFilter.OfKind of => VaultViewModel.KindName(of.Kind, T),
+        VaultFilter.InFolder folder => folder.Path[(folder.Path.LastIndexOf('/') + 1)..],
+        VaultFilter.NoFolder => T.NoFolder,
+        VaultFilter.InCollection collection =>
+            Vault.Organizations.SelectMany(o => o.Children).FirstOrDefault(c => c.Id == collection.Id)?.Name ?? T.Collections,
+        VaultFilter.Archive => T.Archive,
+        VaultFilter.Trash => T.Trash,
+        VaultFilter.Codes => T.OneTimeCodes,
+        VaultFilter.Sends => T.Sends,
+        VaultFilter.Generator => T.Generator,
+        VaultFilter.Watchtower => T.Watchtower,
+    };
 
     void ShowInWatchtower(WatchtowerIssue issue) => Vault.Filter = new VaultFilter.Watchtower(issue);
 
@@ -354,7 +400,8 @@
         var account = App.Sources.FirstOrDefault(source => source.Account.Id == item.AccountId)?.Account;
         return new NameCell
         {
-            Icon = Icons.Of(item.Kind),
+            Kind = item.Kind,
+            Favorite = item.Favorite,
             Store = ShowIcons ? App.Services.Icons : null,
             Name = item.Name,
             Host = item.Host ?? "",
@@ -528,6 +575,8 @@
 
     void ClearClipboard() => _ = Actions.ClearClipboardAsync();
 
+    void ShowUpdate() => App.Request(shell => shell.OpenSettings(SettingsSection.About));
+
     void ShowSaves() => App.ShowSaves(true);
 
     void OnKey(KeyEvent e)
@@ -557,15 +606,16 @@
 
     Node SidebarEntry(TreeViewItem entry) => entry.Key switch
     {
-        VaultFilter.InFolder folder => Drop(entry.Header, folder.Path),
-        VaultFilter.NoFolder => Drop(entry.Header, null),
+        VaultFilter.InFolder folder => Drop(entry.Header, folder.Path, folder),
+        VaultFilter.NoFolder none => Drop(entry.Header, null, none),
         VaultFilter filter => new SidebarLabel
         {
             Icon = IconFor(filter),
             Text = entry.Header,
-            Count = filter is VaultFilter.Watchtower ? Vault.Report.ProblemCount : 0,
+            Count = Vault.CountOf(filter),
+            First = filter is VaultFilter.Codes or VaultFilter.Archive,
         },
-        "folders" => new SidebarLabel { Icon = IconName.Folder, Text = entry.Header },
+        "folders" or "collections" => new SidebarLabel { Heading = true, First = true, Text = entry.Header },
         _ => new SidebarLabel { Icon = IconName.Building, Text = entry.Header },
     };
 
@@ -584,12 +634,22 @@
         VaultFilter.Trash => IconName.Trash,
     };
 
-    DropRow Drop(string header, string? path) => new()
+    DropRow Drop(string header, string? path, VaultFilter filter) => new()
     {
         Header = header,
+        Count = Vault.CountOf(filter),
+        Open = Vault.Filter == filter || (path is not null && Vault.Filter is VaultFilter.InFolder open
+            && open.Path.StartsWith(path + "/", StringComparison.Ordinal)),
+        Path = path,
+        T = T,
+        Locked = Actions.Blocked() is not null,
+        AddInside = AddFolderInside,
+        Delete = Actions.AskDeleteFolder,
         Accepts = () => _dragging is not null,
         Drop = () => _ = Actions.MoveAsync(_dragging ?? [], path),
     };
+
+    void AddFolderInside(string path) => Actions.Ask(new VaultDialog.NewFolder(path));
 
     // Before the grid takes the press: a press on one of several selected rows drags them all.
     void PressRow(PointerEvent e)
@@ -635,57 +695,96 @@
 
 <style global>
     .vault-shell { position: relative; display: flex; flex-direction: column; height: 100%; }
-    .vault-page { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 8px; }
+    .vault-page { display: flex; flex: 1; gap: 10px; min-height: 0; padding: 10px; }
 
-    .toolbar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; height: 48px; }
-    .toolbar-new { display: flex; flex-direction: column; flex-shrink: 0; width: 224px; margin-right: 4px; }
-    .toolbar-new .aw-button { justify-content: flex-start; width: 224px; }
-    .search { position: relative; display: flex; flex-shrink: 1; width: 360px; min-width: 160px; }
-    .search .aw-textbox { flex: 1; }
-    .sync-state { display: flex; flex-shrink: 0; width: 16px; height: 16px; margin-right: 4px; }
-    .palette-button { gap: 8px; padding: 0 8px; }
-
-    .suggestions .aw-button { justify-content: flex-start; min-height: 30px; white-space: pre; overflow: hidden; }
-    .suggestions .aw-button.on { background-color: var(--v-selected); }
-
-    .chips { flex-wrap: wrap; flex-shrink: 0; gap: 4px; margin-bottom: 8px; }
-    .chips .aw-button.chip { gap: 4px; min-height: 24px; padding: 0 6px 0 8px; border: 0; background-color: var(--v-hover); font-size: 12px; }
-    .chips .aw-button.chip:hover { background-color: var(--v-pressed); }
-    .chips .aw-button.quiet { min-height: 24px; font-size: 12px; }
-    .vault-page > .aw-infobar, .vault-page > #action-error { flex-shrink: 0; margin-bottom: 8px; }
-
-    .columns { display: flex; gap: 8px; flex: 1; min-height: 0; }
-    .list-area { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
-    .list-empty { position: absolute; top: 40px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; }
-    .sidebar { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; width: 224px; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+    /* ---- the sidebar: where to look, with the vault itself at its foot ---- */
+    .side { display: flex; flex-direction: column; flex-shrink: 0; gap: 8px; width: 232px; min-height: 0; }
+    .side > .aw-combobox { flex-shrink: 0; }
     /* A small window: a narrower sidebar, so that the list keeps room. */
-    @media (max-width: 1099px) { .sidebar, .toolbar-new, .toolbar-new .aw-button { width: 200px; } }
+    @media (max-width: 1099px) { .side { width: 200px; } }
+    .sidebar { display: flex; flex-direction: column; flex: 1; gap: 4px; min-height: 0; overflow-x: hidden; overflow-y: auto; }
     .sidebar > * { flex-shrink: 0; }
     .sidebar .aw-tree-view { padding: 0; border: 0; background-color: transparent; }
-    .sidebar .aw-tree-view [part="row"] { position: relative; min-height: 30px; padding-inline: 8px; border: 0; border-radius: 4px; }
+    .sidebar .aw-tree-view [part="row"] { position: relative; min-height: 32px; padding-inline: 10px; border: 0; border-radius: 9px; transition: none; }
     .sidebar .aw-tree-view [part="row"]:hover { background-color: var(--v-hover); }
-    .sidebar .aw-tree-view [part="row"]:has(.drop-row.over) { background-color: var(--v-selected); box-shadow: inset 0 0 0 1px var(--aw-accent); }
-    .sidebar .aw-tree-view [part="row"][data-selected="true"] { background-color: var(--v-selected); color: var(--aw-text); font-weight: 600; }
-    .sidebar .aw-tree-view [part="row"][data-selected="true"] .app-icon { color: var(--aw-accent); }
-    /* The arrow of a heading stands at the right end, so that the names of all rows begin in one line. */
-    .sidebar .aw-tree-view [part="indicator"] { position: absolute; top: 0; right: 0; bottom: 0; width: 24px; }
-    .sidebar .aw-tree-view [part="label"] { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
-    .sidebar .aw-tree-view [part="group"] { padding-inline-start: 16px; }
-    /* Space before the tools, the types, Folders, Collections and Archive. */
-    .sidebar .aw-tree-view > [part="item"]:nth-child(4), .sidebar .aw-tree-view > [part="item"]:nth-child(7),
-    .sidebar .aw-tree-view > [part="item"][aria-expanded="true"], .sidebar .aw-tree-view > [part="item"][aria-expanded="false"],
-    .sidebar .aw-tree-view > [part="item"]:nth-last-child(2) { margin-top: 12px; }
+    .sidebar .aw-tree-view [part="row"]:has(.drop-row.over) { background-color: var(--v-selected); box-shadow: inset 0 0 0 2px var(--aw-accent); }
+    .sidebar .aw-tree-view [part="row"][data-selected="true"] { background-color: var(--v-here); color: var(--aw-text); font-weight: 600; }
+    /* Some space before the tools, the folders, the collections and the archive. */
+    .sidebar .aw-tree-view [part="row"]:has(.sidebar-first) { margin-top: 14px; }
+    /* The arrow of a folder stands at the right end, so that the names of all rows begin in one line. */
+    .sidebar .aw-tree-view [part="indicator"] { position: absolute; top: 0; right: 2px; bottom: 0; width: 24px; color: var(--aw-text-muted); }
+    .sidebar .aw-tree-view [part="label"] { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+    .sidebar .aw-tree-view [part="group"] { padding-inline-start: 0; }
+    /* The levels of the folders. The rows step in, not the groups, so that every row can be chosen over the whole width;
+       the deeper ones step in less, as their names need the room. A thin line under each folder joins what is in it. */
+    .sidebar .aw-tree-view [part="group"] [part="group"] { position: relative; }
+    .sidebar .aw-tree-view [part="group"] [part="group"]::before { content: ""; position: absolute; top: 2px; bottom: 6px; width: 1px; background-color: var(--v-pressed); pointer-events: none; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="row"] { padding-inline-start: 26px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"]::before { left: 18px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="row"] { padding-inline-start: 40px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"]::before { left: 34px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="row"] { padding-inline-start: 52px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"]::before { left: 48px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="row"] { padding-inline-start: 62px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="group"]::before { left: 60px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="row"] { padding-inline-start: 72px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="group"]::before { left: 70px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="row"] { padding-inline-start: 82px; }
+    .sidebar .aw-tree-view [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="group"] [part="group"]::before { left: 80px; }
+    /* Room for the arrow. */
+    .sidebar .aw-tree-view [part="item"][aria-expanded] > [part="row"] > [part="label"] { padding-inline-end: 18px; }
+    /* The buttons of a folder take the place of its number while the pointer is on the row. The head of the list
+       has the same for the folder shown, so its row can keep its whole name. */
+    .folder-actions { display: none; flex-shrink: 0; }
+    .folder-actions .aw-button.icon-button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; }
+    .sidebar .aw-tree-view [part="row"]:hover .folder-actions { display: flex; }
+    .sidebar .aw-tree-view [part="row"]:hover .drop-row.folder .sidebar-count { display: none; }
     .sidebar-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .sidebar-heading { font-size: 12px; font-weight: 600; color: var(--aw-text-muted); }
     .sidebar-count { flex-shrink: 0; font-size: 12px; font-weight: 400; color: var(--aw-text-muted); }
-    .sidebar-actions { display: flex; flex-direction: column; flex-shrink: 0; gap: 4px; margin-top: 8px; }
-    .sidebar-actions .row { gap: 4px; }
-    .sidebar-actions .aw-button.sidebar-button, .sidebar-button > .aw-button { justify-content: flex-start; padding: 0 8px; }
+    .sidebar-actions { display: flex; flex-direction: column; flex-shrink: 0; gap: 2px; margin-top: 4px; }
+    .sidebar-actions .aw-button.sidebar-button, .sidebar-button > .aw-button { justify-content: flex-start; gap: 10px; width: 100%; padding: 0 9px; border-radius: 9px; font-weight: 400; color: var(--aw-text-muted); }
+    .side-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: 2px; padding: 6px; }
+    .side-foot .synced { padding: 4px 6px 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .side-foot-row { display: flex; align-items: center; gap: 2px; }
+    .sync-state { display: flex; flex-shrink: 0; width: 16px; height: 16px; }
 
+    /* ---- the page: finding and adding above, the list and the record below ---- */
+    .main { display: flex; flex-direction: column; flex: 1; gap: 10px; min-width: 0; min-height: 0; }
+    .main > .aw-infobar, .main > #action-error { flex-shrink: 0; }
+    .toolbar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; height: 36px; }
+    .toolbar .aw-button { min-height: 36px; border-radius: 18px; }
+    .search { position: relative; display: flex; flex: 0 1 420px; min-width: 160px; }
+    .search .aw-textbox { flex: 1; border-color: var(--aw-border); border-radius: 18px; box-shadow: 0 1px 6px rgba(22, 20, 50, 0.06); }
+    .search .aw-textbox:focus-within { border-color: var(--aw-accent); }
+    .search .aw-textbox > [part="input"] { min-height: 34px; }
+    .search .aw-textbox > [part="leading"] { padding-left: 14px; }
+    .search .aw-textbox .aw-button { min-height: 28px; height: 28px; width: 28px; min-width: 28px; }
+    .palette-button { gap: 8px; padding: 0 10px; }
+
+    .suggestions .aw-button { justify-content: flex-start; min-height: 32px; border-radius: 8px; white-space: pre; overflow: hidden; }
+    .suggestions .aw-button.on { background-color: var(--v-selected); }
+
+    .chips { flex-wrap: wrap; flex-shrink: 0; gap: 4px; }
+    .chips .aw-button.chip { gap: 4px; min-height: 26px; padding: 0 8px 0 12px; background-color: var(--v-selected); font-size: 12px; animation: v-pop 160ms var(--v-ease); }
+    .chips .aw-button.chip:hover { background-color: var(--v-pressed); }
+    .chips .aw-button.quiet { min-height: 26px; font-size: 12px; }
+
+    .columns { display: flex; gap: 10px; flex: 1; min-height: 0; }
+    .list-area { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; padding: 0 6px 6px; overflow: hidden; }
+    .panel.list-area { background-color: var(--v-list); }
+    .list-head { display: flex; align-items: center; gap: 8px; flex-shrink: 0; height: 44px; padding: 4px 6px 0 10px; }
+    .list-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; line-height: 24px; font-weight: 700; }
+    /* Of a deep folder, the way to it gives way before its name does. */
+    .list-path { flex: 0 1000 auto; min-width: 24px; padding-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--aw-text-muted); }
+    .list-head > .hint { flex-shrink: 0; padding-top: 4px; }
+    /* Its height is what the panel has left: without one, the grid would draw every row. */
     .grid-area { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-    .vault-page .aw-datagrid-cell { overflow: hidden; }
-    .vault-page .aw-datagrid-cell > text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .list-empty { position: absolute; top: 88px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; }
+    .main .aw-datagrid-cell { overflow: hidden; }
+    .main .aw-datagrid-cell > text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-    .status { flex-shrink: 0; height: 28px; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--aw-text-muted); }
-    .status .aw-button { min-height: 22px; height: 22px; padding: 0 8px; font-size: 12px; }
-
+    @media (prefers-reduced-motion: reduce) {
+        .chips .aw-button.chip { animation: none; }
+    }
 </style>

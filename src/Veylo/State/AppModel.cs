@@ -302,6 +302,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _watch = null;
         _signInWatch?.Dispose();
         _signInWatch = null;
+        _updateWatch?.Dispose();
+        _updateWatch = null;
         _codeTimer?.Dispose();
         _codeTimer = null;
         _codeTick = null;

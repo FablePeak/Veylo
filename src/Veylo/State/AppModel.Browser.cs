@@ -60,10 +60,23 @@ public sealed partial class AppModel
         if (_services.BrowserChannel is not { } channel) return;
         var wanted = BrowserEnabled || IsBrowserRegistered();
         if (wanted == _browserListening) return;
+        if (wanted) RefreshBrowserHost();
         _browserListening = wanted && channel.Start(AnswerBrowserAsync);
         BrowserChannelTaken = wanted && !_browserListening;
         if (!wanted) channel.Stop();
         Touch();
+    }
+
+    void RefreshBrowserHost()
+    {
+        try
+        {
+            _services.BrowserRegistrar?.Refresh();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // The host that is there goes on working.
+        }
     }
 
     bool IsBrowserRegistered()

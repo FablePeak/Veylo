@@ -1,0 +1,21 @@
+<Project>
+  <!-- Puts the browser host inside the published app, so that one file is all a user needs. The app writes it beside
+       itself when a browser is connected. A normal build and dotnet run have no host.
+       BrowserHostProgram names a host that is published already, as eng/publish.ps1 does. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64' and '$(_IsPublishing)' == 'true'">
+    <CarriesBrowserHost>true</CarriesBrowserHost>
+    <BrowserHostFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\artifacts\host'))</BrowserHostFolder>
+  </PropertyGroup>
+  <Target Name="CarryBrowserHost" BeforeTargets="ResolveProjectReferences;AssignTargetPaths"
+          Condition="'$(CarriesBrowserHost)' == 'true'">
+    <Exec Condition="'$(BrowserHostProgram)' == ''"
+          Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\src\Veylo.BrowserHost&quot; -c Release -r win-x64 -o &quot;$(BrowserHostFolder)&quot; -p:Version=$(Version)" />
+    <PropertyGroup Condition="'$(BrowserHostProgram)' == ''">
+      <BrowserHostProgram>$(BrowserHostFolder)\Veylo.BrowserHost.exe</BrowserHostProgram>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(BrowserHostProgram)')" Text="There is no browser host at $(BrowserHostProgram)." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(BrowserHostProgram)" LogicalName="Veylo.BrowserHost.exe" WithCulture="false" />
+    </ItemGroup>
+  </Target>
+</Project>

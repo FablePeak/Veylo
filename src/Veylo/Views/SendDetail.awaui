@@ -22,7 +22,7 @@
         </div>
     }
 
-    <div class="record-group">
+    <div class="record-group fields">
         @if (Send.Kind == SendKind.Text)
         {
             <div class="field">

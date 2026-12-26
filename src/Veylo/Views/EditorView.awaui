@@ -254,6 +254,7 @@
                 @foreach (var file in Editor.Attachments)
                 {
                     <div @key="file.Key" class="row">
+                        <AttachmentTile @key="@((object?)file.Contents ?? file.Key)" Contents="@file.Contents" />
                         <TextBox Class="grow" AriaLabel="@T.AttachmentName" Text="@file.Name"
                                  TextChanged="@(v => SetFileName(file, v))" />
                         @if (file.Existing is not null)

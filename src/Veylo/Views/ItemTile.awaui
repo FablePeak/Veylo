@@ -1,0 +1,23 @@
+@* What stands before the name of an item: the website's icon, else the first letter of a login or the icon of the type. *@
+
+@if (Store is not null && Host.Length > 0 && Environment is not null)
+{
+    <SiteIcon @key="Host" Kind="Kind" Name="@Name" Large="Large" Store="@Store" Host="@Host" Environment="@Environment" />
+}
+else
+{
+    <PlainTile Kind="Kind" Name="@Name" Large="Large" />
+}
+
+@code {
+    public ItemKind Kind { get; set; }
+
+    public string Name { get; set; } = "";
+
+    /// <summary>The size of the heading of a record rather than of a row.</summary>
+    public bool Large { get; set; }
+
+    public IconStore? Store { get; set; }
+    public string Host { get; set; } = "";
+    public ServerEnvironment? Environment { get; set; }
+}

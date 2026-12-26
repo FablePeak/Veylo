@@ -697,6 +697,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
         // The settings come after every action, so that a shared word such as "lock" lists the action first.
         list.Add(SettingsCommand("setting-language", SettingsSection.General, t => t.Language, "ngon ngu english vietnamese"));
+        list.Add(SettingsCommand("setting-theme", SettingsSection.General, t => t.Theme, "dark light mode colors giao dien sang toi"));
         list.Add(SettingsCommand("setting-icons", SettingsSection.General, t => t.ShowWebsiteIcons, "favicon icons bieu tuong"));
         list.Add(SettingsCommand("setting-motion", SettingsSection.General, t => t.ReduceMotion, "animation accessibility chuyen dong"));
         list.Add(SettingsCommand("setting-lock-after", SettingsSection.Security, t => t.LockAfterInactivity, "auto lock timeout idle"));

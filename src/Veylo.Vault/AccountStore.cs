@@ -152,6 +152,13 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         }
     }
 
+    /// <summary>Removes everything kept for every account, also for one whose files cannot be read.</summary>
+    public async Task EraseAllAsync(CancellationToken cancel = default)
+    {
+        if (!Directory.Exists(_root)) return;
+        foreach (var folder in Directory.GetDirectories(_root)) await EraseAsync(Path.GetFileName(folder), cancel);
+    }
+
     /// <summary>Removes everything kept for this account.</summary>
     public async Task EraseAsync(string id, CancellationToken cancel = default)
     {

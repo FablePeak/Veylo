@@ -31,6 +31,7 @@
                 @foreach (var item in items)
                 {
                     <div @key="@($"{Tray.Tab}-{item.AccountId}-{item.Id}")" class="tray-item">
+                        <PlainTile Kind="item.Kind" Name="@item.Name" />
                         <div class="tray-names">
                             <text class="tray-name">@item.Name</text>
                             @if (Tray.Tab == TrayTab.Codes && item.Totp is { } totp)
@@ -118,7 +119,7 @@
 }
 
 <style global>
-    .tray-panel { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px; background: var(--aw-surface);
+    .tray-panel { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 10px; background: var(--aw-surface);
                   border: 1px solid var(--aw-border); }
     .tray-panel > * { flex-shrink: 0; }
     .aw-button.tray-search { justify-content: flex-start; gap: 8px; min-height: 32px; border-color: var(--aw-input-edge); color: var(--aw-text-muted); cursor: text; }
@@ -127,8 +128,11 @@
     .tray-page > .tray-name { flex: 1; min-width: 0; text-align: left; }
     .tray-panel > .segments { flex-wrap: wrap; }
     .tray-panel > .tray-items { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow-y: auto; }
-    .tray-item { display: flex; align-items: center; gap: 2px; flex-shrink: 0; min-height: 44px; padding: 0 4px; border-bottom: 1px solid var(--aw-border); }
+    .tray-item { display: flex; align-items: center; gap: 2px; flex-shrink: 0; min-height: 46px; padding: 0 2px 0 6px; border-radius: 10px; transition: background-color 120ms ease-out; }
+    .tray-item:hover { background-color: var(--v-hover); }
+    .tray-item > .tile { margin-right: 8px; }
     .tray-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .tray-names > .tray-name { font-weight: 600; }
     .tray-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .tray-names > .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .tray-code { font-family: var(--v-mono); white-space: pre; }

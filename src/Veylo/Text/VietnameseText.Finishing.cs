@@ -6,6 +6,11 @@ public sealed partial class VietnameseText
     public override string Accounts => "Tài khoản";
     public override string BrowserPage => "Trình duyệt";
     public override string About => "Giới thiệu";
+    public override string Theme => "Giao diện";
+    public override string LightTheme => "Sáng";
+    public override string DarkTheme => "Tối";
+    public override string UseLightTheme => "Chuyển sang giao diện sáng";
+    public override string UseDarkTheme => "Chuyển sang giao diện tối";
     public override string ReduceMotion => "Giảm chuyển động";
     public override string ReduceMotionHelp => "Tắt chuyển động của nút, menu và vòng tiến trình. Cài đặt của Windows vẫn luôn được tuân theo.";
     public override string ReduceTransparency => "Giảm độ trong suốt";
@@ -17,9 +22,26 @@ public sealed partial class VietnameseText
 
     public override string AboutTagline => "Ứng dụng máy tính cho Bitwarden và Vaultwarden trên Windows.";
     public override string VersionNumber(string version) => $"Phiên bản {version}";
+    public override string CheckForUpdates => "Kiểm tra cập nhật";
+    public override string CheckForUpdatesDaily => "Mỗi ngày tìm phiên bản mới một lần";
+    public override string CheckForUpdatesHelp => "Hỏi GitHub về bản phát hành mới nhất. Không gửi gì về bạn hay kho của bạn, và chỉ cài khi bạn đồng ý.";
+    public override string DemoHasNoUpdates => "Bản dùng thử không kết nối mạng, nên không tìm bản cập nhật.";
+    public override string CheckingForUpdates => "Đang tìm phiên bản mới…";
+    public override string UpToDate => "Đây là phiên bản mới nhất.";
+    public override string UpdateIsAvailable(string version) => $"Đã có phiên bản {version}.";
+    public override string UpdateShort(string version) => $"Cập nhật lên {version}";
+    public override string InstallUpdate => "Cập nhật và mở lại";
+    public override string InstallUpdateHelp => "Veylo sẽ đóng, mở lại và ở trạng thái khóa. Hãy lưu nội dung đang sửa trước.";
+    public override string DownloadingUpdate(string version, int percent) => $"Đang tải phiên bản {version}: {percent}%";
+    public override string RestartingForUpdate => "Đang mở phiên bản mới…";
+    public override string UpdateNoConnection => "GitHub không trả lời. Hãy kiểm tra kết nối rồi thử lại.";
+    public override string UpdateNoRelease => "Không tìm thấy bản phát hành nào.";
+    public override string UpdateBadDownload => "Tệp tải về không đúng với tệp của bản phát hành. Chưa có gì thay đổi.";
+    public override string UpdateNotReplaced => "Veylo không ghi được vào thư mục của chính nó. Hãy chuyển Veylo sang thư mục của bạn, hoặc tự tải phiên bản mới.";
+    public override string DownloadPage => "Trang tải về";
     public override string LicenseLine => "Phần mềm tự do theo Giấy phép Công cộng GNU phiên bản 3.0.";
     public override string NotAffiliated => "Không liên kết với Bitwarden, Inc. hay dự án Vaultwarden.";
-    public override string NoticesLine => "Công trình của người khác mà Veylo dùng được ghi trong THIRD_PARTY_NOTICES.md, bên cạnh chương trình.";
+    public override string NoticesLine => "Công trình của người khác mà Veylo dùng được ghi trong THIRD_PARTY_NOTICES.md, kèm theo mỗi bản phát hành và mã nguồn.";
     public override string SourceCode => "Mã nguồn";
 
     public override string Help => "Trợ giúp";
@@ -43,7 +65,7 @@ public sealed partial class VietnameseText
         new("codes", "Mã xác minh",
             "Thông tin đăng nhập có khoá xác thực hiện mã và số giây còn lại. Khi sửa mục, có thể đọc mã QR của trang từ màn hình, tệp ảnh hoặc clipboard."),
         new("browser", "Tiện ích trình duyệt",
-            "Tạo tiện ích và nạp vào trình duyệt theo README của nó. Rồi bật trong Cài đặt › Trình duyệt và bấm Kết nối. Điền và sao chép đều hỏi bạn trong Veylo trước."),
+            "Tải tiện ích từ trang tải về và nạp vào trình duyệt theo README của nó. Rồi bật trong Cài đặt › Trình duyệt và bấm Kết nối. Điền và sao chép đều hỏi bạn trong Veylo trước."),
         new("watchtower", "Watchtower",
             "Watchtower liệt kê mật khẩu yếu, dùng lại hoặc bị lộ, thông tin đăng nhập còn dùng http, và trang có đăng nhập hai bước. Kiểm tra lộ mật khẩu chỉ gửi năm ký tự đầu của dấu vân tay mật khẩu."),
         new("send", "Send",

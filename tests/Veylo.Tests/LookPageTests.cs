@@ -102,12 +102,14 @@ public sealed class LookPageTests : IDisposable
     }
 
     [Fact]
-    public void Without_website_icons_the_name_shows_the_type_of_the_item()
+    public void Without_website_icons_a_login_has_a_letter_and_the_others_the_icon_of_their_type()
     {
-        Assert.Equal(Veylo.Views.Icons.Document(IconName.KeyRound, false), Icon("Mail"));
-        Assert.Equal(Veylo.Views.Icons.Document(IconName.CreditCard, false), Icon("Travel card"));
+        Assert.Equal("M", PageHost.Descendants(Tile("Mail")).Single().GetAttribute("data-letter"));
+        Assert.Empty(Icons("Mail"));
+        Assert.Equal(Veylo.Views.Icons.Document(IconName.CreditCard, false), Assert.Single(Icons("Travel card")).Document);
 
-        object Icon(string name) => PageHost.Descendants(_page.Cell(name)).OfType<SvgElement>().Single().Document!;
+        Element Tile(string name) => PageHost.Descendants(_page.Cell(name)).Single(e => e.HasClass("tile"));
+        IEnumerable<SvgElement> Icons(string name) => PageHost.Descendants(_page.Cell(name)).OfType<SvgElement>();
     }
 
     [Fact]
@@ -176,7 +178,7 @@ public sealed class LookPageTests : IDisposable
         _page.Select(Long);
         AssertTooltip("record-name");
 
-        _page.Click(_page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == _app.Text.Sends));
+        _page.Click(_page.Entry(_app.Text.Sends));
         _page.Click(_page.All().Single(e => e.Tag == "button" && e.GetAttribute("aria-label") == Long));
         AssertTooltip("send-title");
 
@@ -196,7 +198,7 @@ public sealed class LookPageTests : IDisposable
 
         Assert.Equal(CursorShape.Hand, Over(_page.ById("sync")));
         Assert.Equal(CursorShape.Hand, Over(PageHost.Descendants(_page.Cell("Mail")).First(e => e.HasClass("name"))));
-        var folder = _page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == _app.Text.Favorites);
+        var folder = _page.Entry(_app.Text.Favorites);
         Assert.Equal(CursorShape.Hand, Over(folder.Children.OfType<Element>().First()));
         Assert.Equal(CursorShape.IBeam, Over(_page.ById("vault-search")));
 
@@ -205,7 +207,7 @@ public sealed class LookPageTests : IDisposable
         _page.Window.TypeKey(PhysicalKey.Escape, KeyModifiers.None);
         _page.Settle();
 
-        _page.Click(_page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == _app.Text.Sends));
+        _page.Click(_page.Entry(_app.Text.Sends));
         _page.Click("new-send");
         Assert.True(_page.IsDisabled("send-save"));
         Assert.Equal(CursorShape.Arrow, Over(_page.ById("send-save")));

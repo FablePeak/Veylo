@@ -423,3 +423,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Inno Setup
+
+The installer (`Veylo-…-setup.exe`) is made with Inno Setup and contains parts of it. Copyright Jordan Russell and Martijn Laan. License: <https://jrsoftware.org/files/is/license.txt>.

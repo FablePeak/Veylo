@@ -1,4 +1,5 @@
-@using System.Reflection
+@using Veylo.Bridge
+@using Veylo.Updates
 
 <div class="group" id="about">
     <div class="row about-head">
@@ -8,7 +9,46 @@
             <text class="hint">@T.AboutTagline</text>
         </div>
     </div>
-    <text id="about-version">@T.VersionNumber(Version)</text>
+    <text id="about-version">@T.VersionNumber(AppVersion.Current.ToString())</text>
+    <div class="group" id="update">
+        @if (App.CanUpdate)
+        {
+            @if (Status is { } status)
+            {
+                <text id="update-status" role="status" class="@(App.Update is UpdateState.Failed ? "warning" : "")">@status</text>
+            }
+            @if (App.Update is UpdateState.Downloading download)
+            {
+                <ProgressBar Value="@download.Percent" AriaLabel="@T.DownloadingUpdate(download.Release.Version.ToString(), download.Percent)" />
+            }
+            @if (App.NewVersion is not null)
+            {
+                <text class="hint">@T.InstallUpdateHelp</text>
+            }
+            <div class="row">
+                @if (App.NewVersion is not null)
+                {
+                    <Button Id="update-install" IsAccent="true" @onclick="Install">@T.InstallUpdate</Button>
+                }
+                <Button Id="update-check" IsEnabled="@(!IsBusy)" @onclick="Check">@T.CheckForUpdates</Button>
+                @if (App.Update is UpdateState.Failed)
+                {
+                    <Button Id="update-page" Class="quiet" @onclick="OpenReleases">@T.DownloadPage</Button>
+                }
+            </div>
+            <CheckBox Id="update-daily" IsChecked="@App.ChecksForUpdates" IsCheckedChanged="@(v => App.SetChecksForUpdates(v == true))">
+                @T.CheckForUpdatesDaily
+            </CheckBox>
+            <text class="hint check-help">@T.CheckForUpdatesHelp</text>
+        }
+        else
+        {
+            <div class="row">
+                <Button Id="update-check" IsEnabled="false">@T.CheckForUpdates</Button>
+            </div>
+            <text class="hint">@T.DemoHasNoUpdates</text>
+        }
+    </div>
     <text class="hint">@T.LicenseLine</text>
     <text class="hint">@T.NotAffiliated</text>
     <text class="hint">@T.NoticesLine</text>
@@ -22,14 +62,38 @@
 @code {
     static readonly Uri Source = new("https://github.com/FablePeak/Veylo");
 
-    // What the build was stamped with, without the commit that may follow a "+".
-    static readonly string Version =
-        (typeof(AppModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "")
-        .Split('+')[0];
-
+    public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
     public Action OnHelp { get; set; } = null!;
     public Action OnShortcuts { get; set; } = null!;
+
+    // The parent's revision, so that a change of the update draws this again.
+    public int Version { get; set; }
+
+    bool IsBusy => App.Update is UpdateState.Checking or UpdateState.Downloading or UpdateState.Restarting;
+
+    string? Status => App.Update switch
+    {
+        UpdateState.Unknown => null,
+        UpdateState.Checking => T.CheckingForUpdates,
+        UpdateState.UpToDate => T.UpToDate,
+        UpdateState.Available available => T.UpdateIsAvailable(available.Release.Version.ToString()),
+        UpdateState.Downloading download => T.DownloadingUpdate(download.Release.Version.ToString(), download.Percent),
+        UpdateState.Restarting => T.RestartingForUpdate,
+        UpdateState.Failed failed => failed.Problem switch
+        {
+            UpdateProblem.NoRelease => T.UpdateNoRelease,
+            UpdateProblem.BadDownload => T.UpdateBadDownload,
+            UpdateProblem.NotReplaced => T.UpdateNotReplaced,
+            _ => T.UpdateNoConnection,
+        },
+    };
+
+    void Check() => _ = App.CheckForUpdatesAsync();
+
+    void Install() => _ = App.InstallUpdateAsync();
+
+    void OpenReleases() => _ = Platform.Launcher.LaunchUriAsync(UpdateFeed.Page);
 
     void OpenSource() => _ = Platform.Launcher.LaunchUriAsync(Source);
 }

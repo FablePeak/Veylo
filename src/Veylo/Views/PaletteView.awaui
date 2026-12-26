@@ -31,7 +31,7 @@
                                 @if (IconsOn && item.Value.Host is { } host && EnvironmentOf(item.Value) is { } environment)
                                 {
                                     <SiteIcon @key="host" Store="@(App.Services.Icons!)" Host="@host" Environment="@environment"
-                                              Fallback="@Icons.Of(item.Value.Kind)" />
+                                              Kind="item.Value.Kind" Bare="true" />
                                 }
                                 else
                                 {

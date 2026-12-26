@@ -9,14 +9,14 @@ namespace Veylo.Desktop;
 
 /// <summary>The app's end of the pipe to the browser host.</summary>
 [SupportedOSPlatform("windows")]
-sealed class PipeBrowserChannel(string appFolder) : IBrowserChannel
+sealed class PipeBrowserChannel(string hostPath) : IBrowserChannel
 {
     BridgeServer? _server;
 
     public bool Start(Func<byte[], CancellationToken, Task<byte[]>> answer)
     {
         _server?.Dispose();
-        _server = BridgeServer.Start(BridgePipe.Name, Path.Combine(appFolder, NativeHost.HostFileName), answer);
+        _server = BridgeServer.Start(BridgePipe.Name, hostPath, answer);
         return _server is not null;
     }
 

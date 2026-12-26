@@ -52,6 +52,28 @@ public sealed partial class AppModel
 
     public void SetHideFromCapture(bool hide) => Change(_settings with { HideFromCapture = hide });
 
+    public ColorTheme Theme => _settings.Theme;
+
+    public void SetTheme(ColorTheme theme) => Change(_settings with { Theme = theme });
+
+    /// <summary>Whether Windows asks its apps for dark colours; the page tells it.</summary>
+    public bool SystemDark { get; private set; }
+
+    public void SetSystemDark(bool dark)
+    {
+        if (SystemDark == dark) return;
+        SystemDark = dark;
+        Touch();
+    }
+
+    /// <summary>Whether the windows are dark now.</summary>
+    public bool IsDark => Theme switch
+    {
+        ColorTheme.Light => false,
+        ColorTheme.Dark => true,
+        _ => SystemDark,
+    };
+
     public bool ReduceMotion => _settings.ReduceMotion;
 
     public void SetReduceMotion(bool reduce) => Change(_settings with { ReduceMotion = reduce });
@@ -106,6 +128,7 @@ public sealed partial class AppModel
         _watch = _services.Time.CreateTimer(
             _ => Run(ui, () => _ = ApplyTimeoutsAsync()), null, TimeoutCheck, TimeoutCheck);
         StartSignInWatch(ui);
+        StartUpdateWatch(ui);
     }
 
     /// <summary>A key, a click or a move of the pointer in one of the app's windows.</summary>

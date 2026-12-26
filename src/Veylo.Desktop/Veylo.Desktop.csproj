@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>Veylo.Desktop</RootNamespace>
     <PublishAot>true</PublishAot>
+    <!-- The picture of the browser extension, extension/public/icon-128.png, in the sizes of Windows. -->
+    <ApplicationIcon>Veylo.ico</ApplicationIcon>
     <!-- For the source-generated calls into Windows (LibraryImport). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- AwAUI.Controls.DataGrid 0.3.24 reports IL2104 for its string-binding and AutoGenerateColumns paths.
@@ -16,4 +18,5 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
   <Import Project="..\..\eng\ZXing.targets" />
+  <Import Project="..\..\eng\BrowserHost.targets" />
 </Project>

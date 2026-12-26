@@ -24,6 +24,7 @@ public enum IconName
     EyeOff,
     Eye,
     FolderInput,
+    FolderOpen,
     FolderPlus,
     Folder,
     Globe,
@@ -41,6 +42,7 @@ public enum IconName
     Lock,
     LogOut,
     Monitor,
+    Moon,
     Paperclip,
     Pencil,
     Plus,
@@ -55,6 +57,7 @@ public enum IconName
     ShieldCheck,
     Star,
     StickyNote,
+    Sun,
     Terminal,
     Timer,
     Trash,
@@ -85,6 +88,7 @@ internal static class Icons
         [IconName.EyeOff] = "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20",
         [IconName.Eye] = "M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z",
         [IconName.FolderInput] = "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1m0-4h10m9 16l3-3l-3-3",
+        [IconName.FolderOpen] = "m6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
         [IconName.FolderPlus] = "M12 10v6m-3-3h6m5 7a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
         [IconName.Folder] = "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
         [IconName.Globe] = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM12 2a14.5 14.5 0 0 0 0 20a14.5 14.5 0 0 0 0-20M2 12h20",
@@ -101,6 +105,8 @@ internal static class Icons
         [IconName.ListFilter] = "M2 5h20M6 12h12m-9 7h6",
         [IconName.Lock] = "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2zM7 11V7a5 5 0 0 1 10 0v4",
         [IconName.LogOut] = "m16 17l5-5l-5-5m5 5H9m0 9H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4",
+        [IconName.Moon] = "M20.985 12.486a9 9 0 1 1 -9.473 -9.472c.405 -.022 .617 .46 .402 .803a6 6 0 0 0 8.268 8.268c.344 -.215 .825 -.004 .803 .401",
+        [IconName.Sun] = "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0 -8zM12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41",
         [IconName.Monitor] = "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM8 21h8m-4-4v4",
         [IconName.Paperclip] = "m16 6l-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551",
         [IconName.Pencil] = "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4",
@@ -137,14 +143,17 @@ internal static class Icons
         [ItemKind.Passport] = IconName.BookUser,
     }.ToFrozenDictionary();
 
-    private static readonly ConcurrentDictionary<(IconName, bool), SvgDocument> Cache = new();
+    private static readonly ConcurrentDictionary<(IconName, string), SvgDocument> Cache = new();
 
     public static IconName Of(ItemKind kind) => Kinds.GetValueOrDefault(kind, IconName.CircleAlert);
 
-    public static SvgDocument Document(IconName icon, bool filled) => Cache.GetOrAdd((icon, filled), static key =>
-    {
-        var fill = key.Item2 ? "currentColor" : "none";
-        return SvgDocument.Parse(
-            $"<svg viewBox=\"0 0 24 24\" fill=\"{fill}\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{Paths[key.Item1]}\"/></svg>");
-    });
+    public static SvgDocument Document(IconName icon, bool filled) =>
+        Draw(icon, filled ? "fill=\"currentColor\"" : "fill=\"none\"");
+
+    /// <summary>The outline over a light wash of its own colour: for folders, which stand out from the types that way.</summary>
+    public static SvgDocument Tinted(IconName icon) => Draw(icon, "fill=\"currentColor\" fill-opacity=\"0.18\"");
+
+    private static SvgDocument Draw(IconName icon, string fill) => Cache.GetOrAdd((icon, fill), static key =>
+        SvgDocument.Parse(
+            $"<svg viewBox=\"0 0 24 24\" {key.Item2} stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{Paths[key.Item1]}\"/></svg>"));
 }

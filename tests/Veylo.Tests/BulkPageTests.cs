@@ -34,7 +34,7 @@ public sealed class BulkPageTests : IDisposable
         });
 
     static Element TreeItem(PageHost page, string text) =>
-        page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == text);
+        page.Entry(text);
 
     void TheSecondAccountRefuses() =>
         _two.WriteFailure = new Sessions.SessionException(Sessions.SessionError.NotAllowed);

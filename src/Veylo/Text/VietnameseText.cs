@@ -159,6 +159,7 @@ public sealed partial class VietnameseText : AppText
     public override string LastSynced(string when) => $"Đồng bộ lúc {when}";
 
     public override string NothingSelected => "Chọn một mục";
+    public override string NothingSelectedHint => "Chi tiết hiện ở đây. Bấm vào một giá trị để sao chép.";
     public override string ItemDetails => "Chi tiết mục";
     public override string Notes => "Ghi chú";
     public override string Attachments => "Tệp đính kèm";

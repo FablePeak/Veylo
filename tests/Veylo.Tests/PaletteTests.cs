@@ -391,10 +391,10 @@ public sealed class PaletteTests : IDisposable
         page.Settle();
         Assert.Contains(code.DisplayCode(clock.GetUtcNow()), page.ById("detail").TextContent);
 
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "One-time codes"));
+        page.Click(page.Entry("One-time codes"));
         Assert.Equal(2, page.All().Count(e => e.HasClass("code-value")));
         Assert.Equal(idle + 1, clock.TimerCount);
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "All items"));
+        page.Click(page.Entry("All items"));
         page.Select("Gitea");
         Assert.Equal(idle, clock.TimerCount);
     }
@@ -404,7 +404,7 @@ public sealed class PaletteTests : IDisposable
     {
         var page = Open(Model());
 
-        page.Click(page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == "One-time codes"));
+        page.Click(page.Entry("One-time codes"));
 
         Assert.True(page.Has("codes"));
         Assert.Contains("GitHub", page.ById("codes").TextContent);

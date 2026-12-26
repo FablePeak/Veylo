@@ -123,7 +123,7 @@ public sealed class SortPageTests : IDisposable
         AssertSelected("Đan");
 
         void Choose(string entry) =>
-            _page.Click(_page.All().First(e => e.Role == Role.TreeItem && e.TextContent.Trim() == entry));
+            _page.Click(_page.Entry(entry));
     }
 
     [Fact]

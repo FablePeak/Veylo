@@ -32,6 +32,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     VaultFilter _filter = new VaultFilter.AllItems();
     IReadOnlyList<VaultItem> _selection = [];
     (string AccountId, string Id)? _selectedSend;
+    readonly Dictionary<VaultFilter, int> _counts = [];
+    IReadOnlyCollection<object> _unfolded = ["folders"];
     WatchtowerReport? _report;
 
     public VaultViewModel(AppModel app)
@@ -126,6 +128,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         _organizations = null;
         _sidebar = null;
         _totals = null;
+        _counts.Clear();
     }
 
     /// <summary>The account the list is narrowed to, or null for all vaults.</summary>
@@ -176,6 +179,25 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     /// <summary>The Sends of the accounts in view.</summary>
     public IReadOnlyList<SendItem> Sends => [.. Shown.SelectMany(source => source.Sends)];
 
+    /// <summary>The entries of the sidebar whose own entries show. The folders do from the start: rows are dragged to them.</summary>
+    public IReadOnlyCollection<object> Unfolded
+    {
+        get => _unfolded;
+        set
+        {
+            _unfolded = value;
+            Touch();
+        }
+    }
+
+    /// <summary>Opens every folder above this one, so that it can be seen.</summary>
+    public void Unfold(string path)
+    {
+        var keys = new HashSet<object>(_unfolded) { "folders" };
+        for (var end = path.IndexOf('/'); end > 0; end = path.IndexOf('/', end + 1)) keys.Add(new VaultFilter.InFolder(path[..end]));
+        Unfolded = keys;
+    }
+
     public void Select(IReadOnlyList<VaultItem> items)
     {
         if (_selection.SequenceEqual(items, ReferenceEqualityComparer.Instance)) return;
@@ -215,6 +237,15 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         return (active, archive, trash);
     }
 
+    /// <summary>How many items an entry of the sidebar stands for in the account chosen, whatever is searched for.</summary>
+    public int CountOf(VaultFilter filter)
+    {
+        if (filter is VaultFilter.Watchtower) return Report.ProblemCount;
+        if (filter is VaultFilter.Sends) return Shown.Sum(source => source.Sends.Count);
+        if (_counts.TryGetValue(filter, out var known)) return known;
+        return _counts[filter] = _items.Count(item => (AccountId is null || item.AccountId == AccountId) && filter.Matches(item));
+    }
+
     public int HiddenCount => Shown.Sum(source => source.HiddenCount);
 
     public bool IsSyncing => Shown.Any(source => source.IsSyncing);
@@ -239,10 +270,6 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         [
             Entry(new VaultFilter.AllItems(), text.AllItems),
             Entry(new VaultFilter.Favorites(), text.Favorites),
-            Entry(new VaultFilter.Codes(), text.OneTimeCodes),
-            Entry(new VaultFilter.Sends(), text.Sends),
-            Entry(new VaultFilter.Generator(), text.Generator),
-            Entry(new VaultFilter.Watchtower(), text.Watchtower),
         ];
         foreach (var kind in Kinds)
         {
@@ -250,6 +277,11 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             if (kind > ItemKind.Identity && kind != ItemKind.Note && _items.All(item => item.Kind != kind)) continue;
             entries.Add(Entry(new VaultFilter.OfKind(kind), KindName(kind, text)));
         }
+
+        entries.Add(Entry(new VaultFilter.Codes(), text.OneTimeCodes));
+        entries.Add(Entry(new VaultFilter.Sends(), text.Sends));
+        entries.Add(Entry(new VaultFilter.Generator(), text.Generator));
+        entries.Add(Entry(new VaultFilter.Watchtower(), text.Watchtower));
 
         var folders = FolderNode.Tree(FolderScope.Visible(
             [.. _app.Sources.SelectMany(source => source.Folders)], AccountId));

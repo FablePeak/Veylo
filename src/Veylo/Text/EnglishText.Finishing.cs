@@ -6,6 +6,11 @@ public sealed partial class EnglishText
     public override string Accounts => "Accounts";
     public override string BrowserPage => "Browser";
     public override string About => "About";
+    public override string Theme => "Theme";
+    public override string LightTheme => "Light";
+    public override string DarkTheme => "Dark";
+    public override string UseLightTheme => "Switch to light mode";
+    public override string UseDarkTheme => "Switch to dark mode";
     public override string ReduceMotion => "Reduce motion";
     public override string ReduceMotionHelp => "Stops the movement of buttons, menus and progress rings. Windows' own setting is followed either way.";
     public override string ReduceTransparency => "Reduce transparency";
@@ -17,9 +22,26 @@ public sealed partial class EnglishText
 
     public override string AboutTagline => "A desktop client for Bitwarden and Vaultwarden on Windows.";
     public override string VersionNumber(string version) => $"Version {version}";
+    public override string CheckForUpdates => "Check for updates";
+    public override string CheckForUpdatesDaily => "Look for a new version once a day";
+    public override string CheckForUpdatesHelp => "Asks GitHub for the latest release. Nothing about you or your vault is sent, and nothing is installed until you say so.";
+    public override string DemoHasNoUpdates => "The demo makes no network call, so it does not look for updates.";
+    public override string CheckingForUpdates => "Looking for a new version…";
+    public override string UpToDate => "This is the latest version.";
+    public override string UpdateIsAvailable(string version) => $"Version {version} is available.";
+    public override string UpdateShort(string version) => $"Update to {version}";
+    public override string InstallUpdate => "Update and restart";
+    public override string InstallUpdateHelp => "Veylo closes, opens again and is locked. Save what you are editing first.";
+    public override string DownloadingUpdate(string version, int percent) => $"Downloading version {version}: {percent}%";
+    public override string RestartingForUpdate => "The new version is starting…";
+    public override string UpdateNoConnection => "GitHub did not answer. Check your connection and try again.";
+    public override string UpdateNoRelease => "No published release was found.";
+    public override string UpdateBadDownload => "The download is not the file the release names. Nothing was changed.";
+    public override string UpdateNotReplaced => "Veylo cannot write to its own folder. Move it to a folder of yours, or download the new version yourself.";
+    public override string DownloadPage => "Download page";
     public override string LicenseLine => "Free software under the GNU General Public License v3.0.";
     public override string NotAffiliated => "Not affiliated with Bitwarden, Inc. or the Vaultwarden project.";
-    public override string NoticesLine => "The work of others that Veylo uses is named in THIRD_PARTY_NOTICES.md, beside the program.";
+    public override string NoticesLine => "The work of others that Veylo uses is named in THIRD_PARTY_NOTICES.md, with each release and the source code.";
     public override string SourceCode => "Source code";
 
     public override string Help => "Help";
@@ -43,7 +65,7 @@ public sealed partial class EnglishText
         new("codes", "One-time codes",
             "A login with an authenticator key shows its code and the seconds left. While you edit a login, the site's QR code can be read from the screen, a picture file or the clipboard."),
         new("browser", "Browser extension",
-            "Build the extension and load it in your browser, as its README says. Then turn it on in Settings › Browser and press Connect. Filling and copying ask you in Veylo first."),
+            "Take the extension from the download page and load it in your browser, as its README says. Then turn it on in Settings › Browser and press Connect. Filling and copying ask you in Veylo first."),
         new("watchtower", "Watchtower",
             "Watchtower lists weak, reused and breached passwords, logins that still use http, and sites that offer two-step login. The breach check sends only the first five characters of a password's fingerprint."),
         new("send", "Send",

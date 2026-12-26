@@ -1,15 +1,44 @@
-<AppIcon Icon="Icon" />
-<text class="sidebar-name">@(Count > 0 ? Text + " " : Text)</text>
-@if (Count > 0)
+@if (Heading)
 {
-    <text class="sidebar-count">@Count</text>
+    <text class="@Name("sidebar-name sidebar-heading")">@Text</text>
+}
+else
+{
+    <AppIcon Icon="Icon" Tinted="Tinted" />
+    @if (Tip is { } tip)
+    {
+        <ToolTip Content="@tip" ShowDelay="700" Side="Side.Top">
+            <AwAUI.UI.Text class="@Name("sidebar-name")">@(Count > 0 ? Text + " " : Text)</AwAUI.UI.Text>
+        </ToolTip>
+    }
+    else
+    {
+        <text class="@Name("sidebar-name")">@(Count > 0 ? Text + " " : Text)</text>
+    }
+    @if (Count > 0)
+    {
+        <text class="sidebar-count">@Count</text>
+    }
 }
 
 @code {
     public IconName Icon { get; set; }
 
+    public bool Tinted { get; set; }
+
     public string Text { get; set; } = "";
+
+    /// <summary>What shows after a while over the name, where the row says less than that.</summary>
+    public string? Tip { get; set; }
 
     /// <summary>A number at the right end; none for zero.</summary>
     public int Count { get; set; }
+
+    /// <summary>The name of the group below it rather than something to choose.</summary>
+    public bool Heading { get; set; }
+
+    /// <summary>The first entry of a group: some space stands before it.</summary>
+    public bool First { get; set; }
+
+    string Name(string name) => First ? name + " sidebar-first" : name;
 }

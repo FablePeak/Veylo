@@ -11,6 +11,16 @@ public enum TimeoutAction
     LogOut,
 }
 
+/// <summary>The colours of the app's windows.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ColorTheme>))]
+public enum ColorTheme
+{
+    /// <summary>As Windows is set, and changing with it.</summary>
+    System,
+    Light,
+    Dark,
+}
+
 /// <summary>Settings of the app as a whole, in <c>settings.json</c>. Nothing secret.</summary>
 public sealed record AppSettings
 {
@@ -23,7 +33,12 @@ public sealed record AppSettings
     /// <summary>"en" or "vi"; null follows Windows.</summary>
     public string? Language { get; init; }
 
+    public ColorTheme Theme { get; init; }
+
     public bool WebsiteIcons { get; init; } = true;
+
+    /// <summary>Asks GitHub once a day for a newer version of the app.</summary>
+    public bool CheckForUpdates { get; init; } = true;
 
     /// <summary>A new login keeps only the site of its website, without the path.</summary>
     public bool NewItemSiteOnly { get; init; }
@@ -166,7 +181,9 @@ public sealed class SettingsStore(string dataFolder)
             DeviceIdentifier = file?.DeviceIdentifier ?? Connection.NewDeviceIdentifier(),
             TrustedCertificates = file?.TrustedCertificates ?? [],
             Language = file?.Language,
+            Theme = file?.Theme is { } theme && Enum.IsDefined(theme) ? theme : ColorTheme.System,
             WebsiteIcons = file?.WebsiteIcons ?? true,
+            CheckForUpdates = file?.CheckForUpdates ?? true,
             NewItemSiteOnly = file?.NewItemSiteOnly ?? false,
             AutoLockMinutes = file?.AutoLockMinutes is >= 0 and var minutes ? minutes : 15,
             TimeoutAction = file?.LogOutOnTimeout == true ? TimeoutAction.LogOut : TimeoutAction.Lock,
@@ -208,7 +225,7 @@ public sealed class SettingsStore(string dataFolder)
             settings.Filters, settings.SearchVault, [.. settings.RecentItems], settings.KeepInTray, settings.MatchOpenPage,
             settings.PaletteHotKey, settings.ShowHotKey, settings.GenerateHotKey, settings.LockHotKey, settings.Generator, settings.BrowserEnabled,
             settings.BrowserAutoShow, settings.BrowserCopyTotp, settings.BrowserApprovalSeconds,
-            settings.ReduceMotion, settings.ReduceTransparency);
+            settings.ReduceMotion, settings.ReduceTransparency, settings.Theme, settings.CheckForUpdates);
         try
         {
             Directory.CreateDirectory(dataFolder);
@@ -229,4 +246,5 @@ internal sealed record SettingsFile(
     string[]? RecentItems = null, bool? KeepInTray = null, bool? MatchOpenPage = null, string? PaletteHotKey = null, string? ShowHotKey = null,
     string? GenerateHotKey = null, string? LockHotKey = null, GeneratorSettings? Generator = null,
     bool? BrowserEnabled = null, bool? BrowserAutoShow = null, bool? BrowserCopyTotp = null,
-    int? BrowserApprovalSeconds = null, bool? ReduceMotion = null, bool? ReduceTransparency = null);
+    int? BrowserApprovalSeconds = null, bool? ReduceMotion = null, bool? ReduceTransparency = null, ColorTheme? Theme = null,
+    bool? CheckForUpdates = null);

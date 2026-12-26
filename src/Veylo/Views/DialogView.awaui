@@ -189,9 +189,8 @@
         switch (Dialog)
         {
             case VaultDialog.NewFolder:
-                _account = Vault.AccountId ?? (App.Sources.Count == 1 ? App.Sources[0].Account.Id : null);
-                ParentIndex = Vault.Filter is VaultFilter.InFolder folder ? Parents.ToList().IndexOf(folder.Path) : 0;
-                if (ParentIndex < 0) ParentIndex = 0;
+                _account = Vault.AccountId ?? (App.Sources.Count == 1 ? App.Sources[0].Account.Id : OnlyOwner());
+                ParentIndex = FirstParent();
                 break;
             case VaultDialog.RenameFolder rename:
                 FolderName = rename.Path[(rename.Path.LastIndexOf('/') + 1)..];
@@ -273,8 +272,17 @@
 
     IVaultSource? Account => App.Sources.FirstOrDefault(s => s.Account.Id == _account);
 
-    IReadOnlyList<string> Parents =>
-        [T.TopLevel, .. FolderScope.UniqueSortedNames(Account?.Folders ?? [])];
+    IReadOnlyList<string> Parents
+    {
+        get
+        {
+            var names = FolderScope.UniqueSortedNames(Account?.Folders ?? []);
+            // A folder can show only because of the ones below it: it is no folder of its own yet, and can hold more.
+            return Dialog is VaultDialog.NewFolder { Parent: { } parent } && !names.Contains(parent)
+                ? [T.TopLevel, .. names, parent]
+                : [T.TopLevel, .. names];
+        }
+    }
 
     bool CanCreate => Account is { CanWrite: true } && FolderName.Trim().Trim('/').Length > 0;
 
@@ -310,9 +318,21 @@
     {
         if (index < 0 || index >= App.Sources.Count) return;
         _account = App.Sources[index].Account.Id;
-        ParentIndex = 0;
+        ParentIndex = FirstParent();
         Picks++;
     }
+
+    /// <summary>The folder the button was on, else the one the list shows, else none.</summary>
+    string? WantedParent => (Dialog as VaultDialog.NewFolder)?.Parent ?? (Vault.Filter as VaultFilter.InFolder)?.Path;
+
+    int FirstParent() => WantedParent is { } parent ? Math.Max(0, Parents.ToList().IndexOf(parent)) : 0;
+
+    /// <summary>The one account that has the folder the button was on.</summary>
+    string? OnlyOwner() =>
+        Dialog is VaultDialog.NewFolder { Parent: { } parent }
+        && App.Sources.Where(source => source.Folders.Any(folder => folder.Name == parent)).ToList() is [var only]
+            ? only.Account.Id
+            : null;
 
     void ChooseParent(int index)
     {

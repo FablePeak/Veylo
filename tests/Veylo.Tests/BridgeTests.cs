@@ -196,6 +196,54 @@ public sealed class NativeHostTests : IDisposable
     }
 
     [Fact]
+    public void An_app_that_carries_the_host_puts_it_beside_itself_and_takes_it_away_again()
+    {
+        var registrar = new BrowserRegistrar(_registry, _folder.Path, host: () => [1, 2, 3]);
+        Assert.True(registrar.HasHost);
+        Assert.False(File.Exists(registrar.HostPath));
+
+        registrar.Connect(Browser("chrome"));
+        registrar.Connect(Browser("firefox"));
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(registrar.HostPath));
+
+        registrar.Remove(Browser("chrome"));
+        Assert.True(File.Exists(registrar.HostPath));
+        registrar.Remove(Browser("firefox"));
+        Assert.Empty(Directory.GetFiles(_folder.Path));
+    }
+
+    [Fact]
+    public void After_an_update_or_under_a_new_name_connected_browsers_get_the_host_that_belongs_to_the_app()
+    {
+        new BrowserRegistrar(_registry, _folder.Path, host: () => [1]).Connect(Browser("chrome"));
+        new BrowserRegistrar(_registry, _folder.Path, host: () => [2]).Refresh();
+        Assert.Equal([2], File.ReadAllBytes(Path.Combine(_folder.Path, NativeHost.HostFileName)));
+
+        var renamed = new BrowserRegistrar(_registry, _folder.Path, "Veylo-1.2.3-win-x64.exe", () => [2]);
+        renamed.Refresh();
+        Assert.Equal("Veylo-1.2.3-win-x64.BrowserHost.exe", Path.GetFileName(renamed.HostPath));
+        Assert.Equal([2], File.ReadAllBytes(renamed.HostPath));
+        Assert.Equal(renamed.HostPath, (string?)JsonNode.Parse(File.ReadAllBytes(_registry.Keys[ChromeKey]))!["path"]);
+    }
+
+    [Fact]
+    public void Without_a_connected_browser_a_refresh_writes_nothing()
+    {
+        new BrowserRegistrar(_registry, _folder.Path, host: () => [1]).Refresh();
+        Assert.Empty(Directory.GetFiles(_folder.Path));
+    }
+
+    [Theory]
+    [InlineData("Veylo.Desktop.exe", "Veylo.BrowserHost.exe")]
+    [InlineData("Veylo-0.1.0-win-x64.exe", "Veylo-0.1.0-win-x64.BrowserHost.exe")]
+    [InlineData("Veylo.Desktop (1).exe", "Veylo.Desktop (1).BrowserHost.exe")]
+    public void The_host_and_the_app_find_each_other_by_name(string app, string host)
+    {
+        Assert.Equal(host, NativeHost.HostFileFor(app));
+        Assert.Equal(app, NativeHost.AppFileFor(host));
+    }
+
+    [Fact]
     public void A_registration_of_a_copy_elsewhere_is_told_apart()
     {
         Registrar().Connect(Browser("chrome"));
