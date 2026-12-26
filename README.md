@@ -1,5 +1,7 @@
 # Veylo
 
+> **Veylo is in development and not ready for production.** Do not keep real passwords in it yet: it has only been tested against made-up servers, never against a real Bitwarden or Vaultwarden server. Things can still change or break between versions.
+
 A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.25, its DataGrid and its MVVM package.
 
 ## Install
@@ -17,8 +19,6 @@ The files are not signed, so Windows SmartScreen warns when a downloaded one is 
 **Updates.** Settings › About looks for a newer version, and Veylo looks once a day by itself unless you turn that off there. A new version is installed only when you press "Update and restart".
 
 ## Data, files and network
-
-> **Do not use Veylo with a real vault yet.** It has only been tested against made-up servers, never against a real Bitwarden or Vaultwarden server.
 
 Veylo signs in to your account, keeps a copy of your vault on this computer, still encrypted, and sends your changes to the server. With `--demo` it shows made-up sample data instead.
 
