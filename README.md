@@ -46,7 +46,7 @@ The app is in English and Vietnamese. All documentation is in English.
 ## Requirements
 
 - .NET 11 SDK
-- For a NativeAOT publish on Windows: the Visual C++ build tools
+- For a NativeAOT publish on Windows: PowerShell 7 and the Visual C++ build tools with their CMake. The first publish downloads the source of [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp), checks its SHA-256 and builds it into `artifacts/native`
 
 ## Commands
 
@@ -93,6 +93,7 @@ The program is not signed, so Windows SmartScreen warns when a downloaded copy i
 | `src/Veylo.BrowserHost` | Native-messaging host for the browser extension, does nothing so far |
 | `tests/Veylo.Tests` | View model tests and headless UI tests |
 | `tests/Veylo.Crypto.Tests`, `tests/Veylo.Vault.Tests` | Tests of the two libraries |
+| `tests/Veylo.AotCheck` | A small Native AOT program that reads QR codes with the linked library; `eng/publish.ps1` runs it |
 
 ## License
 

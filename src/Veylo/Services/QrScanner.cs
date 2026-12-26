@@ -1,6 +1,4 @@
-using ZXing;
-using ZXing.Common;
-using ZXing.Multi.QrCode;
+using ZXingCpp;
 
 namespace Veylo.Services;
 
@@ -57,16 +55,23 @@ public static class QrScanner
     public static IReadOnlyList<string> Payloads(byte[] rgba, int width, int height)
     {
         if (width <= 0 || height <= 0 || rgba.Length < (long)width * height * 4) return [];
-        var source = new RGBLuminanceSource(
-            OverWhite(rgba, width, height), width, height, RGBLuminanceSource.BitmapFormat.Gray8);
-        var hints = new Dictionary<DecodeHintType, object>
+        using var reader = new BarcodeReader
         {
-            [DecodeHintType.TRY_HARDER] = true,
-            [DecodeHintType.ALSO_INVERTED] = true,
+            Formats = BarcodeFormat.QRCode,
+            TextMode = TextMode.Plain,
+            TryHarder = true,
+            TryInvert = true,
         };
-        var bitmap = new BinaryBitmap(new HybridBinarizer(source));
-        var found = new QRCodeMultiReader().decodeMultiple(bitmap, hints);
-        return found is null ? [] : [.. found.Select(result => result.Text)];
+        var found = reader.Read(OverWhite(rgba, width, height), width, height, ImageFormat.Lum);
+        try
+        {
+            return [.. found.Select(code => code.Text)];
+        }
+        finally
+        {
+            // They hold the secret outside of .NET's memory.
+            foreach (var code in found) code.Dispose();
+        }
     }
 
     // A transparent picture is read as if it lay on white: its transparent parts are often black underneath.

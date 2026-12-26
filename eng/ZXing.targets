@@ -1,0 +1,27 @@
+<Project>
+  <!-- Links ZXing-C++ into a Native AOT program, so that it stays one file and needs no Visual C++ runtime.
+       A normal build, dotnet run and the tests use the DLL of the NuGet package ZXingCpp instead.
+       The package 0.5.6 belongs to ZXing-C++ 3.2.2: change both together. -->
+  <PropertyGroup>
+    <ZXingVersion>3.2.2</ZXingVersion>
+    <ZXingSha256>80cb8047215a34187f1db4e1c83cc70932c0b9d53a61a78f46662cdff86dbc70</ZXingSha256>
+    <ZXingLibrary>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\artifacts\native\ZXing-$(ZXingVersion)-win-x64.lib'))</ZXingLibrary>
+    <ZXingIsLinked Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">true</ZXingIsLinked>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ZXingIsLinked)' == 'true'">
+    <DirectPInvoke Include="ZXing" />
+    <NativeLibrary Include="$(ZXingLibrary)" />
+  </ItemGroup>
+  <Target Name="BuildZXing" BeforeTargets="PrepareForILLink;IlcCompile"
+          Condition="'$(ZXingIsLinked)' == 'true' and '$(_IsPublishing)' == 'true' and !Exists('$(ZXingLibrary)')">
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)build-zxing.ps1&quot; -Version $(ZXingVersion) -Sha256 $(ZXingSha256) -Library &quot;$(ZXingLibrary)&quot;" />
+  </Target>
+  <!-- The DLL of the package is not needed next to the published program. -->
+  <Target Name="LeaveOutZXingDll" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(ZXingIsLinked)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)%(Extension)' == 'ZXing.dll'" />
+    </ItemGroup>
+  </Target>
+</Project>

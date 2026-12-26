@@ -10,8 +10,9 @@
     <PackageReference Include="AwAUI.Controls.DataGrid" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Markup" Version="$(AwAUIVersion)" />
     <PackageReference Include="AwAUI.Mvvm" Version="$(AwAUIVersion)" />
-    <!-- Reads two-step login QR codes (approved as gate G7). Apache-2.0, see THIRD_PARTY_NOTICES.md. -->
-    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <!-- Reads two-step login QR codes (gate G7). Its version belongs to the one in eng/ZXing.targets. Apache-2.0, see
+         THIRD_PARTY_NOTICES.md. -->
+    <PackageReference Include="ZXingCpp" Version="0.5.6" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Veylo.Tests" />

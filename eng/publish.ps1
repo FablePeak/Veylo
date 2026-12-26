@@ -24,6 +24,22 @@ dotnet publish (Join-Path $root 'src/Veylo.Desktop') -c Release -r win-x64 -o $f
     Tee-Object $log
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
 
+# One program, with nothing beside it and no need for the Visual C++ runtime, which not every computer has.
+$program = Join-Path $folder 'Veylo.Desktop.exe'
+$beside = Get-ChildItem $folder -Recurse -File | Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -ne $program }
+if ($beside) { throw "Unexpected files: $($beside.Name -join ', ')" }
+$needed = [regex]::Matches([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($program)),
+    '(?i)\b(vcruntime|msvcp)[\w-]*\.dll').Value | Sort-Object -Unique
+if ($needed) { throw "The program needs $($needed -join ', ')." }
+
+# The tests read QR codes with a DLL. This does it as the published program does, with the linked library.
+$check = Join-Path $Output 'aot-check'
+dotnet publish (Join-Path $root 'tests/Veylo.AotCheck') -c Release -r win-x64 -o $check | Tee-Object $log -Append
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish of the check failed with exit code $LASTEXITCODE." }
+if (Get-ChildItem $check -Recurse -Filter *.dll) { throw 'The check was published with a DLL.' }
+& (Join-Path $check 'Veylo.AotCheck.exe')
+if ($LASTEXITCODE -ne 0) { throw "The Native AOT check found $LASTEXITCODE problems." }
+
 # One trimming warning is known (see AGENTS.md). The same warning for another assembly would not fail the build.
 $other = Select-String $log -Pattern 'warning [A-Z]+\d+' |
     Where-Object Line -NotMatch "IL2104: Assembly 'AwAUI\.Controls\.DataGrid'"

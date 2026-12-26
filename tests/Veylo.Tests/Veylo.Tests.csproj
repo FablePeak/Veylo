@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\src\Veylo\Veylo.csproj" />
     <PackageReference Include="AwAUI.Headless" Version="$(AwAUIVersion)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
   </ItemGroup>
@@ -15,6 +16,7 @@
   </ItemGroup>
   <!-- The desktop program itself cannot be referenced: it is an executable with a window. -->
   <ItemGroup>
+    <Compile Include="..\..\src\Veylo.Desktop\DpapiProtector.cs" Link="Desktop\DpapiProtector.cs" />
     <Compile Include="..\..\src\Veylo.Desktop\RegistryText.cs" Link="Desktop\RegistryText.cs" />
   </ItemGroup>
   <!-- The made-up server, data and clock that the tests of the vault library use. -->

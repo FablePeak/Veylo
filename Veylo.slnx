@@ -8,6 +8,7 @@
     <Project Path="src/Veylo.Vault/Veylo.Vault.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Veylo.AotCheck/Veylo.AotCheck.csproj" />
     <Project Path="tests/Veylo.Crypto.Tests/Veylo.Crypto.Tests.csproj" />
     <Project Path="tests/Veylo.Tests/Veylo.Tests.csproj" />
     <Project Path="tests/Veylo.Vault.Tests/Veylo.Vault.Tests.csproj" />

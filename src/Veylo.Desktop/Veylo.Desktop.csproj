@@ -13,5 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Veylo\Veylo.csproj" />
     <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
+  <Import Project="..\..\eng\ZXing.targets" />
 </Project>

@@ -571,6 +571,10 @@ After this phase: 815 tests pass (202 crypto, 398 vault, 215 app); build 0 warni
 - A copied secret stayed on the clipboard when the clipboard could not be read at the moment of clearing.
 - Tests: `ProtectionPageTests` (2 cases) and `CopyPageTests` (3); 910 tests in total. The busy clipboard was tried with a fake, not with the real one.
 
+### Changed later: DPAPI through Microsoft's package
+
+At the user's request (2026-12-26), `DpapiProtector` calls `System.Security.Cryptography.ProtectedData` 11.0.1 (MIT) instead of its own P/Invoke into `crypt32.dll`. The format is the same: a throwaway program sealed a secret with the old code and opened it with the new, and the other way round, so a PIN that is already set keeps working. `DpapiProtectorTests` (2) run against Windows itself. BouncyCastle stays: the package has none of its algorithms.
+
 ### For later phases
 
 - **Phase 9**: copies from the palette and the tray must go through `VaultActions.Guard` and `AppModel.CopyAsync`.
@@ -619,7 +623,20 @@ The user approved these terms on 2026-12-26.
 | `ForegroundContext` (without `fill*`), `BrowserLoginPrefill` | `Services/OpenPage.cs`, `Veylo.Desktop/BrowserPageReader.cs` |
 | `KeyboardShortcutsView` | the "System-wide shortcuts" and "Keyboard shortcuts" lists in `Views/SettingsView.awaui` |
 
-`ZXing.Net` 0.16.11 is new; its Apache-2.0 text is in `THIRD_PARTY_NOTICES.md`. No other package was added.
+`ZXing.Net` 0.16.11 was new here. ZXing-C++ has replaced it since, see "Changed later: ZXing-C++ reads the QR codes".
+
+### Changed later: ZXing-C++ reads the QR codes
+
+At the user's request (2026-12-26), ZXing-C++ 3.2.2 replaced ZXing.Net. It also reads light codes on a dark background, which ZXing.Net missed in `QrScanner`.
+
+- `dotnet run` and the tests use the DLL of the NuGet package `ZXingCpp` 0.5.6. That DLL needs the Visual C++ runtime.
+- A Native AOT publish links a static library instead (`eng/ZXing.targets`), so Veylo stays one file and needs no runtime. `eng/build-zxing.ps1` builds it from the release's source, whose SHA-256 is checked, with the QR reader only. The package and the source version belong together: change both.
+- `eng/publish.ps1` now also fails when a file lies beside the program, when the program needs the Visual C++ runtime, or when `tests/Veylo.AotCheck` does not read its QR codes.
+- The pictures in `QrPictures` were made with ZXing.Net, so the new reader is not tested against its own writer.
+- Checked in the published program with `--demo`: "Scan QR code", "From the screen" filled a new login from a dark-on-light and from a light-on-dark code on the real screen.
+- Published from scratch with `TrimmerSingleWarn=false`: 8 warnings, all `IL2026` in `AwAUI.Controls.DataGrid`. They cannot be fixed from here without hiding them; reported as <https://github.com/AwAUI/AwAUI/issues/263>.
+
+After this and the change to `ProtectedData` (Phase 8): 1,087 tests pass (202 crypto, 487 vault, 398 app).
 
 ### Tests
 

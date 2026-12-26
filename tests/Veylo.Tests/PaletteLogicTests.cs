@@ -4,8 +4,6 @@ using Veylo.Search;
 using Veylo.Services;
 using Veylo.Tray;
 using Veylo.Vault;
-using ZXing;
-using ZXing.QrCode;
 
 namespace Veylo.Tests;
 
@@ -113,53 +111,57 @@ public sealed class PaletteLogicTests
     [InlineData("Hyper+A")]
     public void Text_that_is_no_safe_shortcut_is_not_registered(string text) => Assert.Null(HotKeyText.Parse(text));
 
-    [Fact]
-    public void A_two_step_code_is_read_from_a_picture_also_when_it_is_transparent()
+    const string Link = "otpauth://totp/Example:alex%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example";
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(5, false)]
+    [InlineData(5, true)]
+    public void A_two_step_code_is_read_from_a_picture_also_from_a_dark_one(int scale, bool lightOnDark)
     {
-        const string Link = "otpauth://totp/Example:alex%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example";
+        var (rgba, size) = QrPictures.Of(QrPictures.TwoStep, scale, lightOnDark);
 
-        var opaque = Picture(Link, transparent: false);
-        var cut = Picture(Link, transparent: true);
-
-        Assert.Equal(new QrResult.Link(Link), QrScanner.Read(opaque.Rgba, opaque.Width, opaque.Height));
-        Assert.Equal(new QrResult.Link(Link), QrScanner.Read(cut.Rgba, cut.Width, cut.Height));
+        Assert.Equal(new QrResult.Link(Link), QrScanner.Read(rgba, size, size));
         Assert.Equal(("Example", "alex@example.com"), QrScanner.Details(Link));
+    }
+
+    [Fact]
+    public void A_see_through_picture_is_read_as_if_it_lay_on_white()
+    {
+        var (rgba, size) = QrPictures.Of(QrPictures.TwoStep);
+        for (var at = 0; at < rgba.Length; at += 4)
+        {
+            // Black underneath, as some exported pictures have it.
+            if (rgba[at] == 255) rgba[at] = rgba[at + 1] = rgba[at + 2] = rgba[at + 3] = 0;
+        }
+
+        Assert.Equal(new QrResult.Link(Link), QrScanner.Read(rgba, size, size));
+    }
+
+    [Fact]
+    public void The_two_step_code_is_found_among_others_on_a_whole_screen()
+    {
+        const int Width = 1920, Height = 1080;
+        var rgba = QrPictures.White(Width, Height);
+        QrPictures.Draw(rgba, Width, QrPictures.WebAddress, 200, 150, 5);
+        QrPictures.Draw(rgba, Width, QrPictures.TwoStep, 1300, 600, 4, lightOnDark: true);
+
+        Assert.Equal(2, QrScanner.Payloads(rgba, Width, Height).Count);
+        Assert.Equal(new QrResult.Link(Link), QrScanner.Read(rgba, Width, Height));
     }
 
     [Fact]
     public void Other_pictures_say_what_they_are()
     {
-        var web = Picture("https://example.com", transparent: false);
-        var export = Picture("otpauth-migration://offline?data=AAAA", transparent: false);
+        var (web, webSize) = QrPictures.Of(QrPictures.WebAddress);
+        var (export, exportSize) = QrPictures.Of(QrPictures.Migration);
 
-        Assert.Equal(new QrResult.NotTwoStep(), QrScanner.Read(web.Rgba, web.Width, web.Height));
-        Assert.Equal(new QrResult.Migration(), QrScanner.Read(export.Rgba, export.Width, export.Height));
+        Assert.Equal(new QrResult.NotTwoStep(), QrScanner.Read(web, webSize, webSize));
+        Assert.Equal(new QrResult.Migration(), QrScanner.Read(export, exportSize, exportSize));
         Assert.Equal(new QrResult.NoCode(), QrScanner.Read(new byte[64 * 64 * 4], 64, 64));
+        Assert.Equal(new QrResult.NoCode(), QrScanner.Read(new byte[4], 1, 1));
+        Assert.Equal(new QrResult.NoCode(), QrScanner.Read(new byte[4], 64, 64));
         Assert.Equal(((string?)null, "alex"), QrScanner.Details("otpauth://totp/alex?secret=AAAA"));
-    }
-
-    // Dark modules are opaque black; the rest is white, or see-through black as some exported pictures have it.
-    static ScreenImage Picture(string text, bool transparent)
-    {
-        var bits = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 200, 200);
-        var rgba = new byte[bits.Width * bits.Height * 4];
-        for (var y = 0; y < bits.Height; y++)
-        {
-            for (var x = 0; x < bits.Width; x++)
-            {
-                var at = (y * bits.Width + x) * 4;
-                if (bits[x, y])
-                {
-                    rgba[at + 3] = 255;
-                }
-                else if (!transparent)
-                {
-                    rgba[at] = rgba[at + 1] = rgba[at + 2] = rgba[at + 3] = 255;
-                }
-            }
-        }
-
-        return new ScreenImage(rgba, bits.Width, bits.Height);
     }
 
     [Theory]

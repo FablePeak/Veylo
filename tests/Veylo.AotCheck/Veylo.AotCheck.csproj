@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reads QR codes in a Native AOT program with the linked ZXing-C++. The unit tests cannot see that: they use the DLL
+       of the NuGet package. eng/publish.ps1 publishes and runs it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Veylo.AotCheck</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZXingCpp" Version="0.5.6" />
+    <Compile Include="..\..\src\Veylo\Services\QrScanner.cs" Link="QrScanner.cs" />
+    <Compile Include="..\Veylo.Tests\QrPictures.cs" Link="QrPictures.cs" />
+  </ItemGroup>
+  <Import Project="..\..\eng\ZXing.targets" />
+</Project>
