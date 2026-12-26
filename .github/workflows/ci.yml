@@ -88,6 +88,8 @@ jobs:
             extension/.output/*-chrome.zip.sha256
             extension/.output/*-firefox.zip
             extension/.output/*-firefox.zip.sha256
+          # .output counts as hidden, and hidden files are left out by default.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
 
