@@ -10,7 +10,7 @@
         </div>
     </div>
     <text id="about-version">@T.VersionNumber(AppVersion.Current.ToString())</text>
-    <div class="group" id="update">
+    <div class="group update-block" id="update">
         @if (App.CanUpdate)
         {
             @if (Status is { } status)

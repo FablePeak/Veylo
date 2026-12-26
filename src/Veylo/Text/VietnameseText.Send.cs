@@ -15,7 +15,6 @@ public sealed partial class VietnameseText
     public override string HideSendText => "Ẩn văn bản cho đến khi người nhận bấm hiện";
     public override string ChooseSendFile => "Chọn tệp";
     public override string SendFileLimit => "Tối đa 500 MB";
-    public override string SendFileTooLarge => "Hãy chọn tệp tối đa 500 MB.";
     public override string DeletesOnLabel => "Xoá vào ngày";
     public override string DeleteAfter => "Xoá sau";
     public override string Days(int count) => $"{count} ngày";

@@ -15,7 +15,6 @@ public abstract partial class AppText
     public abstract string HideSendText { get; }
     public abstract string ChooseSendFile { get; }
     public abstract string SendFileLimit { get; }
-    public abstract string SendFileTooLarge { get; }
     public abstract string DeletesOnLabel { get; }
     public abstract string DeleteAfter { get; }
     public abstract string Days(int count);

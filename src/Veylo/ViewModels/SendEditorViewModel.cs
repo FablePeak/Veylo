@@ -159,17 +159,26 @@ public sealed class SendEditorViewModel : ObservableObject
     {
         if (contents.LongLength > MaxFileBytes)
         {
-            Fail(_app.Text.SendFileTooLarge);
+            Fail(_app.Text.FileTooLarge(name));
             return;
         }
 
         Set(() =>
         {
+            // A name that only repeats the file's goes along with another file. One the user wrote stays.
+            if (Name.Length == 0 || Name == FileName) Name = name;
             FileName = name;
             FileContents = contents;
-            if (Name.Length == 0) Name = name;
         });
     }
+
+    /// <summary>Takes the chosen file away again.</summary>
+    public void ClearFile() => Set(() =>
+    {
+        if (Name == FileName) Name = "";
+        FileName = null;
+        FileContents = null;
+    });
 
     public void Fail(string problem)
     {

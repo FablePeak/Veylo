@@ -344,7 +344,7 @@ public sealed class DesignPageTests : IDisposable
         Assert.Null(Thumbnails.Make([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0], 8));
     }
 
-    static byte[] Bmp(int width, int height, Func<int, (int Red, int Green, int Blue)> color)
+    internal static byte[] Bmp(int width, int height, Func<int, (int Red, int Green, int Blue)> color)
     {
         var stride = (width * 3 + 3) / 4 * 4;
         using var stream = new MemoryStream();

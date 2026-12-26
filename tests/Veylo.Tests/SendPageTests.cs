@@ -137,6 +137,45 @@ public sealed class SendPageTests : IDisposable
             (draft.Name, file.Name, System.Text.Encoding.UTF8.GetString(file.Contents)));
     }
 
+    static string Name(PageHost page) => ((AwAUI.UI.InputElement)page.ById("send-name")).Value;
+
+    [Fact]
+    public void A_picture_to_send_is_shown_can_be_replaced_and_taken_away()
+    {
+        var page = Sends();
+        page.Click("new-send");
+        page.Click(page.ById("send-kind-file"));
+        Assert.False(page.Has("send-remove-file"));
+
+        Pick("one.bmp", DesignPageTests.Bmp(40, 20, _ => (255, 0, 0)));
+        page.WaitFor(() => page.All().Any(e => e is AwAUI.UI.ImageElement && e.Parent is AwAUI.UI.Element { } tile && tile.HasClass("file")));
+        Assert.Equal("one.bmp", Name(page));
+
+        // The name that came from the file goes along with the next one.
+        Pick("two.txt", "made up"u8.ToArray());
+        page.WaitFor(() => page.ById("send-file-name").TextContent == "two.txt");
+        Assert.Equal("two.txt", Name(page));
+        Assert.DoesNotContain(page.All(), e => e is AwAUI.UI.ImageElement && e.Parent is AwAUI.UI.Element { } tile && tile.HasClass("file"));
+
+        page.Click("send-remove-file");
+        Assert.False(page.Has("send-file-name"));
+        Assert.Equal("", Name(page));
+        Assert.True(page.IsDisabled("send-save"));
+
+        // One the user wrote stays.
+        page.Type("send-name", "Holiday");
+        Pick("three.txt", "made up"u8.ToArray());
+        page.WaitFor(() => page.Has("send-file-name"));
+        page.Click("send-remove-file");
+        Assert.Equal("Holiday", Name(page));
+
+        void Pick(string name, byte[] contents)
+        {
+            page.Platform.HeadlessStorageProvider.EnqueueOpenFile(new HeadlessStorageFile(name, contents));
+            page.Click("send-choose-file");
+        }
+    }
+
     [Fact]
     public void Editing_keeps_the_send_and_leaves_a_blank_password_alone()
     {

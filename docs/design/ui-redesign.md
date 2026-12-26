@@ -184,7 +184,8 @@ title bar follows. The high contrast of Windows goes before all of them.
 
 ### Files and dialogs over Settings
 
-- A picked picture shows as itself, 56 px square; any other file, and one that is only on the server, as a paper clip.
+- A picked picture shows as itself, 56 px square, or 112 px in New Send where it stands alone; any other file, and one that is
+  only on the server, as a paper clip. The button that takes it away stands on its corner.
 - Import and Export open over the page they were asked for on, and closing them leaves that page.
 
 ## 6. Checklist of every screen

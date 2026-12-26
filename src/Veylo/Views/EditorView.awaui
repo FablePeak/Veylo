@@ -254,7 +254,8 @@
                 @foreach (var file in Editor.Attachments)
                 {
                     <div @key="file.Key" class="row">
-                        <AttachmentTile @key="@((object?)file.Contents ?? file.Key)" Contents="@file.Contents" />
+                        <AttachmentTile @key="@((object?)file.Contents ?? file.Key)" Contents="@file.Contents"
+                                        RemoveLabel="@T.RemoveNamed(file.Name)" Remove="@(() => Editor.RemoveFile(file))" />
                         <TextBox Class="grow" AriaLabel="@T.AttachmentName" Text="@file.Name"
                                  TextChanged="@(v => SetFileName(file, v))" />
                         @if (file.Existing is not null)
@@ -265,7 +266,6 @@
                             }
                             <IconButton Icon="IconName.Upload" Label="@($"{T.ReplaceFile} {file.Name}")" Click="@(() => ReplaceFile(file))" />
                         }
-                        <IconButton Icon="IconName.X" Label="@T.RemoveNamed(file.Name)" Click="@(() => Editor.RemoveFile(file))" />
                     </div>
                 }
                 <div class="row">
@@ -611,16 +611,16 @@
 
     async Task<QrResult?> ScanFileAsync()
     {
-        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.FromImageFile });
-        if (!picked.IsOk || picked.Value is not [var file, ..]) return null;
-        if (await ReadAsync(file, MaxScanBytes) is not { } bytes)
+        switch (await PickedFile.OneAsync(Platform.Files, T.FromImageFile, MaxScanBytes))
         {
-            Editor.Fail(T.CouldNotReadPicture);
-            return null;
+            case null:
+                return null;
+            case PickedFile.Read file:
+                using (var image = ImageDecoder.Decode(file.Contents, MaxScanPixels)) return await DecodeAsync(image);
+            case PickedFile.TooLarge or PickedFile.Unreadable:
+                Editor.Fail(T.CouldNotReadPicture);
+                return null;
         }
-
-        using var image = ImageDecoder.Decode(bytes, MaxScanPixels);
-        return await DecodeAsync(image);
     }
 
     static Task<QrResult> DecodeAsync(Bitmap image)
@@ -662,63 +662,37 @@
 
     async Task ImportKeyAsync()
     {
-        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.ImportSshKey });
-        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
-        try
+        switch (await PickedFile.OneAsync(Platform.Files, T.ImportSshKey, EditorViewModel.MaxSshKeyBytes))
         {
-            if (await ReadAsync(file, EditorViewModel.MaxSshKeyBytes) is { } bytes) Editor.ImportSshKey(bytes);
-            else Editor.Fail(T.InvalidSshKey);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Editor.Fail(T.CouldNotReadFile(file.Name));
-        }
-    }
-
-    void AddFiles() => _ = PickAsync(null);
-
-    void ReplaceFile(AttachmentRow row) => _ = PickAsync(row);
-
-    async Task PickAsync(AttachmentRow? replaced)
-    {
-        var picked = await Platform.Files.PickFilesAsync(
-            new FilePickerOptions { Title = T.AddFiles, AllowMultiple = replaced is null });
-        if (!picked.IsOk || picked.Value is not { } files) return;
-        foreach (var file in files)
-        {
-            try
-            {
-                if (await ReadAsync(file, EditorViewModel.MaxAttachmentBytes) is { } bytes)
-                {
-                    Editor.AddFile(file.Name, bytes, replaced);
-                }
-                else
-                {
-                    Editor.Fail(T.FileTooLarge(file.Name));
-                }
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
+            case null:
+                break;
+            case PickedFile.Read key:
+                Editor.ImportSshKey(key.Contents);
+                break;
+            case PickedFile.TooLarge:
+                Editor.Fail(T.InvalidSshKey);
+                break;
+            case PickedFile.Unreadable file:
                 Editor.Fail(T.CouldNotReadFile(file.Name));
-            }
-
-            if (replaced is not null) return;
+                break;
         }
     }
 
-    /// <summary>The file's bytes, or null when it is larger than allowed; no more than that is read.</summary>
-    static async Task<byte[]?> ReadAsync(StorageFile file, long limit)
-    {
-        await using var stream = await file.OpenReadAsync();
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(chunk)) > 0)
-        {
-            if (buffer.Length + read > limit) return null;
-            buffer.Write(chunk, 0, read);
-        }
+    void AddFiles() => _ = AddFilesAsync();
 
-        return buffer.ToArray();
+    async Task AddFilesAsync()
+    {
+        await foreach (var file in PickedFile.SomeAsync(Platform.Files, T.AddFiles, EditorViewModel.MaxAttachmentBytes))
+        {
+            file.Give(T, (name, contents) => Editor.AddFile(name, contents), Editor.Fail);
+        }
+    }
+
+    void ReplaceFile(AttachmentRow row) => _ = ReplaceFileAsync(row);
+
+    async Task ReplaceFileAsync(AttachmentRow row)
+    {
+        var file = await PickedFile.OneAsync(Platform.Files, T.AddFiles, EditorViewModel.MaxAttachmentBytes);
+        file?.Give(T, (name, contents) => Editor.AddFile(name, contents, row), Editor.Fail);
     }
 }

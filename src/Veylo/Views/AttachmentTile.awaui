@@ -1,25 +1,40 @@
-@* What a chosen file looks like: a picture as itself, any other file as a paper clip. The name stands beside it. *@
+@* What a chosen file looks like: a picture as itself, any other file as a paper clip, with the button that takes it
+   away on its corner. The name stands beside it. *@
 
 @{ _ = Drawn; }
-<div class="@(_picture is null ? "tile tile-5 file" : "tile site file")" aria-hidden="true">
-    @if (_picture is { } picture)
-    {
-        <Image Source="@picture" Width="Side" Height="Side" />
-    }
-    else
-    {
-        <AppIcon Icon="IconName.Paperclip" />
-    }
+<div class="@(Large ? "file-tile large-file" : "file-tile")">
+    <div class="@(_picture is null ? "tile tile-5 file" : "tile site file")" aria-hidden="true">
+        @if (_picture is { } picture)
+        {
+            <Image Source="@picture" Width="Side" Height="Side" />
+        }
+        else
+        {
+            <AppIcon Icon="IconName.Paperclip" />
+        }
+    </div>
+    <div class="file-remove">
+        <IconButton Id="@RemoveId" Icon="IconName.X" Label="@RemoveLabel" Click="Remove" />
+    </div>
 </div>
 
 @code {
-    const int Side = 56;
-
     ImageSource? _picture;
     [State] bool _drawn;
 
+    int Side => Large ? 112 : 56;
+
     /// <summary>The file, or null for one that is only on the server: nothing is fetched to show it.</summary>
     public byte[]? Contents { get; set; }
+
+    /// <summary>For a file that stands alone.</summary>
+    public bool Large { get; set; }
+
+    public string? RemoveId { get; set; }
+
+    public string RemoveLabel { get; set; } = "";
+
+    public Action Remove { get; set; } = null!;
 
     protected override void OnMount() => _ = DrawAsync();
 
@@ -27,7 +42,8 @@
     {
         if (Contents is not { } file) return;
         // Twice the size it is shown at, for a screen with small pixels. A photo takes a while to open.
-        var small = await Task.Run(() => Thumbnails.Make(file, Side * 2));
+        var side = Side * 2;
+        var small = await Task.Run(() => Thumbnails.Make(file, side));
         if (small is null || !IsMounted) return;
         _picture = ImageSource.FromBitmap(small);
         Drawn = true;
@@ -35,6 +51,16 @@
 }
 
 <style global>
+    /* The room at the top and right is for the button, which stands over the corner. */
+    .file-tile { position: relative; flex-shrink: 0; padding: 6px 6px 0 0; }
     .tile.file { width: 56px; height: 56px; border-radius: 12px; }
     .tile.file > .app-icon { width: 22px; height: 22px; }
+    .large-file > .tile.file { width: 112px; height: 112px; border-radius: 16px; }
+    .large-file > .tile.file > .app-icon { width: 36px; height: 36px; }
+    .send-file > .group { min-width: 0; }
+    .file-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .file-remove { position: absolute; top: 0; right: 0; }
+    .file-remove .aw-button.icon-button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; border-radius: 12px; border-color: var(--aw-border); background-color: var(--aw-surface); box-shadow: 0 1px 4px rgba(22, 20, 50, 0.18); }
+    .file-remove .aw-button.icon-button:hover { border-color: var(--aw-danger); background-color: var(--aw-danger); color: var(--aw-accent-text); }
+    .file-remove .app-icon { width: 14px; height: 14px; }
 </style>

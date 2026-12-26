@@ -41,16 +41,25 @@
                 else
                 {
                     <text class="label">@T.SendTypeFile</text>
-                    @if (Editor.FileName is { } chosen)
-                    {
-                        <text id="send-file-name">@chosen</text>
-                    }
-                    <div class="row">
-                        <Button Id="send-choose-file" Class="with-icon" @onclick="ChooseFile">
-                            <AppIcon Icon="IconName.Paperclip" />
-                            <text>@T.ChooseSendFile</text>
-                        </Button>
-                        <text class="hint">@T.SendFileLimit</text>
+                    <div class="row send-file">
+                        @if (Editor is { FileName: { } chosen, FileContents: { } contents })
+                        {
+                            <AttachmentTile @key="@contents" Contents="@contents" Large="true" RemoveId="send-remove-file"
+                                            RemoveLabel="@T.RemoveNamed(chosen)" Remove="Editor.ClearFile" />
+                        }
+                        <div class="group grow">
+                            @if (Editor.FileName is { } name)
+                            {
+                                <text id="send-file-name" class="file-name">@name</text>
+                            }
+                            <div class="row">
+                                <Button Id="send-choose-file" Class="with-icon" @onclick="ChooseFile">
+                                    <AppIcon Icon="IconName.Paperclip" />
+                                    <text>@(Editor.FileName is null ? T.ChooseSendFile : T.ReplaceFile)</text>
+                                </Button>
+                                <text class="hint">@T.SendFileLimit</text>
+                            </div>
+                        </div>
                     </div>
                 }
 
@@ -257,32 +266,8 @@
 
     async Task ChooseFileAsync()
     {
-        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.ChooseSendFile });
-        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
-        try
-        {
-            await using var stream = await file.OpenReadAsync();
-            using var bytes = new MemoryStream();
-            var chunk = new byte[81920];
-            int read;
-            while ((read = await stream.ReadAsync(chunk)) > 0)
-            {
-                // Stops early: the whole of a huge file need not be in memory to refuse it.
-                if (bytes.Length + read > SendEditorViewModel.MaxFileBytes)
-                {
-                    Editor.Fail(T.SendFileTooLarge);
-                    return;
-                }
-
-                bytes.Write(chunk, 0, read);
-            }
-
-            Editor.SetFile(file.Name, bytes.ToArray());
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Editor.Fail(T.CouldNotReadFile(file.Name));
-        }
+        var file = await PickedFile.OneAsync(Platform.Files, T.ChooseSendFile, SendEditorViewModel.MaxFileBytes);
+        file?.Give(T, Editor.SetFile, Editor.Fail);
     }
 
     void Save() => _ = Actions.SaveSendAsync();

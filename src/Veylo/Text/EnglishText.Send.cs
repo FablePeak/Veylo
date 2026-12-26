@@ -15,7 +15,6 @@ public sealed partial class EnglishText
     public override string HideSendText => "Hide the text until the recipient reveals it";
     public override string ChooseSendFile => "Choose a file";
     public override string SendFileLimit => "Up to 500 MB";
-    public override string SendFileTooLarge => "Choose a file up to 500 MB.";
     public override string DeletesOnLabel => "Deletes on";
     public override string DeleteAfter => "Delete after";
     public override string Days(int count) => count == 1 ? "1 day" : $"{count} days";

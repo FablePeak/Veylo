@@ -335,6 +335,8 @@
     .spacer { flex: 1; }
     .grow { flex: 1; min-width: 0; }
     .group { display: flex; flex-direction: column; gap: 4px; }
+    .group.update-block { gap: 8px; margin: 12px 0; }
+    .update-block .row { flex-wrap: wrap; }
     .centered { display: flex; flex-direction: column; align-items: center; height: 100%; overflow-y: auto; padding: 24px; }
 
     .card {

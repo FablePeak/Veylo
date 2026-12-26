@@ -110,15 +110,11 @@
 
     async Task AddCertificateAsync()
     {
-        var picked = await Platform.Files.PickFilesAsync(new FilePickerOptions { Title = T.AddCertificate });
-        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
+        // A certificate is a few kilobytes; a larger file is something else.
+        if (await PickedFile.OneAsync(Platform.Files, T.AddCertificate, 64 * 1024) is not { } file) return;
         try
         {
-            await using var stream = await file.OpenReadAsync();
-            var data = new byte[64 * 1024];
-            var length = await stream.ReadAtLeastAsync(data, data.Length, throwOnEndOfStream: false);
-            // A certificate is a few kilobytes; a file that fills the buffer is something else.
-            Problem = length < data.Length && await App.AddCertificateAsync(data[..length]) ? "" : T.NotACertificate;
+            Problem = file is PickedFile.Read read && await App.AddCertificateAsync(read.Contents) ? "" : T.NotACertificate;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

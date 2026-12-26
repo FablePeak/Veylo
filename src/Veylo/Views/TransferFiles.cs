@@ -8,12 +8,13 @@ static class TransferFiles
 {
     public static async Task OpenAsync(StorageProvider files, ImportViewModel importer, string title, string kind)
     {
-        var picked = await files.PickFilesAsync(new FilePickerOptions
+        var chosen = await PickedFile.ChooseAsync(files, new FilePickerOptions
         {
             Title = title,
             FileTypes = { new FilePickerFileType(kind) { Patterns = { "*.json", "*.csv", "*.txt", "*.xml", "*.1pux" } } },
         });
-        if (!picked.IsOk || picked.Value is not [var file, ..]) return;
+        if (chosen is not [var file, ..]) return;
+        // It reads the file itself, and clears it from memory afterwards.
         await importer.LoadAsync(file.Name, file.OpenReadAsync);
     }
 
