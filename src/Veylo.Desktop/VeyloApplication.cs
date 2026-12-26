@@ -52,8 +52,15 @@ sealed class VeyloApplication : Application
     {
         // Gives the shortcuts and the tray icon back to Windows.
         _quickAccess?.Dispose();
-        // The clipboard answers at once on Windows, so this is done before the process ends.
-        _ = _model?.ClearClipboardAsync();
+        // The clipboard answers at once on Windows, so this is done before the process ends. Another program may hold
+        // it for a moment; no timer runs any more, so the next tries are made here.
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            _ = _model?.ClearClipboardAsync();
+            if (_model is not { HasPendingClear: true }) break;
+            Thread.Sleep(50);
+        }
+
         _attachments?.Clear();
         base.OnExit(exitCode);
     }

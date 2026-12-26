@@ -217,9 +217,12 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     {
         if (IsDemo) return;
 
-        await CloseAsync(accountId);
+        // Locked first: erasing can fail or take long, and nothing of the vault may stay on screen meanwhile.
+        await LockAsync(accountId);
         _services.Pins?.Disable(accountId);
         await _services.Sessions!.Store.EraseAsync(accountId);
+        // Unlocked again while it was being erased.
+        await CloseAsync(accountId);
         _confirmed.Clear();
         // Cached icons tell which sites the account had.
         _services.Icons?.Clear();
@@ -244,7 +247,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _watch?.Dispose();
         _watch = null;
         // A value waiting to be cleared does not outlive the app.
-        await ClearClipboardAsync();
+        await ClearClipboardAsync(retries: 0);
         foreach (var source in _sources.ToList())
         {
             source.Changed -= OnSourceChanged;

@@ -11,7 +11,8 @@ public interface IClipboardAccess
     /// <summary>Null when there is no text, or it cannot be read now.</summary>
     Task<string?> ReadTextAsync();
 
-    Task ClearAsync();
+    /// <returns>False when the clipboard could not be cleared now.</returns>
+    Task<bool> ClearAsync();
 }
 
 /// <summary>The clipboard of the platform the app runs on.</summary>
@@ -28,5 +29,5 @@ public sealed class PlatformClipboardAccess(Clipboard clipboard) : IClipboardAcc
 
     public async Task<string?> ReadTextAsync() => await clipboard.GetTextAsync();
 
-    public async Task ClearAsync() => await clipboard.ClearAsync();
+    public async Task<bool> ClearAsync() => await clipboard.ClearAsync();
 }

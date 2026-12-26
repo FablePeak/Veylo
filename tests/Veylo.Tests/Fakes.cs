@@ -271,6 +271,9 @@ sealed class FakeClipboard : IClipboardAccess
 
     public bool Concealed { get; private set; }
 
+    /// <summary>True while another program holds the clipboard: it can be neither read nor cleared.</summary>
+    public bool Busy { get; set; }
+
     public Task<bool> WriteSecretAsync(string text)
     {
         Text = text;
@@ -278,12 +281,13 @@ sealed class FakeClipboard : IClipboardAccess
         return Task.FromResult(true);
     }
 
-    public Task<string?> ReadTextAsync() => Task.FromResult(Text);
+    public Task<string?> ReadTextAsync() => Task.FromResult(Busy ? null : Text);
 
-    public Task ClearAsync()
+    public Task<bool> ClearAsync()
     {
+        if (Busy) return Task.FromResult(false);
         Text = null;
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
 
     /// <summary>Another program puts its own text there.</summary>

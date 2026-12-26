@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Veylo.Services;
 using Veylo.Sessions;
 using Veylo.Vault;
 
@@ -13,6 +14,8 @@ public sealed partial class AppModel
 {
     static readonly TimeSpan TimeoutCheck = TimeSpan.FromSeconds(15);
     static readonly TimeSpan RepromptGrace = TimeSpan.FromSeconds(60);
+    static readonly TimeSpan ClearRetry = TimeSpan.FromSeconds(1);
+    const int ClearRetries = 30;
 
     readonly Dictionary<(string Account, string Id), DateTimeOffset> _confirmed = [];
     DateTimeOffset _lastActivity;
@@ -92,13 +95,16 @@ public sealed partial class AppModel
     {
         if (IsDemo) return;
         var idle = _services.Time.GetUtcNow() - _lastActivity;
+        // All at once: an account that is slow to close or cannot be erased does not leave the others open.
+        List<Task> closing = [];
         foreach (var id in _sources.Select(source => source.Account.Id).ToList())
         {
             var minutes = AutoLockMinutesFor(id);
             if (minutes <= 0 || idle <= TimeSpan.FromMinutes(minutes)) continue;
-            if (TimeoutActionFor(id) == TimeoutAction.LogOut) await LogOutAsync(id);
-            else await LockAsync(id);
+            closing.Add(TimeoutActionFor(id) == TimeoutAction.LogOut ? LogOutAsync(id) : LockAsync(id));
         }
+
+        await Task.WhenAll(closing);
     }
 
     /// <summary>The computer is going to sleep, or the screen was locked.</summary>
@@ -120,31 +126,50 @@ public sealed partial class AppModel
         _copied = Fingerprint(value);
         if (_settings.ClipboardSeconds > 0)
         {
-            var ui = SynchronizationContext.Current;
-            _clipboardTimer = _services.Time.CreateTimer(
-                _ => Run(ui, () => _ = ClearClipboardAsync()), null,
-                TimeSpan.FromSeconds(_settings.ClipboardSeconds), Timeout.InfiniteTimeSpan);
+            ClearLater(TimeSpan.FromSeconds(_settings.ClipboardSeconds), ClearRetries);
         }
 
         ClipboardChanged?.Invoke();
         return true;
     }
 
-    /// <summary>Clears the clipboard if it still holds what was copied here.</summary>
-    public async Task ClearClipboardAsync()
+    /// <summary>
+    /// Clears the clipboard if it still holds what was copied here. When another program holds the clipboard just then,
+    /// it is tried again for a while; <see cref="HasPendingClear"/> stays true meanwhile.
+    /// </summary>
+    public Task ClearClipboardAsync() => ClearClipboardAsync(ClearRetries);
+
+    async Task ClearClipboardAsync(int retries)
     {
         StopClipboardTimer();
         if (_copied is not { } copied || _services.Clipboard is not { } clipboard) return;
-        _copied = null;
+
+        var done = await IsClearedAsync(clipboard, copied);
+        // Something else was copied meanwhile, with a timer of its own.
+        if (!ReferenceEquals(_copied, copied)) return;
+
+        // After the last try it is still remembered, for the try made when the app closes.
+        if (done) _copied = null;
+        else if (retries > 0) ClearLater(ClearRetry, retries - 1);
+        ClipboardChanged?.Invoke();
+    }
+
+    /// <returns>False when the clipboard has no text or cannot be read (it does not say which), or was not cleared.</returns>
+    static async Task<bool> IsClearedAsync(IClipboardAccess clipboard, byte[] copied)
+    {
+        if (await clipboard.ReadTextAsync() is not { } now) return false;
 
         // The content is compared, not the clipboard's write count: a remote desktop client that writes the same
         // text back would otherwise keep a secret there for good.
-        if (await clipboard.ReadTextAsync() is { } now && Fingerprint(now).AsSpan().SequenceEqual(copied))
-        {
-            await clipboard.ClearAsync();
-        }
+        return !Fingerprint(now).AsSpan().SequenceEqual(copied) || await clipboard.ClearAsync();
+    }
 
-        ClipboardChanged?.Invoke();
+    void ClearLater(TimeSpan delay, int retries)
+    {
+        StopClipboardTimer();
+        var ui = SynchronizationContext.Current;
+        _clipboardTimer = _services.Time.CreateTimer(
+            _ => Run(ui, () => _ = ClearClipboardAsync(retries)), null, delay, Timeout.InfiniteTimeSpan);
     }
 
     static byte[] Fingerprint(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));

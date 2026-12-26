@@ -548,6 +548,7 @@ After this phase: 815 tests pass (202 crypto, 398 vault, 215 app); build 0 warni
 
 - "Only if unchanged" compares the text (by a SHA-256 of it, with line ends made alike), not the clipboard's sequence number. A program that writes the same secret back, as a remote desktop client did in gate G3, therefore does not stop the clearing. This needs no P/Invoke.
 - The clipboard is also cleared when the app exits.
+- When another program holds the clipboard at that moment, clearing is tried again every second for 30 seconds, and once more when the app exits.
 - Every copy is concealed and cleared, user names and website addresses too, and so are Ctrl+C and Ctrl+X in a text box (`CopyingClipboard`).
 - Opening or saving an attachment of a protected item also asks for the master password; upstream does not ask there.
 - The re-prompt sits in front of the editor, so every way into editing and cloning passes it.
@@ -561,6 +562,12 @@ After this phase: 815 tests pass (202 crypto, 398 vault, 215 app); build 0 warni
 - `VaultViewModel` forgets the search text and the filter on lock.
 - `Veylo.Desktop` allows unsafe code, for `[LibraryImport]` and `[UnmanagedCallersOnly]`.
 - `SettingsView` has the Security section; `UnlockView` has the PIN field; copy, reveal and edit go through the re-prompt.
+
+### Fixed after the review of Phases 7 to 9
+
+- Logging out on timeout left the vault on screen when erasing the account failed or never ended. The account is now locked first and erased after; accounts that time out together no longer wait for each other.
+- A copied secret stayed on the clipboard when the clipboard could not be read at the moment of clearing.
+- Tests: `ProtectionPageTests` (2 cases) and `CopyPageTests` (3); 910 tests in total. The busy clipboard was tried with a fake, not with the real one.
 
 ### For later phases
 

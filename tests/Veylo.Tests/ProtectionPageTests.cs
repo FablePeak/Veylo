@@ -13,7 +13,7 @@ namespace Veylo.Tests;
 public sealed class ProtectionPageTests : IDisposable
 {
     readonly TemporaryFolder _folder = new();
-    readonly MemorySecretStore _secrets = new();
+    readonly StuckSecretStore _secrets = new();
     readonly ManualTime _time = new();
     readonly FakeClipboard _clipboard = new();
     readonly AccountStore _store;
@@ -145,6 +145,28 @@ public sealed class ProtectionPageTests : IDisposable
         page.WaitFor(() => page.App.Phase is AppPhase.Login);
 
         Assert.Empty(_store.Accounts());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Logging_out_on_timeout_hides_the_vault_even_when_it_cannot_be_erased(bool neverAnswers)
+    {
+        var page = Unlocked();
+        page.App.SetTimeoutAction(TimeoutAction.LogOut);
+        page.Select("Mail");
+        _secrets.Removing = neverAnswers
+            ? new TaskCompletionSource().Task
+            : Task.FromException(new IOException("made up"));
+
+        Pass(page, TimeSpan.FromMinutes(16));
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        // The account was not erased, so it is still offered, locked.
+        Assert.Empty(page.App.Sources);
+        Assert.Empty(page.Rows());
+        Assert.DoesNotContain("someone@example.com", page.Text);
+        Assert.Single(page.App.LockedAccounts);
     }
 
     [Fact]
@@ -359,5 +381,23 @@ public sealed class ProtectionPageTests : IDisposable
         page.WaitFor(() => page.App.Phase is AppPhase.Login);
 
         Assert.False(page.App.IsPinEnabled(_account.Id));
+    }
+}
+
+/// <summary>A secret store whose removals can be made to fail or to never end.</summary>
+sealed class StuckSecretStore : ISecretStore
+{
+    readonly MemorySecretStore _inner = new();
+
+    public Task Removing { get; set; } = Task.CompletedTask;
+
+    public Task<string?> GetAsync(string key, CancellationToken cancel = default) => _inner.GetAsync(key, cancel);
+
+    public Task SetAsync(string key, string value, CancellationToken cancel = default) => _inner.SetAsync(key, value, cancel);
+
+    public async Task RemoveAsync(string key, CancellationToken cancel = default)
+    {
+        await Removing;
+        await _inner.RemoveAsync(key, cancel);
     }
 }

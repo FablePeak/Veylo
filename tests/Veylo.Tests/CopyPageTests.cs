@@ -101,6 +101,62 @@ public sealed class CopyPageTests : IDisposable
     }
 
     [Fact]
+    public void A_clipboard_that_is_busy_is_cleared_as_soon_as_it_is_free()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy Password"));
+
+        _clipboard.Busy = true;
+        Pass(page, TimeSpan.FromSeconds(30));
+        Pass(page, TimeSpan.FromSeconds(1));
+        Assert.Equal("made-up-Mail", _clipboard.Text);
+        Assert.True(page.Has("clear-clipboard"));
+
+        _clipboard.Busy = false;
+        Pass(page, TimeSpan.FromSeconds(1));
+        Assert.Null(_clipboard.Text);
+        Assert.False(page.Has("clear-clipboard"));
+    }
+
+    [Fact]
+    public void A_text_copied_elsewhere_while_the_clipboard_was_busy_is_left_alone()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy Password"));
+
+        _clipboard.Busy = true;
+        Pass(page, TimeSpan.FromSeconds(30));
+        _clipboard.CopyElsewhere("a shopping list");
+        _clipboard.Busy = false;
+        Pass(page, TimeSpan.FromSeconds(1));
+
+        Assert.Equal("a shopping list", _clipboard.Text);
+        Assert.False(page.Has("clear-clipboard"));
+    }
+
+    [Fact]
+    public void A_copy_that_could_not_be_cleared_in_time_is_cleared_when_the_app_closes()
+    {
+        Login();
+        var page = Open();
+        page.Select("Mail");
+        page.Click(Button(page, "Copy Password"));
+
+        _clipboard.Busy = true;
+        for (var second = 0; second < 90; second++) Pass(page, TimeSpan.FromSeconds(1));
+        Assert.False(page.Has("clear-clipboard"));
+        _clipboard.Busy = false;
+        page.Dispose();
+        _page = null;
+
+        Assert.Null(_clipboard.Text);
+    }
+
+    [Fact]
     public void A_copy_can_be_cleared_at_once()
     {
         Login();

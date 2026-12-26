@@ -216,7 +216,8 @@ public sealed class VaultActions : ObservableObject, IDisposable
     public async Task ClearClipboardAsync()
     {
         await _app.ClearClipboardAsync();
-        Say(Text.ClipboardCleared);
+        // Another program holds the clipboard: it is tried again, and the button stays until then.
+        if (!_app.HasPendingClear) Say(Text.ClipboardCleared);
     }
 
     /// <summary>Closes the question, then does what it asked about.</summary>
