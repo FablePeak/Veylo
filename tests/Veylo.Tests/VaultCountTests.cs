@@ -8,6 +8,7 @@ namespace Veylo.Tests;
 public sealed class VaultCountTests : IDisposable
 {
     readonly FakeVaultSource _source = new();
+    readonly FakeVaultSource _other = new("two", "sam@example.com");
     readonly AppModel _app;
     readonly VaultViewModel _vault;
 
@@ -19,7 +20,7 @@ public sealed class VaultCountTests : IDisposable
         Add("4", "Old shop", deleted: true, archived: true);
         Add("5", "Kept shop", archived: true);
 
-        _app = new AppModel(new AppServices { Time = new FixedTimeProvider(), DemoSources = [_source] });
+        _app = new AppModel(new AppServices { Time = new FixedTimeProvider(), DemoSources = [_source, _other] });
         _app.Start();
         _vault = new VaultViewModel(_app);
     }
@@ -30,11 +31,11 @@ public sealed class VaultCountTests : IDisposable
         _app.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
-    void Add(string id, string name, bool deleted = false, bool archived = false) =>
-        _source.Add(new VaultItem
+    void Add(string id, string name, bool deleted = false, bool archived = false, FakeVaultSource? to = null) =>
+        (to ?? _source).Add(new VaultItem
         {
             Id = id,
-            AccountId = _source.Account.Id,
+            AccountId = (to ?? _source).Account.Id,
             Name = name,
             IsDeleted = deleted,
             Archived = archived ? new FixedTimeProvider().GetUtcNow() : null,
@@ -68,5 +69,43 @@ public sealed class VaultCountTests : IDisposable
         _vault.SearchText = "shop";
 
         Assert.Equal((1, 2), Count);
+    }
+
+    [Theory]
+    [InlineData("all", 2, 3)]
+    [InlineData("trash", 2, 3)]
+    [InlineData("archive", 1, 2)]
+    public void A_chosen_account_counts_only_its_own_items(string list, int first, int both)
+    {
+        Add("6", "Other mail", to: _other);
+        Add("7", "Other old", deleted: true, to: _other);
+        Add("8", "Other kept", archived: true, to: _other);
+        _other.Change();
+        _vault.Filter = list switch
+        {
+            "trash" => new VaultFilter.Trash(),
+            "archive" => new VaultFilter.Archive(),
+            _ => new VaultFilter.AllItems(),
+        };
+        Assert.Equal((both, both), Count);
+
+        _vault.AccountId = _source.Account.Id;
+
+        Assert.Equal((first, first), Count);
+
+        _vault.AccountId = _other.Account.Id;
+
+        Assert.Equal((1, 1), Count);
+    }
+
+    [Fact]
+    public void A_vault_put_on_in_the_search_narrows_what_is_shown_and_not_the_total()
+    {
+        _source.Add(new VaultItem { Id = "6", AccountId = _source.Account.Id, Name = "Shared", OrganizationId = "org" });
+        _source.Change();
+
+        _app.SetFilters(_app.Filters, "org");
+
+        Assert.Equal((1, 3), Count);
     }
 }

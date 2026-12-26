@@ -170,13 +170,16 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     public VaultItem? Find(string accountId, string id) =>
         _items.FirstOrDefault(item => item.Id == id && item.AccountId == accountId);
 
-    /// <summary>The total beside the count shown: all items of the trash, of the archive, or all the others.</summary>
+    /// <summary>
+    /// The total beside the count shown: all items of the trash, of the archive, or all the others, of the account chosen
+    /// or of every account. A search, its filters and its vault narrow what is shown, not this.
+    /// </summary>
     public int TotalCount
     {
         get
         {
             VaultFilter all = Filter is VaultFilter.Trash or VaultFilter.Archive ? Filter : new VaultFilter.AllItems();
-            return _items.Count(all.Matches);
+            return _items.Count(item => (AccountId is null || item.AccountId == AccountId) && all.Matches(item));
         }
     }
 

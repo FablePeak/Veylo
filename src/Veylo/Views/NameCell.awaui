@@ -21,7 +21,8 @@
 }
 
 <style global>
-    .name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--aw-text); }
-    .name-cell .name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .name-cell { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; color: var(--aw-text); }
+    /* As wide as the cell, not as its text: a row used again keeps the width it had, which cut a longer name. */
+    .name-cell .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .name-cell .kind-icon { color: var(--aw-text-muted); }
 </style>

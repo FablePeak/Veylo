@@ -52,8 +52,9 @@ public static class VaultColumns
             Width = DataGridLength.Star(3),
             MinWidth = 120,
             CellTemplate = row => row is VaultItem item ? cell(item) : new NameCell(),
-            Comparer = Comparer<object?>.Create((a, b) =>
-                names.Compare((a as VaultItem)?.Name ?? "", (b as VaultItem)?.Name ?? "")),
+            // The grid sorts by what this returns, and hands it to the comparer, never the row.
+            ValueGetter = row => (row as VaultItem)?.Name,
+            Comparer = names,
         };
     }
 
@@ -63,8 +64,8 @@ public static class VaultColumns
         var column = DataGridTextColumn.Create(header, getter);
         column.Width = width;
         column.MinWidth = minWidth;
-        column.Comparer = Comparer<object?>.Create((a, b) =>
-            comparer.Compare(a is VaultItem x ? getter(x) : "", b is VaultItem y ? getter(y) : ""));
+        // The grid hands it the values of two cells, not their rows. Equal ones keep the order of the list.
+        column.Comparer = comparer;
         return column;
     }
 
