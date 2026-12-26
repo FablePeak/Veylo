@@ -60,6 +60,21 @@ dotnet run --project src/Veylo.Desktop
 dotnet publish src/Veylo.Desktop -c Release -r win-x64
 ```
 
+## Continuous integration
+
+GitHub Actions runs two workflows on Windows:
+
+| Workflow | Runs on | Does |
+| --- | --- | --- |
+| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo` and keeps it as a download for 14 days |
+| `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the zip file and its SHA-256. Readers of the repository see it only after it is published on GitHub |
+
+The program is not signed, so Windows SmartScreen warns when a downloaded copy is started. To make the same package on your machine:
+
+```powershell
+./eng/publish.ps1 -Version 0.0.0-dev
+```
+
 ## Layout
 
 | Folder | Contents |
