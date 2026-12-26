@@ -46,7 +46,7 @@ public sealed partial class VietnameseText
     public override string LargeType => "Cỡ chữ lớn";
     public override string LoginsFor(string site) => $"Thông tin đăng nhập cho {site}";
     public override string MatchOpenPage => "Đưa thông tin đăng nhập của trang đang mở lên đầu";
-    public override string MatchOpenPageHelp => "Khi mở tìm kiếm từ Edge, Chrome, Brave hoặc Vivaldi, Veylo đọc địa chỉ trang của cửa sổ đó. Địa chỉ không được lưu hay gửi đi.";
+    public override string MatchOpenPageHelp => "Khi mở tìm kiếm hoặc bảng ở khay hệ thống từ Edge, Chrome, Brave hoặc Vivaldi, Veylo đọc địa chỉ trang của cửa sổ đó. Địa chỉ không được lưu hay gửi đi.";
     public override string ScanQrCode => "Quét mã QR";
     public override string FromCopiedImage => "Từ ảnh đã sao chép";
     public override string FromScreen => "Từ màn hình";

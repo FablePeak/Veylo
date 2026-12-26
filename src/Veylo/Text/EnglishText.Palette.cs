@@ -46,7 +46,7 @@ public sealed partial class EnglishText
     public override string LargeType => "Large type";
     public override string LoginsFor(string site) => $"Logins for {site}";
     public override string MatchOpenPage => "Put the open page's logins first";
-    public override string MatchOpenPageHelp => "When the search opens over Edge, Chrome, Brave or Vivaldi, Veylo reads the address of that window's page. It is not saved or sent.";
+    public override string MatchOpenPageHelp => "When the search or the tray panel opens over Edge, Chrome, Brave or Vivaldi, Veylo reads the address of that window's page. It is not saved or sent.";
     public override string ScanQrCode => "Scan QR code";
     public override string FromCopiedImage => "From the copied image";
     public override string FromScreen => "From the screen";

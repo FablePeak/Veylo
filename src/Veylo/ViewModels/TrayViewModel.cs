@@ -10,6 +10,9 @@ public enum TrayTab
     Favorites,
     Codes,
     Recent,
+
+    /// <summary>The logins of the page the browser shows. Only there when it has any.</summary>
+    Page,
 }
 
 /// <summary>The small panel behind the tray icon: a few items to copy from, and a new password.</summary>
@@ -33,6 +36,22 @@ public sealed class TrayViewModel : ObservableObject, IDisposable
 
     public TrayTab Tab { get; private set; }
 
+    // Kept only while the panel is open.
+    Uri? _page;
+    bool _chosen;
+
+    /// <summary>The site of the open page, or null when it is not known or has no login.</summary>
+    public string? Site => Unlocked && _page is { } page && _app.SiteLogins(page).Any() ? page.Host : null;
+
+    /// <summary>The page the browser shows, once it was read. Its logins come first, unless another list was picked.</summary>
+    public void ShowOpenPage(Uri page)
+    {
+        if (!Unlocked) return;
+        _page = page;
+        if (!_chosen && Site is not null) Tab = TrayTab.Page;
+        Touch();
+    }
+
     public bool Unlocked => _app.Phase is AppPhase.Vault;
 
     /// <summary>The new password on offer, made when it is first asked for.</summary>
@@ -45,6 +64,7 @@ public sealed class TrayViewModel : ObservableObject, IDisposable
         get
         {
             if (!Unlocked) return [];
+            if (Tab == TrayTab.Page) return _page is { } page ? [.. _app.SiteLogins(page).Take(Limit)] : [];
             var live = _app.Sources.SelectMany(source => source.Items)
                 .Where(item => item.IsSupported && !item.IsDeleted && !item.IsArchived);
             if (Tab == TrayTab.Recent)
@@ -72,6 +92,7 @@ public sealed class TrayViewModel : ObservableObject, IDisposable
 
     public void Show(TrayTab tab)
     {
+        _chosen = true;
         Tab = tab;
         Touch();
     }
@@ -130,6 +151,8 @@ public sealed class TrayViewModel : ObservableObject, IDisposable
     void Forget()
     {
         _password = null;
+        _page = null;
+        if (Tab == TrayTab.Page) Tab = TrayTab.Favorites;
         Touch();
     }
 

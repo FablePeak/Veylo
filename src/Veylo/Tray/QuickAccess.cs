@@ -17,6 +17,12 @@ public interface IForegroundWindow
     /// <returns>0 when there is none, or when it is one of Veylo's own.</returns>
     nint OtherProgram();
 
+    /// <summary>
+    /// The window of another program that was used last. A click on the tray icon has already put the taskbar in front.
+    /// </summary>
+    /// <returns>0 when there is none.</returns>
+    nint LastOtherProgram();
+
     void Activate(nint window);
 }
 
@@ -275,14 +281,17 @@ public sealed class QuickAccess : IDisposable
         };
         _palette = window;
         Show(window);
-        if (_app.MatchOpenPage && previous != 0 && _app.Services.OpenPage is { } reader) _ = ReadPageAsync(window, palette, reader, previous);
+        _ = ReadPageAsync(previous, page =>
+        {
+            if (_palette == window) palette.ShowOpenPage(page);
+        });
     }
 
-    // Asked off the UI thread: a browser that hangs must not take Veylo with it.
-    async Task ReadPageAsync(Window window, PaletteViewModel palette, IOpenPageReader reader, nint browser)
+    // Only when the user turned it on. Asked off the UI thread: a browser that hangs must not take Veylo with it.
+    async Task ReadPageAsync(nint browser, Action<Uri> show)
     {
-        var page = await Task.Run(() => reader.Read(browser));
-        if (page is not null && _palette == window) palette.ShowOpenPage(page);
+        if (!_app.MatchOpenPage || browser == 0 || _app.Services.OpenPage is not { } reader) return;
+        if (await Task.Run(() => reader.Read(browser)) is { } page) show(page);
     }
 
     void ClosePalette() => _palette?.Close();
@@ -296,6 +305,7 @@ public sealed class QuickAccess : IDisposable
         }
 
         ClosePalette();
+        var previous = _foreground?.LastOtherProgram() ?? 0;
         var model = new TrayViewModel(_app);
         var window = MakePopup(
             new TrayPanelView { App = _app, Tray = model, T = _app.Text, OpenPalette = OpenPalette }, TraySize, "Veylo",
@@ -309,6 +319,10 @@ public sealed class QuickAccess : IDisposable
         };
         _panel = window;
         Show(window);
+        if (model.Unlocked) _ = ReadPageAsync(previous, page =>
+        {
+            if (_panel == window) model.ShowOpenPage(page);
+        });
     }
 
     void ClosePanel() => _panel?.Close();

@@ -34,6 +34,14 @@ public sealed partial class AppModel
 
     public void SetMatchOpenPage(bool match) => Change(_settings with { MatchOpenPage = match });
 
+    /// <summary>The logins of a web page, by each account's own rules for equivalent domains.</summary>
+    public IEnumerable<VaultItem> SiteLogins(Uri page) => Sources.SelectMany(source =>
+    {
+        var matches = source.Equivalents.Matcher(page.Host, page);
+        return source.Items.Where(item => item.Kind == ItemKind.Login && item.IsSupported && !item.IsDeleted
+            && !item.IsArchived && matches(item));
+    });
+
     public bool KeepInTray => _settings.KeepInTray;
 
     public void SetKeepInTray(bool keep) => Change(_settings with { KeepInTray = keep });

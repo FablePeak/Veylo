@@ -417,7 +417,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         var onSite = 0;
         if (_page is { } page && !query.HasScope)
         {
-            var logins = SiteLogins(page).Where(i => PaletteRank.Score(i, query.Text) is not null).Take(SiteLimit).ToList();
+            var logins = _app.SiteLogins(page).Where(i => PaletteRank.Score(i, query.Text) is not null).Take(SiteLimit).ToList();
             if (logins.Count > 0)
             {
                 sections.Add(new PaletteSection(text.LoginsFor(page.Host), [.. logins.Select(i => new PaletteEntry.Item(i))]));
@@ -462,13 +462,6 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         if (entries.Count > 0) sections.Add(new PaletteSection(text.ItemsSection, entries));
         return onSite + ranked.Count;
     }
-
-    IEnumerable<VaultItem> SiteLogins(Uri page) => _app.Sources.SelectMany(source =>
-    {
-        var matches = source.Equivalents.Matcher(page.Host, page);
-        return source.Items.Where(item => item.Kind == ItemKind.Login && item.IsSupported && !item.IsDeleted
-            && !item.IsArchived && matches(item));
-    });
 
     /// <summary>Whether every typed word is in the command's title in either language, or in its keywords.</summary>
     public static bool Matches(PaletteCommand command, string query)

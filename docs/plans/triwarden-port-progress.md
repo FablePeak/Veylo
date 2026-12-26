@@ -676,7 +676,7 @@ Found and fixed there: the palette offered "New login" for a vault that cannot b
 - The vault filter (`vault:`) is its own saved setting; upstream uses its vault switcher.
 - `is:weak`, `is:reused` and `is:exposed` mean weak or reused. Exposed passwords come with Watchtower (Phase 11), as does its command.
 - The QR code is read from the copied image, the screen or an image file, chosen from a menu. "The screen" is every monitor, taken after Veylo's window is out of the way; upstream lets the system's picker choose one window.
-- The open page is read from Edge, Chrome, Brave and Vivaldi only (Chromium's address bar). Those leave the scheme out, so a plain `http` page counts as `https`: a website rule that is "Starts with" or "Exact" does not match it. The tray panel does not use the open page: the tray click already took the focus.
+- The open page is read from Edge, Chrome, Brave and Vivaldi only (Chromium's address bar). Those leave the scheme out, so a plain `http` page counts as `https`: a website rule that is "Starts with" or "Exact" does not match it. The tray panel asks the first window behind the taskbar that Alt+Tab would show, as the tray click already took the focus.
 - The codes page has no tabs of its own for vaults or recent codes; the account picker, the search and the filters narrow it.
 - The shortcuts list has no search of its own. Ctrl+O for SSH is not in the palette; "Connect with SSH" is among an item's actions.
 - The tray icon is drawn in code.
@@ -1197,7 +1197,7 @@ Lines already covered by the table above are not repeated. Excluded by the user 
 | Ctrl+O connects to an `ssh://` login | present | `PaletteTests` |
 | Global shortcut to fill the page | different | Excluded with Auto-Type; the extension has its own fill shortcut |
 | Menu bar panel: items, codes, generator | present | The tray panel |
-| Menu bar panel shows **the page's logins** | **missing** | Clicking the tray moves the focus off the browser; it needs the last window remembered |
+| Menu bar panel shows **the page's logins** | present | The page of the browser window used last, with the same setting as the palette. Browsers only. `PaletteTests` |
 | New login from the active browser tab | present | `EditingServiceTests`, `PaletteTests` |
 | Two-finger swipes | **missing** | A macOS trackpad gesture |
 | System AutoFill for passwords, passkeys and codes | **missing** | A macOS service; no Windows equivalent is planned. Passkeys are shown, not used |
@@ -1210,7 +1210,7 @@ Lines already covered by the table above are not repeated. Excluded by the user 
 | Reduce motion, reduce transparency, hide from screenshots | present | Reduce transparency only changes the backdrop of dialogs: the rest is already opaque |
 | Watchtower, account security, emergency access, generator, Send, CA and headers, import list, export | present | As in the first table |
 
-The four missing lines are: the page's logins in the tray panel; two-finger swipes; the macOS integration (System AutoFill, App Intents); and Windows Hello.
+The three missing lines are: two-finger swipes; the macOS integration (System AutoFill, App Intents); and Windows Hello. The page's logins in the tray panel were added afterwards (2026-12-26).
 
 ### Deliberate differences
 
@@ -1236,7 +1236,7 @@ The user approved these terms on 2026-12-26.
 
 ### For the user
 
-- Accept or not the four missing lines.
+- Accept or not the three missing lines.
 - Should a new login saved from the page's card also ask in the app? It would close the finding above at the cost of a second click.
 - A release does not carry the extension. Attach its zip to releases, or keep building it from source?
 

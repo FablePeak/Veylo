@@ -286,6 +286,54 @@ public sealed class PaletteTests : IDisposable
         Assert.Equal(2, closed);
     }
 
+    [Fact]
+    public void The_tray_panel_shows_the_logins_of_the_open_page_first()
+    {
+        var app = Model();
+        var tray = new TrayViewModel(app);
+        var page = _page = new PageHost(app, new TrayPanelView { App = app, Tray = tray, T = app.Text, OpenPalette = () => { } });
+        Assert.False(page.Has("tray-page"));
+
+        tray.ShowOpenPage(new Uri("https://gitea.example.test/user/login"));
+        page.Settle();
+
+        Assert.Equal(TrayTab.Page, tray.Tab);
+        Assert.Equal("Logins for gitea.example.test", page.ById("tray-page").TextContent.Trim());
+        // The items' hosts share the base domain, so all three match.
+        Assert.Equal(3, tray.Items.Count);
+
+        page.Click("tray-favorites");
+        Assert.Equal(["GitHub"], tray.Items.Select(i => i.Name));
+        page.Click("tray-page");
+        page.Click(page.All().First(e => e.GetAttribute("aria-label") == "Copy Password: Gitea"));
+
+        Assert.Equal("made-up password two", _clipboard.Text);
+        Assert.Null(tray.Site);
+    }
+
+    [Fact]
+    public void A_page_without_a_login_changes_nothing_in_the_tray_panel()
+    {
+        var tray = new TrayViewModel(Model());
+
+        tray.ShowOpenPage(new Uri("https://www.elsewhere.test/"));
+
+        Assert.Null(tray.Site);
+        Assert.Equal(TrayTab.Favorites, tray.Tab);
+    }
+
+    [Fact]
+    public void A_page_read_late_does_not_take_over_a_picked_list()
+    {
+        var tray = new TrayViewModel(Model());
+        tray.Show(TrayTab.Codes);
+
+        tray.ShowOpenPage(new Uri("https://gitea.example.test/"));
+
+        Assert.Equal(TrayTab.Codes, tray.Tab);
+        Assert.Equal("gitea.example.test", tray.Site);
+    }
+
     PageHost Open(AppModel app) => _page = new PageHost(app);
 
     [Theory]
