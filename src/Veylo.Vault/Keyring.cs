@@ -1,0 +1,125 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using Veylo.Crypto;
+
+namespace Veylo.Vault;
+
+/// <summary>
+/// Finds the key of each item: the user key, an organization key, or the item's own key wrapped by either. Dispose it
+/// when the vault locks: that clears every key it opened. The user key stays the caller's.
+/// </summary>
+public sealed class Keyring : IDisposable
+{
+    private readonly Dictionary<string, SymmetricKeyPair> _organizationKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _failedOrganizations = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string? Organization, string ItemKey), SymmetricKeyPair> _itemKeys = new();
+
+    public Keyring(SymmetricKeyPair userKey, SyncResponse.ProfileData profile)
+    {
+        UserKey = userKey;
+        var organizations = profile.Organizations ?? [];
+        var wrappedPrivateKey = profile.PrivateKey ?? (userKey.IsV2 ? profile.AccountKeys?.WrappedPrivateKey : null);
+        using var privateKey = wrappedPrivateKey is null ? null : OpenPrivateKey(wrappedPrivateKey, userKey);
+        foreach (var organization in organizations)
+        {
+            if (privateKey is not null && organization.Key is { } wrapped && OpenOrganizationKey(wrapped, privateKey) is { } key)
+            {
+                _organizationKeys[organization.Id] = key;
+            }
+            else
+            {
+                _failedOrganizations.Add(organization.Id);
+            }
+        }
+    }
+
+    public SymmetricKeyPair UserKey { get; }
+
+    /// <summary>Organizations whose key could not be opened: their items stay hidden.</summary>
+    public IReadOnlySet<string> FailedOrganizations => _failedOrganizations;
+
+    /// <summary>The key for the fields of this item, or null when there is none. Do not dispose it.</summary>
+    public SymmetricKeyPair? Key(SyncResponse.Cipher cipher) => Key(cipher.OrganizationId, cipher.Key);
+
+    /// <summary>The same from the two encrypted fields it needs, so that the decoded item need not be kept.</summary>
+    public SymmetricKeyPair? Key(string? organizationId, string? itemKey)
+    {
+        var owner = organizationId is null ? UserKey : _organizationKeys.GetValueOrDefault(organizationId);
+        if (owner is null || itemKey is null)
+        {
+            return owner;
+        }
+
+        if (_itemKeys.TryGetValue((organizationId, itemKey), out var known))
+        {
+            return known;
+        }
+
+        return OpenKey(itemKey, owner) is { } opened ? _itemKeys.GetOrAdd((organizationId, itemKey), opened) : null;
+    }
+
+    public void Dispose()
+    {
+        foreach (var key in _organizationKeys.Values.Concat(_itemKeys.Values))
+        {
+            key.Dispose();
+        }
+
+        _organizationKeys.Clear();
+        _itemKeys.Clear();
+    }
+
+    private static SymmetricKeyPair? OpenKey(string wrapped, SymmetricKeyPair owner)
+    {
+        byte[]? raw = null;
+        try
+        {
+            raw = EncString.Parse(wrapped).Decrypt(owner);
+            return SymmetricKeyPair.FromCombined(raw);
+        }
+        catch (CryptoException)
+        {
+            return null;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(raw);
+        }
+    }
+
+    private static RsaPrivateKey? OpenPrivateKey(string wrapped, SymmetricKeyPair userKey)
+    {
+        byte[]? der = null;
+        try
+        {
+            der = EncString.Parse(wrapped).Decrypt(userKey);
+            return new RsaPrivateKey(der);
+        }
+        catch (CryptoException)
+        {
+            return null;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(der);
+        }
+    }
+
+    private static SymmetricKeyPair? OpenOrganizationKey(string wrapped, RsaPrivateKey privateKey)
+    {
+        byte[]? raw = null;
+        try
+        {
+            raw = privateKey.Decrypt(wrapped);
+            return SymmetricKeyPair.FromCombined(raw);
+        }
+        catch (CryptoException)
+        {
+            return null;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(raw);
+        }
+    }
+}

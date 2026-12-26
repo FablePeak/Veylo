@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Veylo.Crypto\Veylo.Crypto.csproj" />
     <EmbeddedResource Include="Resources\public_suffixes.txt" LogicalName="public_suffixes.txt" />
+    <InternalsVisibleTo Include="Veylo.Vault.Tests" />
   </ItemGroup>
 </Project>
