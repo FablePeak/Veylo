@@ -461,15 +461,11 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         var (ranked, total) = PaletteRank.Top(live, matcher, recents, names,
             Math.Max(3, ResultLimit - onSite), boost: query.Text.Length > 0);
         List<PaletteEntry> entries = [.. ranked.Select(i => new PaletteEntry.Item(i))];
-        if (total > entries.Count && query.Text.Length > 0)
+        if (total > entries.Count)
         {
-            var term = query.Text;
             entries.Add(new PaletteEntry.Command(new PaletteCommand(
-                "show-all", t => t.ShowAllResults(total), () => ToMainWindow(shell =>
-                {
-                    shell.Vault.Filter = new VaultFilter.AllItems();
-                    shell.Vault.SearchText = term;
-                }))));
+                "show-all", t => t.ShowAllResults(total + onSite),
+                () => ToMainWindow(shell => shell.Vault.ShowPaletteResults(query)))));
         }
 
         if (entries.Count > 0) sections.Add(new PaletteSection(text.ItemsSection, entries));

@@ -95,6 +95,50 @@ public sealed class PaletteTests : IDisposable
     }
 
     [Fact]
+    public void A_quoted_folder_name_narrows_the_palette_like_the_vault_search()
+    {
+        _source.Folders = [new Grouping("w", "Home Office")];
+        _source.Entries[0] = _source.Entries[0] with { FolderId = "w", FolderName = "Home Office" };
+        using var palette = new PaletteViewModel(Model()) { Query = "#\"Home Office\" git" };
+        Assert.Equal(["GitHub"], Names(palette));
+    }
+
+    [Theory]
+    [InlineData("@alex #work login: mail")]
+    [InlineData("@alex #work login:")]
+    [InlineData("@alex #work login: mlbx")]
+    public void Show_all_keeps_the_account_folder_kind_and_matching_rules(string query)
+    {
+        var other = new FakeVaultSource("two", "sam@example.test");
+        _source.Folders = [new Grouping("f", "Work") { AccountId = _source.Account.Id }];
+        for (var i = 0; i < 9; i++)
+        {
+            _source.Add(new VaultItem
+            {
+                AccountId = _source.Account.Id, Id = $"mail-{i}", Name = $"Mailbox {i}",
+                FolderId = "f", FolderName = "Work", Kind = ItemKind.Login,
+            });
+        }
+        var last = _source.Entries[^1];
+        _source.Add(last with { Id = "note", Kind = ItemKind.Note });
+        _source.Add(last with { Id = "home", FolderId = null, FolderName = null });
+        other.Add(last with { Id = "elsewhere", AccountId = other.Account.Id });
+        var app = new AppModel(new AppServices
+        {
+            DemoSources = [_source, other], Time = new FixedTimeProvider(),
+            SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),
+        });
+        app.Start();
+        var page = Open(app);
+        using var palette = new PaletteViewModel(app) { Query = query };
+        var more = Assert.Single(palette.Entries.OfType<PaletteEntry.Command>(), e => e.Value.Id == "show-all");
+        Assert.Equal(app.Text.ShowAllResults(9), more.Value.Title(app.Text));
+        palette.Run(more);
+        page.Settle();
+        Assert.Equal(Enumerable.Range(0, 9).Select(i => $"Mailbox {i}"), page.RowNames().Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Nothing_typed_lists_recent_items_then_favorites()
     {
         var app = Model();

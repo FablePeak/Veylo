@@ -22,6 +22,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     readonly BulkObservableCollection<VaultItem> _items = [];
     readonly Func<VaultItem, bool> _hasIssue;
     string _searchText = "";
+    PaletteRank.Matcher? _paletteMatcher;
     string[] _words = [];
     IReadOnlyList<SearchToken>? _suggestions;
     IReadOnlyList<string>? _folderNames;
@@ -66,8 +67,27 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     /// <summary>Enter: the last word counts as finished too.</summary>
     public void SubmitSearch() => Search(_searchText, finishedOnly: false);
 
+    /// <summary>Keep the palette's matching rules until the user edits the query.</summary>
+    internal void ShowPaletteResults(PaletteQuery query)
+    {
+        if (_accountId != query.AccountId)
+        {
+            _accountId = query.AccountId;
+            InvalidateScope();
+        }
+
+        _filter = query.Folder is { } folder ? new VaultFilter.InFolder(folder)
+            : query.Kind is { } kind ? new VaultFilter.OfKind(kind) : new VaultFilter.AllItems();
+        _searchText = query.Text;
+        _paletteMatcher = query.Text.Length > 0 ? new PaletteRank.Matcher(query.Text) : null;
+        var filters = new SearchFilters { Type = query.Folder is null ? null : query.Kind };
+        if (filters == _app.Filters && _app.SearchVault is null) ApplyFilter();
+        else _app.SetFilters(filters, null);
+    }
+
     void Search(string text, bool finishedOnly)
     {
+        _paletteMatcher = null;
         if (text.Contains(':') || text.Contains('#'))
         {
             var filters = _app.Filters;
@@ -99,6 +119,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     {
         if (VaultSearch.Apply(suggestion, _app.Filters, _app.SearchVault, FolderNames, Organizations) is not { } applied) return;
         IReadOnlyList<string> words = SearchToken.Words(_searchText);
+        _paletteMatcher = null;
         _searchText = words.Count > 1 ? string.Join(' ', words.SkipLast(1)) + " " : "";
         if (applied.Filters == _app.Filters && applied.Vault == _app.SearchVault) ApplyFilter();
         else _app.SetFilters(applied.Filters, applied.Vault);
@@ -339,6 +360,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         if (_app.Sources.Count == 0)
         {
             _searchText = "";
+            _paletteMatcher = null;
             _filter = new VaultFilter.AllItems();
             _selectedSend = null;
         }
@@ -367,6 +389,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         if (!VaultSearch.InVault(item, _app.SearchVault)) return false;
         if (!_app.Filters.Matches(item, _hasIssue)) return false;
 
+        if (_paletteMatcher is not null) return _paletteMatcher.Score(item) is not null;
         return _words.Length == 0 || SearchableItem.Of(item).HasEvery(_words);
     }
 

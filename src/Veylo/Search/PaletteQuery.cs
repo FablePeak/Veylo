@@ -45,10 +45,10 @@ public sealed record PaletteQuery
         }
 
         List<string> words = [];
-        foreach (var token in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var token in SearchToken.Words(text))
         {
-            if (token.Length > 1 && token[0] == '#' && query.Folder is null
-                && VaultSearch.Match(folders, path => path, token[1..]) is { } folder)
+            if (query.Folder is null && token.StartsWith('#') && SearchToken.Read(token) is SearchToken.Folder typed
+                && VaultSearch.Match(folders, path => path, typed.Name) is { } folder)
             {
                 query = query with { Folder = folder };
             }
