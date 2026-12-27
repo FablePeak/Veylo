@@ -271,6 +271,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         // Locked first: erasing can fail or take long, and nothing of the vault may stay on screen meanwhile.
         await LockAsync(accountId);
         _services.Pins?.Disable(accountId);
+        if (_services.Hello is { } hello) await hello.DisableAsync(accountId);
         await _services.Sessions!.Store.EraseAsync(accountId);
         // Unlocked again while it was being erased.
         _lockVersion++;

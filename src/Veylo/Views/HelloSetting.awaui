@@ -1,0 +1,65 @@
+@using AwAUI
+
+<div class="group">
+    <CheckBox Id="@("hello-" + AccountId)" IsChecked="@(Enabled || Editing)"
+              IsEnabled="@(!App.HelloBusy && (Enabled || App.IsUnlocked(AccountId)))"
+              IsCheckedChanged="Toggle">@T.UnlockHello</CheckBox>
+    @if (Editing && App.IsUnlocked(AccountId))
+    {
+        <text class="hint">@T.HelloHelp</text>
+        <TextBox Id="hello-password" AriaLabel="@T.MasterPassword" Watermark="@T.MasterPassword"
+                 IsPassword="true" IsEnabled="@(!App.HelloBusy)" Text="@Password"
+                 TextChanged="@(v => Password = v)" OnSubmit="@(_ => Enable())" />
+        <div class="row">
+            <Button Id="hello-enable" IsAccent="true" IsEnabled="@(!App.HelloBusy && Password.Length > 0)" @onclick="Enable">@T.TurnOn</Button>
+            <Button Id="hello-cancel" Class="quiet" IsEnabled="@(!App.HelloBusy)" @onclick="Cancel">@T.Cancel</Button>
+        </div>
+    }
+    @if (Failed)
+    {
+        <text class="warning" id="hello-error">@T.HelloSetupFailed</text>
+    }
+</div>
+
+@code {
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public string AccountId { get; set; } = "";
+    public int Revision { get; set; }
+
+    [State] bool _editing;
+    [State] bool _failed;
+    [State] string _password = "";
+
+    bool Enabled => App.IsHelloEnabled(AccountId);
+
+    void Toggle(bool? value)
+    {
+        if (App.HelloBusy) return;
+        Cancel();
+        if (value == true) Editing = true;
+        else if (Enabled) _ = ChangeAsync(false);
+    }
+
+    void Cancel() => Reactive.Batch(() =>
+    {
+        Editing = Failed = false;
+        Password = "";
+    });
+
+    void Enable()
+    {
+        if (!App.HelloBusy && Reactive.Untrack(() => Password.Length > 0)) _ = ChangeAsync(true);
+    }
+
+    async Task ChangeAsync(bool enable)
+    {
+        var pending = App.SetHelloAsync(AccountId, enable, Reactive.Untrack(() => Password));
+        Password = "";
+        if (await pending) Cancel();
+        else Failed = true;
+    }
+
+    protected override void OnMount() => App.Locked += Cancel;
+    protected override void OnUnmount() => App.Locked -= Cancel;
+}

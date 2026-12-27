@@ -29,6 +29,11 @@ public abstract partial class AppText
     public abstract string ConfirmItsYou { get; }
     public abstract string AsksForMasterPassword(string name);
 
+    public abstract string UnlockHello { get; }
+    public abstract string HelloHelp { get; }
+    public abstract string HelloFailed { get; }
+    public abstract string HelloSetupFailed { get; }
+
     // PIN
     public abstract string Pin { get; }
     public abstract string PinAgain { get; }

@@ -35,6 +35,10 @@ public sealed partial class VietnameseText
     public override string PinAgain => "Nhập lại PIN";
     public override string UnlockWithPin => "Mở khoá bằng PIN";
     public override string PinHelp => "PIN ngắn dùng thay master password. Sai năm lần thì PIN bị tắt.";
+    public override string UnlockHello => "Mở khoá bằng Windows Hello";
+    public override string HelloHelp => "Mở khoá tài khoản này trên máy này, kể cả sau khi khởi động lại. Xác nhận master password để bật.";
+    public override string HelloFailed => "Không mở khoá được bằng Windows Hello. Hãy dùng master password rồi thiết lập lại Windows Hello.";
+    public override string HelloSetupFailed => "Không thay đổi được Windows Hello. Hãy kiểm tra master password và tuỳ chọn đăng nhập Windows.";
     public override string UnlockOnceForPin => "Mở khoá tài khoản này một lần để đặt PIN.";
     public override string PinAfterRestart => "Hỏi master password sau khi khởi động lại";
     public override string PinMinimum => "Ít nhất 4 ký tự";

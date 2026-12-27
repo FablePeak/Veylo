@@ -272,6 +272,68 @@ public sealed partial class AppModel
         return key is not null;
     }
 
+    // Windows Hello
+
+    public bool CanUseHello => !IsDemo && _services.Hello is not null;
+
+    public bool IsHelloEnabled(string id) => CanUseHello && _services.Hello!.Enabled(id);
+
+    public bool HelloBusy { get; private set; }
+
+    public async Task<bool> SetHelloAsync(string id, bool enable, string password)
+    {
+        if (IsDemo || HelloBusy || _services.Hello is not { } hello || Saved(id) is not { } account) return false;
+        var version = _lockVersion;
+        HelloBusy = true;
+        Touch();
+        try
+        {
+            if (!enable)
+            {
+                await hello.DisableAsync(id);
+                return true;
+            }
+
+            if (_sources.Find(source => source.Account.Id == id) is not AccountSession session
+                || !await CheckPasswordAsync(id, password) || !_sources.Contains(session)) return false;
+            password = "";
+            await session.EnableHelloAsync(hello, account, () =>
+                version == _lockVersion && _sources.Contains(session) && Saved(id)?.ProtectedUserKey == account.ProtectedUserKey);
+            return true;
+        }
+        catch (Exception) { return false; }
+        finally
+        {
+            HelloBusy = false;
+            Touch();
+        }
+    }
+
+    public async Task<bool> UnlockWithHelloAsync(string id)
+    {
+        if (!IsHelloEnabled(id) || HelloBusy || Saved(id) is not { } account || IsUnlocked(id)
+            || Phase is not AppPhase.Locked) return false;
+        var version = _lockVersion;
+        var phase = Phase;
+        HelloBusy = true;
+        Touch();
+        try
+        {
+            var key = await _services.Hello!.UnlockAsync(account);
+            if (!ReferenceEquals(phase, Phase))
+            {
+                key.Dispose();
+                return false;
+            }
+            return TryOpen(account, key, version);
+        }
+        finally
+        {
+            HelloBusy = false;
+            Touch();
+        }
+    }
+
     // PIN
 
     /// <summary>False in the demo, which has no password to replace.</summary>

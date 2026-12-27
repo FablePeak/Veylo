@@ -604,6 +604,14 @@ public sealed partial class AccountSession : IVaultSource
         }
     }
 
+    internal Task EnableHelloAsync(HelloStore hello, SavedAccount account, Func<bool> stillOpen) =>
+        hello.EnableAsync(account, () =>
+        {
+            _closed.ThrowIfCancellationRequested();
+            if (!stillOpen()) throw new OperationCanceledException();
+            return _userKey.Combined();
+        });
+
     /// <summary>Seals this account's key with a PIN. Slow on purpose.</summary>
     public async Task<bool> EnablePinAsync(PinStore pins, SavedAccount account, string pin, bool persistent)
     {

@@ -200,6 +200,10 @@ else
                                   SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
                     </div>
 
+                    @if (App.CanUseHello)
+                    {
+                        <HelloSetting App="@App" AccountId="@account.Id" T="@T" Revision="@App.Revision" />
+                    }
                     @if (App.CanUsePin)
                     {
                         <CheckBox Id="@("pin-" + account.Id)" IsChecked="@(App.IsPinEnabled(account.Id) || PinFor == account.Id)"

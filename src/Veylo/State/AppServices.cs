@@ -81,6 +81,8 @@ public sealed class AppServices
     /// <summary>Null when there is no PIN unlock.</summary>
     public PinStore? Pins { get; init; }
 
+    public HelloStore? Hello { get; init; }
+
     /// <summary>Whether this is the account's master password; null checks the saved account.</summary>
     public Func<string, string, bool>? CheckMasterPassword { get; init; }
 

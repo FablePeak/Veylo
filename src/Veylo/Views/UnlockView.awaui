@@ -7,7 +7,7 @@
         @if (Unlock.Account is { } account)
         {
             <text class="label">@T.Account</text>
-            <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names"
+            <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names" IsEnabled="@(!Unlock.IsBusy)"
                       SelectedIndex="@Index" SelectedIndexChanged="@(index => Unlock.Select(index))" />
             @if (Unlock.UsesPin)
             {
@@ -32,6 +32,10 @@
                     <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
                 }
             </div>
+            @if (Unlock.HasHello)
+            {
+                <Button Id="unlock-hello" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="UseHello">@T.UnlockHello</Button>
+            }
             @if (Unlock.HasPin)
             {
                 <Button Id="unlock-method" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="SwitchMethod">
@@ -42,12 +46,12 @@
         <div class="card-foot">
             @if (Unlock.Account is not null)
             {
-                <Button Id="log-out" Class="quiet" @onclick="AskToLogOut">@T.LogOut</Button>
+                <Button Id="log-out" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="AskToLogOut">@T.LogOut</Button>
             }
-            <Button Id="add-account" Class="quiet" @onclick="AddAccount">@T.AddAccount</Button>
+            <Button Id="add-account" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="AddAccount">@T.AddAccount</Button>
             @if (App.Sources.Count > 0)
             {
-                <Button Id="cancel-unlock" Class="quiet" @onclick="Cancel">@T.Cancel</Button>
+                <Button Id="cancel-unlock" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="Cancel">@T.Cancel</Button>
             }
         </div>
         @if (Unlock.Account is { } leaving && Unlock.IsConfirmingLogOut)
@@ -64,7 +68,7 @@
     </div>
 </div>
 <div class="corner">
-    <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Side="Side.Bottom" Click="OnSettings" />
+    <IconButton Id="settings" Icon="IconName.Settings" Label="@T.Settings" Side="Side.Bottom" IsDisabled="@Unlock.IsBusy" Click="OnSettings" />
 </div>
 </div>
 
@@ -99,6 +103,7 @@
     protected override void OnUnmount() => _revision?.Dispose();
 
     void Submit() => _ = Unlock.UnlockAsync();
+    void UseHello() => _ = Unlock.UnlockHelloAsync();
     void SwitchMethod() => Unlock.SwitchMethod();
     void AskToLogOut() => Unlock.AskToLogOut(true);
     void Keep() => Unlock.AskToLogOut(false);

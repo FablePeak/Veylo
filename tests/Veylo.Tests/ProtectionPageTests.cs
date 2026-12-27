@@ -16,6 +16,7 @@ public sealed class ProtectionPageTests : IDisposable
     readonly StuckSecretStore _secrets = new();
     readonly ManualTime _time = new();
     readonly FakeClipboard _clipboard = new();
+    readonly FakeHello _hello = new();
     readonly AccountStore _store;
     readonly FakeServer _server;
     Func<Received, Reply> _answer = _ => new Reply(200, "{}");
@@ -54,6 +55,7 @@ public sealed class ProtectionPageTests : IDisposable
         Web = _web ?? _server,
         TwoFactor = new TwoFactorDirectory(Path.Combine(_folder.Path, "2fa.json"), _server, _time),
         Pins = new PinStore(_folder.Path, new FakeProtector()),
+        Hello = new HelloStore(_folder.Path, new FakeProtector(), _hello),
         SystemCulture = CultureInfo.GetCultureInfo("en-US"),
     });
 
@@ -516,6 +518,166 @@ public sealed class ProtectionPageTests : IDisposable
         page.Click(Button(page, "Copy Password"));
 
         Assert.True(page.Has("dialog-password"));
+    }
+
+    sealed class FakeHello : IHelloCredential
+    {
+        public bool Available = true;
+        public bool Cancel;
+        public string? Name;
+        public TaskCompletionSource? Pending;
+        public Task<bool> AvailableAsync() => Task.FromResult(Available);
+        public Task CreateAsync(string name)
+        {
+            Assert.Null(Name);
+            Name = name;
+            return Task.CompletedTask;
+        }
+
+        public async Task<byte[]> SignAsync(string name, byte[] challenge)
+        {
+            if (name != Name) throw new InvalidOperationException();
+            if (Cancel) throw new OperationCanceledException();
+            if (Pending is not null) await Pending.Task;
+            return challenge.ToArray();
+        }
+
+        public Task DeleteAsync(string name)
+        {
+            Assert.Equal(Name, name);
+            Name = null;
+            return Task.CompletedTask;
+        }
+    }
+
+    void EnableHello(PageHost page)
+    {
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        page.Type("hello-password", SampleVault.Password);
+        page.Click("hello-enable");
+        page.WaitFor(() => page.App.IsHelloEnabled(_account.Id) && !page.App.HelloBusy);
+        page.Click("settings-done");
+    }
+
+    [Fact]
+    public void Hello_opens_the_saved_vault_after_restart_and_can_be_disabled()
+    {
+        var first = Unlocked();
+        EnableHello(first);
+        first.Dispose();
+        var page = Open();
+        Assert.True(page.Has("unlock-password"));
+        page.Click("unlock-hello");
+        page.WaitFor(() => page.Rows().Length == 2);
+        Assert.Equal(["Bank", "Mail"], page.RowNames());
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        Assert.False(page.App.IsHelloEnabled(_account.Id));
+        Assert.Null(_hello.Name);
+        page.Click("settings-done");
+        Lock(page);
+        Assert.False(page.Has("unlock-hello"));
+        Unlock(page);
+    }
+
+    [Fact]
+    public void Wrong_master_password_and_unavailable_Hello_do_not_enroll()
+    {
+        var page = Unlocked();
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        page.Type("hello-password", "incorrect");
+        page.Click("hello-enable");
+        page.WaitFor(() => page.Has("hello-error"));
+        Assert.Null(_hello.Name);
+        Assert.False(page.App.IsHelloEnabled(_account.Id));
+        _hello.Available = false;
+        page.Type("hello-password", SampleVault.Password);
+        page.Click("hello-enable");
+        page.WaitFor(() => !page.App.HelloBusy);
+        Assert.True(page.Has("hello-error"));
+        Assert.Null(_hello.Name);
+        Assert.False(page.App.IsHelloEnabled(_account.Id));
+    }
+
+    [Fact]
+    public void Cancelling_Hello_or_losing_the_credential_leaves_the_password_available()
+    {
+        var page = Unlocked();
+        EnableHello(page);
+        Lock(page);
+        _hello.Cancel = true;
+        page.Click("unlock-hello");
+        Assert.Empty(page.App.Sources);
+        Assert.True(page.Has("unlock-password"));
+        _hello.Cancel = false;
+        _hello.Name = null;
+        page.Click("unlock-hello");
+        Assert.Empty(page.App.Sources);
+        Assert.Contains(page.App.Text.HelloFailed, page.Text);
+        Unlock(page);
+    }
+
+    [Fact]
+    public void A_lock_during_Hello_setup_discards_the_new_credential()
+    {
+        var page = Unlocked();
+        _hello.Pending = new TaskCompletionSource();
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        page.Type("hello-password", SampleVault.Password);
+        page.Click("hello-enable");
+        page.WaitFor(() => _hello.Name is not null);
+        _ = page.App.LockAsync();
+        _hello.Pending.SetResult();
+        page.WaitFor(() => !page.App.HelloBusy);
+        Assert.Null(_hello.Name);
+        Assert.False(page.App.IsHelloEnabled(_account.Id));
+        Assert.IsType<AppPhase.Locked>(page.App.Phase);
+    }
+
+    [Fact]
+    public void Damaged_Hello_data_allows_password_fallback_and_removal()
+    {
+        var page = Unlocked();
+        EnableHello(page);
+        Lock(page);
+        File.WriteAllBytes(Path.Combine(_folder.Path, "Accounts", _account.Id, "hello.bin"), [1, 2]);
+        page.Click("unlock-hello");
+        Assert.Empty(page.App.Sources);
+        Assert.Contains(page.App.Text.HelloFailed, page.Text);
+        Unlock(page);
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        Assert.False(page.App.IsHelloEnabled(_account.Id));
+    }
+
+    [Fact]
+    public void A_late_Hello_result_cannot_undo_a_lock()
+    {
+        var page = Unlocked();
+        EnableHello(page);
+        Lock(page);
+        _hello.Pending = new TaskCompletionSource();
+        page.Click("unlock-hello");
+        Assert.True(page.App.HelloBusy);
+        _ = page.App.LockAsync();
+        _hello.Pending.SetResult();
+        page.WaitFor(() => !page.App.HelloBusy);
+        Assert.Empty(page.App.Sources);
+        Assert.IsType<AppPhase.Locked>(page.App.Phase);
+    }
+
+    [Fact]
+    public void Logging_out_removes_the_Hello_enrollment()
+    {
+        var page = Unlocked();
+        EnableHello(page);
+        _ = page.App.LogOutAsync(_account.Id);
+        page.WaitFor(() => page.App.Phase is AppPhase.Login);
+        Assert.Null(_hello.Name);
+        Assert.False(page.App.IsHelloEnabled(_account.Id));
     }
 
     void SetPin(PageHost page, string pin, bool keepAfterRestart = false)

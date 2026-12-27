@@ -165,6 +165,7 @@ sealed class VeyloApplication : Application
             ProgramName = ProgramFile.Name,
             StartAtLogin = StartAtLogin(),
             Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, new DpapiProtector()) : null,
+            Hello = new HelloStore(DataFolder, new DpapiProtector(), new WindowsHello()),
         };
     }
 

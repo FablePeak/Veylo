@@ -28,6 +28,8 @@ public sealed class UnlockViewModel : ObservableObject
     /// <summary>True when the account has a PIN.</summary>
     public bool HasPin => _app.CanUsePin && Account is { } account && _app.IsPinEnabled(account.Id);
 
+    public bool HasHello => Account is { } account && _app.IsHelloEnabled(account.Id);
+
     /// <summary>True when the PIN is asked for rather than the master password.</summary>
     public bool UsesPin => HasPin && !_preferPassword;
 
@@ -40,7 +42,7 @@ public sealed class UnlockViewModel : ObservableObject
 
     public void Select(int index)
     {
-        if (index < 0 || index >= Accounts.Count) return;
+        if (IsBusy || index < 0 || index >= Accounts.Count) return;
         _accountId = Accounts[index].Id;
         Password = "";
         Pin = "";
@@ -58,6 +60,26 @@ public sealed class UnlockViewModel : ObservableObject
         Pin = "";
         Error = "";
         Touch();
+    }
+
+    public async Task UnlockHelloAsync()
+    {
+        if (IsBusy || !HasHello || Account is not { } account) return;
+        IsBusy = true;
+        Password = Pin = Error = "";
+        IsConfirmingLogOut = false;
+        Touch();
+        try
+        {
+            if (!await _app.UnlockWithHelloAsync(account.Id)) Error = _app.Text.HelloFailed;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { Error = _app.Text.HelloFailed; }
+        finally
+        {
+            IsBusy = false;
+            Touch();
+        }
     }
 
     public async Task UnlockAsync()

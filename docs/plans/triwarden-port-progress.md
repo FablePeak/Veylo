@@ -29,7 +29,7 @@ Each gate is a trial program published with Native AOT and run as the real exe, 
 | G1 BouncyCastle | **Passed** | Argon2id vector from the plan matches; 64 MiB, t=3, p=4 took 315 to 344 ms in 5 runs (limit 2,000 ms). `VaultV2.json`: signing key opens, both ML-DSA-44 signatures verify, a changed one is refused, RSA keys match. Ed25519 (RFC 8032 test 1) and ChaCha20-Poly1305 (RFC 8439) match | HChaCha20 and the DataEnvelope vectors (Phase 2) |
 | G2 Private CA | **Passed** | Right CA and host accepted. Refused: wrong CA, certificate of another host, request to a host the certificate does not name, expired, no server-authentication purpose | Intermediate CA only as a chain check, not over a connection (a Windows test server would have to add it to the certificate store) |
 | G3 Clipboard | **Passed** | AwAUI's `SetDataAsync` writes `ExcludeClipboardContentFromMonitorProcessing` under that exact name. Another process can paste the text. After 30 s an unchanged clipboard is cleared, a newer text is left alone. Win+V, on screen and through `Clipboard.GetHistoryItemsAsync`: the normally copied control strings are listed, the two strings copied with the format are not, and Ctrl+V pastes the last of them | A text rewritten by another program loses the format (see Phase 8 below) |
-| G4 Windows Hello | **Not run** | Windows Hello is not set up on this machine: `KeyCredentialManager.IsSupportedAsync` is false and `UserConsentVerifier` reports `DeviceNotPresent`. The WinRT interop works as far as that call and a buffer round trip | Creating a key, signing twice, the dialog's position. Deferred by the user (2026-12-26): run it before the Windows Hello work of Phase 8; it needs a Windows Hello PIN first |
+| G4 Windows Hello | **Key operations passed** (2026-12-27) | Native AOT probes created a temporary credential, signed the same challenge twice with matching results and removed it. A second run enrolled and reopened a synthetic user key with HelloStore and DPAPI, then cleared the enrollment. | Dialog position and a full desktop unlock of a real account remain unverified |
 | G5 SSO callback | **Passed** | Opened through Windows, and redirected by a local page in Microsoft Edge (the user pressed "Open"), the address reached the running instance through `UseSingleInstance` with its query unchanged (1,500-character code). The earlier registry state (no key) was restored. From Edge the app window did **not** come to the foreground (opened through Windows it did) | Other browsers; a real identity provider (no test server) |
 | G6 Screen capture | **Passed** | `TryGetPlatformHandle` gives the `HWND`. With `WDA_EXCLUDEFROMCAPTURE` a screenshot shows 0 pixels of the window and of an open popup (drawn inside the window); both show again without it | Native tray and context menus; remote desktop tools |
 | G7 QR | **Passed** | ZXing.Net 0.16.11 (Apache-2.0) with AwAUI's PNG decoder reads an `otpauth` code: small, inside a 4K image (243 ms), light on dark, turned, transparent background, `otpauth-migration` | Images were made by ZXing's own encoder; no code from another generator was tried |
@@ -45,7 +45,7 @@ Each gate is a trial program published with Native AOT and run as the real exe, 
 - **Phases 6 and later**: AwAUI 0.3.24 warns `AW1010` when a `[State]` backing field is read or written directly, and warnings are errors here. Use the generated property (`_menuOpen` gives `MenuOpen`).
 - **Phase 8, clipboard**: no P/Invoke is needed to set the text; `GetClipboardSequenceNumber` is needed for "clear only if unchanged" (upstream uses `changeCount`). Observed on this machine: a remote desktop client (`remoting_desktop.exe`) rewrote the clipboard during a test. A remote desktop session can therefore carry a copied secret to the other device despite the exclusion format, and then the unchanged test keeps the app from clearing it. The clipboard history also held one test string of an earlier run that had only ever been copied with the exclusion format (recorded at 03:36:48, during the runs that `remoting_desktop` disturbed): most likely a rewrite without the format, though the history does not name the writer. Say so in `docs/SECURITY.md`, and decide whether to also clear when the text is still ours.
 - **Phase 8, screen capture**: hiding a window from capture is expected to hide it from remote desktop tools as well (not tested). It stays off by default.
-- **Phase 8, Windows Hello**: the WinRT calls can be made with `[GeneratedComInterface]` (IDs and method order from the Windows SDK headers), without a Windows target framework or another package.
+- **Phase 8, Windows Hello** uses the Windows SDK projections in the desktop project targeting `net11.0-windows10.0.19041.0`.
 - **Phase 9**: composite a transparent image over white before reading a QR code. Add ZXing.Net and its Apache-2.0 license text to `THIRD_PARTY_NOTICES.md` when the package is added.
 - **Phase 14**: `extension/` is not created yet, and the app does not reference `Veylo.Bridge` yet.
 - **Upstream clone**: this machine has `core.autocrlf=true`, so checked-out text files may differ in line endings. Use `git show <commit>:<path>` where exact bytes matter.
@@ -512,9 +512,9 @@ The user approved these terms on 2026-12-26.
 
 ## Phase 8: Local protection
 
-**Status (2026-12-26): done, except Windows Hello (open) and the real tries of Win+L, sleep and Win+V** (see "Not verified"). The screens are in English and Vietnamese.
+**Status (2026-12-27)** Implementation complete. See "Not verified" for remaining manual checks. The screens are in English and Vietnamese.
 
-**Windows Hello is left out.** `KeyCredentialManager.IsSupportedAsync` was checked once more on 2026-12-26 and is still false (`UserConsentVerifier`: `DeviceNotPresent`). No code was written for it. It needs a Windows Hello PIN added in Windows, then gate G4.
+**Windows Hello** is optional for each saved account. Settings → Accounts requires the master password to enable it. The lock screen offers a separate Hello button. The G4 probe used the real Windows provider with synthetic data. Headless page tests use a fake provider.
 
 ### Swift to C#
 
@@ -599,7 +599,7 @@ The user approved these terms on 2026-12-26.
 
 - Win+L, sleep, disconnecting a remote desktop session: only the messages were posted to the app.
 - Win+V with a copy made by the app (gate G3 tried the same format).
-- Windows Hello (open, see above).
+- Windows Hello dialog placement and end-to-end use with a real account.
 - The 15 minutes passing in the running app, and hiding from capture as seen through a remote desktop tool.
 - Closing secondary windows on lock (there are none until Phase 9).
 
@@ -1164,7 +1164,7 @@ Files are under `src/Veylo` unless named otherwise. `Vault.` is `src/Veylo.Vault
 | Tray | present | `Views/TrayPanelView.awaui` | `PaletteTests` |
 | One-time codes, large type, QR scan | present | `Views/CodesView.awaui`, `LargeTypeView.awaui`, `Services/QrScanner.cs` | `PaletteTests`, `PaletteLogicTests` |
 | Auto-lock, PIN | present | `State/AppModel.Protection.cs`, `Vault.PinStore.cs` | `ProtectionPageTests`, `PinStoreTests` |
-| Windows Hello | **missing**, put off by the user | | |
+| Windows Hello | present | `Views/HelloSetting.awaui`, `Views/UnlockView.awaui`, `Veylo.Vault/HelloStore.cs`, `Veylo.Desktop/WindowsHello.cs` | `ProtectionPageTests`, G4 |
 | Master password re-prompt | present | `ViewModels/VaultActions.cs` | `CopyPageTests` |
 | Clipboard clearing | present | `State/AppModel.Protection.cs` | `CopyPageTests` |
 | Hiding from screen capture | present | `Veylo.Desktop/WindowGuard.cs` | `ProtectionPageTests` (the setting only) |
@@ -1201,7 +1201,7 @@ Lines already covered by the table above are not repeated. Excluded by the user 
 | New login from the active browser tab | present | `EditingServiceTests`, `PaletteTests` |
 | Two-finger swipes | **missing** | A macOS trackpad gesture |
 | System AutoFill for passwords, passkeys and codes | **missing** | A macOS service; no Windows equivalent is planned. Passkeys are shown, not used |
-| Touch ID or PIN, one touch for every account | different | A PIN unlocks its own account. Windows Hello is put off |
+| Touch ID or PIN, one touch for every account | different | PIN and Windows Hello each unlock only the selected account |
 | Lock timeout per account, or log out | present | `ProtectionPageTests`. There is one Lock button for all accounts |
 | Clipboard countdown in the footer | different | The message names the time and there is a clear-now button; it does not count down |
 | Browser extension browsers | different | Chrome, Edge, Chromium, Brave, Vivaldi, Firefox. Not Arc, Opera, Zen or others; no Safari |
@@ -1210,7 +1210,7 @@ Lines already covered by the table above are not repeated. Excluded by the user 
 | Reduce motion, reduce transparency, hide from screenshots | present | Reduce transparency only changes the backdrop of dialogs: the rest is already opaque |
 | Watchtower, account security, emergency access, generator, Send, CA and headers, import list, export | present | As in the first table |
 
-The three missing lines are: two-finger swipes; the macOS integration (System AutoFill, App Intents); and Windows Hello. The page's logins in the tray panel were added afterwards (2026-12-26).
+Two-finger swipes and macOS integration (System AutoFill and App Intents) remain missing. The tray panel gained the page's logins on 2026-12-26 and Windows Hello unlock was added on 2026-12-27.
 
 ### Deliberate differences
 

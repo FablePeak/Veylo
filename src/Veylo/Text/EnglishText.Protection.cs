@@ -41,6 +41,10 @@ public sealed partial class EnglishText
     public override string Pin => "PIN";
     public override string PinAgain => "PIN again";
     public override string UnlockWithPin => "Unlock with PIN";
+    public override string UnlockHello => "Unlock with Windows Hello";
+    public override string HelloHelp => "Unlock this account on this PC, including after a restart. Confirm your master password to enable.";
+    public override string HelloFailed => "Windows Hello couldn't unlock this account. Use your master password and set up Windows Hello again.";
+    public override string HelloSetupFailed => "Couldn't change Windows Hello. Check your master password and Windows sign-in options.";
     public override string PinHelp => "A short PIN instead of the master password. Five wrong tries turn it off.";
     public override string UnlockOnceForPin => "Unlock this account once to set a PIN.";
     public override string PinAfterRestart => "Ask for the master password after a restart";

@@ -22,7 +22,9 @@ The files are not signed, so Windows SmartScreen warns when a downloaded one is 
 
 Veylo signs in to your account, keeps a copy of your vault on this computer, still encrypted, and sends your changes to the server. With `--demo` it shows made-up sample data instead.
 
-It is a port of Triwarden. Unlocking with Windows Hello is still missing. What is done, what differs from Triwarden and what was not verified is in the [progress notes](docs/plans/triwarden-port-progress.md), the whole scope in the [port plan](docs/plans/triwarden-port.md). Where Veylo's protection ends is in [docs/SECURITY.md](docs/SECURITY.md).
+Veylo is a port of Triwarden. The [progress notes](docs/plans/triwarden-port-progress.md) track implementation and testing against the [port plan](docs/plans/triwarden-port.md). See [docs/SECURITY.md](docs/SECURITY.md) for the limits of Veylo's protection.
+
+After signing in, open **Settings → Accounts → Unlock with Windows Hello** for the account you want to unlock on this PC. Confirm your master password and follow the Windows prompts. The option stays on after a restart. Keep your master password available in case you change your Windows sign-in options or need to set up Hello again.
 
 Every shortcut is listed in Veylo itself: Ctrl+Shift+/ shows the list, F1 the help.
 
@@ -45,7 +47,7 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 
 | Where | What |
 | --- | --- |
-| Veylo's data folder under `%APPDATA%` | For each account: its settings (server and email are readable), the vault as the server sent it, still encrypted, and, if you turn it on, the PIN data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
+| Veylo's data folder under `%APPDATA%` | Each account's settings (server and email are readable), the encrypted vault as the server sent it, and optional PIN and Windows Hello data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
 | Windows Credential Manager | The sign-in token, extra server headers, and the key that encrypts the website icons |
 | Where you choose | Exports and saved attachments, **not encrypted unless you choose an encrypted export** |
 | Temporary folder | An attachment you open, deleted when the vault locks |
