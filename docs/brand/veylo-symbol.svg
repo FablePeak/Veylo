@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Veylo — Night owl</title>
+  <path fill="#E95639" d="M16 24Q76 28 128 64Q180 28 240 24V112C240 177 195 216 128 232C61 216 16 177 16 112Z"/>
+  <path fill="#FFFFFF" d="M128 113C110 84 79 72 46 72V103C46 142 73 163 102 163L128 189L154 163C183 163 210 142 210 103V72C177 72 146 84 128 113Z"/>
+  <path fill="#311B22" d="M66 118a20 20 0 1 0 40 0a20 20 0 1 0-40 0ZM150 118a20 20 0 1 0 40 0a20 20 0 1 0-40 0Z"/>
+</svg>

@@ -455,6 +455,17 @@ public sealed class DesignPageTests : IDisposable
     }
 
     [Fact]
+    public void The_tray_uses_the_embedded_owl_with_transparent_corners()
+    {
+        using var icon = Tray.TrayPicture.Make();
+        Assert.Equal((32, 32), (icon.Width, icon.Height));
+        var pixels = icon.ToRgbaUnpremultiplied();
+        Assert.Equal(0, pixels[3]);
+        var forehead = (10 * icon.Width + 16) * 4;
+        Assert.Equal([233, 86, 57, 255], pixels[forehead..(forehead + 4)]);
+    }
+
+    [Fact]
     public void A_picked_picture_shows_small_and_square()
     {
         // 40 by 20: red on the left, blue on the right, with green at both outer ends, which the square leaves out.

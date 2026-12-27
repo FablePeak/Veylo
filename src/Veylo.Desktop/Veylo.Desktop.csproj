@@ -5,7 +5,7 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>Veylo.Desktop</RootNamespace>
     <PublishAot>true</PublishAot>
-    <!-- The picture of the browser extension, extension/public/icon-128.png, in the sizes of Windows. -->
+    <!-- The installer also uses this multi-size icon. -->
     <ApplicationIcon>Veylo.ico</ApplicationIcon>
     <!-- For the source-generated calls into Windows (LibraryImport). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
