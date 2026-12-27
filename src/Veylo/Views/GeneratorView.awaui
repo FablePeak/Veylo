@@ -16,7 +16,7 @@
             <text class="label">@T.Label(FieldLabel.Fingerprint)</text>
             <text class="gen-key" id="gen-fingerprint">@Generator.Key?.Fingerprint</text>
             <text class="hint">@T.PrivateKeyForgotten</text>
-            <div class="row">
+            <div class="row gen-key-actions">
                 <Button Id="gen-new-key" @onclick="Generator.Regenerate">
                     <AppIcon Icon="IconName.RefreshCw" />
                     <text>@T.NewKey</text>
@@ -406,6 +406,8 @@
     .gen-meter.weak [part="indicator"] { background-color: var(--aw-danger); }
     .gen-meter.fair [part="indicator"] { background-color: var(--aw-warning); }
     .gen-key { font-family: var(--v-mono); word-break: break-all; }
+    .gen-key-actions { flex-wrap: wrap; }
+    .gen-key-actions > .aw-button { max-width: 100%; white-space: normal; }
     .gen-options { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
     .option { display: flex; align-items: flex-start; gap: 16px; }
     .option-label { flex-shrink: 0; width: 140px; padding-top: 6px; color: var(--aw-text-muted); }

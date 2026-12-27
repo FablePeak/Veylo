@@ -1,4 +1,5 @@
 using System.Globalization;
+using AwAUI;
 using Veylo.Services;
 using Veylo.State;
 using Veylo.Vault;
@@ -94,6 +95,23 @@ public sealed class VietnamesePageTests : IDisposable
         Assert.Contains("Thùng rác", page.Text);
         Assert.Contains("1 trong 1 mục", page.Text);
         Assert.Contains("Mật khẩu", page.ById("detail").TextContent);
+    }
+
+    [Theory]
+    [InlineData(1240)]
+    [InlineData(880)]
+    public void Ssh_key_actions_fit_without_horizontal_scrolling(int width)
+    {
+        var page = Open(demo: [new FakeVaultSource()]);
+        page.Click(page.Entry("Trình tạo"));
+        page.Click("gen-mode-SshKey");
+
+        page.Window.Resize(new Size(width, 820), 1.0);
+        page.Settle();
+
+        var panel = page.All().Single(e => e.HasClass("gen-main"));
+        Assert.Equal(0, panel.ScrollController!.MaxOffset.X);
+        Assert.True(page.ById("gen-save-key").GetBoundingClientRect().Right <= panel.GetBoundingClientRect().Right);
     }
 
     [Fact]

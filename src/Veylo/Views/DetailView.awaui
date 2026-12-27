@@ -16,7 +16,7 @@
     }
     else
     {
-        <div class="record turn-a" @key="item.Id">
+        <div class="record" @key="item.Id">
             <div class="record-head panel">
                 <ItemTile Kind="item.Kind" Name="@item.Name" Large="true" Store="@(App.ShowWebsiteIcons ? App.Services.Icons : null)"
                           Host="@(item.Host ?? "")" Environment="@Environment(item)" />

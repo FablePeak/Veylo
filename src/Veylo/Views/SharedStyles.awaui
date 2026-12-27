@@ -795,9 +795,7 @@
     .leaving .dialog { animation: v-dialog-out 140ms ease-in both; }
     .leaving .toast { animation: v-toast-out 140ms ease-in both; }
 
-    /* Another page, list or record. Two names for one movement: a changed name is what starts it again. */
-    .turn-a { animation: v-turn-a 200ms var(--v-ease); }
-    .turn-b { animation: v-turn-b 200ms var(--v-ease); }
+    .record { animation: v-record 200ms var(--v-ease); }
     .page-in { animation: v-fade 180ms ease-out; }
 
     @keyframes v-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -808,14 +806,13 @@
     @keyframes v-dialog-out { from { opacity: 1; transform: translateY(0px) scale(1); } to { opacity: 0; transform: translateY(6px) scale(0.98); } }
     @keyframes v-toast { from { opacity: 0; transform: translateX(-50%) translateY(16px); } to { opacity: 1; transform: translateX(-50%) translateY(0px); } }
     @keyframes v-toast-out { from { opacity: 1; transform: translateX(-50%) translateY(0px); } to { opacity: 0; transform: translateX(-50%) translateY(10px); } }
-    @keyframes v-turn-a { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0px); } }
-    @keyframes v-turn-b { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0px); } }
+    @keyframes v-record { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0px); } }
     @keyframes v-tick { from { transform: scale(0.5); } to { transform: scale(1); } }
 
     @media (prefers-reduced-motion: reduce) {
         .aw-button, .aw-datagrid-column-header[data-sortable="true"] { transition: none; }
         .aw-button:active, .aw-button.icon-button:active { transform: none; }
-        .overlay, .dialog, .toast, .card, .notice, .suggestions, .turn-a, .turn-b, .page-in, .aw-button.icon-button.done .app-icon, .aw-progress-ring[data-indeterminate], .aw-combobox-popup[data-state="open"], .aw-menu-content, .aw-menu-flyout-content, .aw-popup[part="content"], .aw-tooltip[part="content"] {
+        .overlay, .dialog, .toast, .card, .notice, .suggestions, .record, .page-in, .aw-button.icon-button.done .app-icon, .aw-progress-ring[data-indeterminate], .aw-combobox-popup[data-state="open"], .aw-menu-content, .aw-menu-flyout-content, .aw-popup[part="content"], .aw-tooltip[part="content"] {
             animation: none;
         }
     }

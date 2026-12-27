@@ -210,6 +210,50 @@ public sealed class DesignPageTests : IDisposable
     }
 
     [Fact]
+    public void Switching_sidebar_entries_shows_the_new_panel_immediately()
+    {
+        Login("Mail");
+        var page = Open(motion: true);
+        page.Wait(TimeSpan.FromMilliseconds(300));
+
+        foreach (var entry in new[] { "Logins", "Cards", "One-time codes", "Generator", "All items" })
+        {
+            page.Click(page.Entry(entry));
+            var columns = page.All().Single(e => e.HasClass("columns"));
+            var panel = PageHost.Descendants(columns).First(e => e.HasClass("panel"));
+            var box = panel.GetBoundingClientRect();
+            // The panel's top padding should already have its final colour on the first frame.
+            Color Background() => page.Window.Framebuffer!.GetPixel((int)box.X + 24, (int)box.Y + 4);
+            var first = Background();
+            page.Wait(TimeSpan.FromMilliseconds(300));
+            Assert.Equal(Background(), first);
+        }
+    }
+
+    [Fact]
+    public void The_sidebar_highlight_changes_gradually_unless_motion_is_reduced()
+    {
+        var page = Open(motion: true);
+        page.Wait(TimeSpan.FromMilliseconds(300));
+        var box = page.Entry("Cards").GetBoundingClientRect();
+        Color Highlight() => page.Window.Framebuffer!.GetPixel((int)box.X + 6, (int)(box.Y + box.Height / 2));
+
+        var idle = Highlight();
+        page.Click(page.Entry("Cards"));
+        page.Wait(TimeSpan.FromMilliseconds(32));
+        var changing = Highlight();
+        page.Wait(TimeSpan.FromMilliseconds(200));
+        var selected = Highlight();
+        Assert.NotEqual(idle, changing);
+        Assert.NotEqual(selected, changing);
+
+        page.Platform.ReducedMotionPreference.PrefersReducedMotion = true;
+        page.Settle();
+        page.Click(page.Entry("Logins"));
+        Assert.Equal(idle, Highlight());
+    }
+
+    [Fact]
     public void A_dialog_that_closes_fades_out_of_reach_and_is_then_gone()
     {
         Login("Mail");

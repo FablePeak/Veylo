@@ -178,7 +178,7 @@
                 </div>
             }
 
-            <div class="@(Turned ? "columns turn-a" : "columns turn-b")">
+            <div class="columns">
                 @if (Vault.Filter is VaultFilter.Codes)
                 {
                     <CodesView App="@App" Actions="@Actions" Vault="@Vault" Revision="@Vault.Revision" T="@T" />
@@ -320,19 +320,6 @@
     Node? DialogNode => Actions.Dialog is { } dialog
         ? new DialogView { Key = dialog, App = App, Actions = Actions, Vault = Vault, Dialog = dialog, T = T }
         : null;
-
-    VaultFilter? _turnedTo;
-    bool _turned;
-
-    // Changes with every other page of the sidebar, which starts the movement of the page again.
-    bool Turned
-    {
-        get
-        {
-            if (_turnedTo != Vault.Filter) (_turnedTo, _turned) = (Vault.Filter, !_turned);
-            return _turned;
-        }
-    }
 
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Vault, nameof(Vault.Revision), vm => vm.Revision);
@@ -706,7 +693,10 @@
     .sidebar { display: flex; flex-direction: column; flex: 1; gap: 4px; min-height: 0; overflow-x: hidden; overflow-y: auto; }
     .sidebar > * { flex-shrink: 0; }
     .sidebar .aw-tree-view { padding: 0; border: 0; background-color: transparent; }
-    .sidebar .aw-tree-view [part="row"] { position: relative; min-height: 32px; padding-inline: 10px; border: 0; border-radius: 9px; transition: none; }
+    .sidebar .aw-tree-view [part="row"] {
+        position: relative; min-height: 32px; padding-inline: 10px; border: 0; border-radius: 9px;
+        transition: background-color 140ms ease-out;
+    }
     .sidebar .aw-tree-view [part="row"]:hover { background-color: var(--v-hover); }
     .sidebar .aw-tree-view [part="row"]:has(.drop-row.over) { background-color: var(--v-selected); box-shadow: inset 0 0 0 2px var(--aw-accent); }
     .sidebar .aw-tree-view [part="row"][data-selected="true"] { background-color: var(--v-here); color: var(--aw-text); font-weight: 600; }
@@ -786,6 +776,7 @@
     .main .aw-datagrid-cell > text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
     @media (prefers-reduced-motion: reduce) {
+        .sidebar .aw-tree-view [part="row"] { transition: none; }
         .chips .aw-button.chip { animation: none; }
     }
 </style>
