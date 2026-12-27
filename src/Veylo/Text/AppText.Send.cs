@@ -47,6 +47,7 @@ public abstract partial class AppText
     public abstract string DownloadTitle(string name);
     public abstract string DownloadCountsAsView { get; }
     public abstract string DownloadNeedsPassword { get; }
+    public abstract string SendDownloadUnavailable { get; }
     public abstract string Download { get; }
     public abstract string DeleteSendTitle(string name);
     public abstract string DeleteSendMessage { get; }

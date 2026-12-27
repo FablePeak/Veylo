@@ -317,7 +317,7 @@ public sealed record SendItem
 
     public DateTimeOffset? ExpirationDate { get; init; }
 
-    public bool IsExpired(DateTimeOffset now) => ExpirationDate < now;
+    public bool IsExpired(DateTimeOffset now) => ExpirationDate <= now || DeletionDate <= now;
 
     public bool IsUsedUp => AccessCount >= MaxAccessCount;
 

@@ -50,13 +50,16 @@ public static class SendList
     /// <summary>True when the link no longer opens because of its date or its views.</summary>
     public static bool IsOver(SendItem send, DateTimeOffset now) => send.IsExpired(now) || send.IsUsedUp;
 
+    public static bool Includes(SendItem send, string search, SendFilter filter, DateTimeOffset now) =>
+        Matches(send, filter, now) && HasEvery(send, TextFold.Words(search));
+
     static bool Matches(SendItem send, SendFilter filter, DateTimeOffset now) => filter switch
     {
         SendFilter.All => true,
         SendFilter.Text => send.Kind == SendKind.Text,
         SendFilter.File => send.Kind == SendKind.File,
         SendFilter.Password => send.HasPassword,
-        SendFilter.Expiring => !IsOver(send, now),
+        SendFilter.Expiring => !send.Disabled && !IsOver(send, now),
         SendFilter.Expired => IsOver(send, now),
         _ => false,
     };

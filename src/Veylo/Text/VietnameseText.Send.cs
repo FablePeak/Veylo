@@ -47,6 +47,7 @@ public sealed partial class VietnameseText
     public override string DownloadTitle(string name) => $"Tải “{name}” về?";
     public override string DownloadCountsAsView => "Tải về được tính là một lượt xem trong giới hạn của Send này.";
     public override string DownloadNeedsPassword => "Nhập mật khẩu bạn đã đặt cho Send này.";
+    public override string SendDownloadUnavailable => "Send này đã thay đổi hoặc không còn cho phép tải tệp.";
     public override string Download => "Tải về…";
     public override string DeleteSendTitle(string name) => $"Xoá “{name}”?";
     public override string DeleteSendMessage => "Liên kết ngừng hoạt động ngay.";

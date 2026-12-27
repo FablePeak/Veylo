@@ -91,6 +91,27 @@ public sealed class SendPageTests : IDisposable
     }
 
     [Fact]
+    public void Creating_a_second_send_selects_the_link_just_created()
+    {
+        _source.AddSend("First", "first");
+        var page = Sends();
+        page.Click(Row(page, "First"));
+        page.Click("new-send");
+        page.Type("send-name", "Second");
+        page.Type("send-text", "second message");
+        page.Click("send-save");
+        var link = page.ById("send-link").TextContent;
+        Assert.Equal(_source.SendLink(_source.SendList[^1])!.AbsoluteUri, link);
+        page.Click("dialog-cancel");
+
+        Assert.Equal("Second", page.ById("send-title").TextContent);
+        Assert.Equal(link, page.ById("send-detail-link").TextContent);
+        page.Click("send-detail-copy-link");
+        Assert.Equal(link, _clipboard.Text);
+        Assert.True(_clipboard.Concealed);
+    }
+
+    [Fact]
     public void The_options_reach_the_send_and_the_passphrase_is_shown_only_once_and_masked()
     {
         var page = Sends();
@@ -338,6 +359,117 @@ public sealed class SendPageTests : IDisposable
         page.Settle();
 
         Assert.Empty(_source.SendDownloads);
+    }
+
+    [Fact]
+    public void Searching_away_a_revealed_send_clears_its_details_and_actions()
+    {
+        _source.AddSend("Old", "one", "sample hidden text");
+        _source.SendList[0] = _source.SendList[0] with { HideText = true };
+        _source.AddSend("Đường về", "two");
+        var page = Sends();
+        page.Click(Row(page, "Old"));
+        page.Click("send-detail-reveal");
+        Assert.Contains("sample hidden text", page.Text);
+
+        page.Type("sends-search", "duong ve");
+        Assert.NotNull(Row(page, "Đường về"));
+        Assert.False(page.Has("send-detail"));
+        Assert.DoesNotContain("sample hidden text", page.Text);
+        Assert.False(page.Has("send-delete"));
+        Replace(page, "sends-search", "Old");
+        Assert.False(page.Has("send-detail"));
+        page.Click(Row(page, "Old"));
+        Assert.DoesNotContain("sample hidden text", page.Text);
+    }
+
+    [Fact]
+    public void Only_open_sends_appear_in_still_open_and_filtered_details_stay_closed()
+    {
+        _source.AddSend("Open", "a");
+        _source.AddSend("Disabled", "b");
+        _source.AddSend("Used", "c");
+        _source.AddSend("Expired", "d");
+        _source.AddSend("Due", "e");
+        _source.SendList[1] = _source.SendList[1] with { Disabled = true };
+        _source.SendList[2] = _source.SendList[2] with { AccessCount = 2, MaxAccessCount = 2 };
+        _source.SendList[3] = _source.SendList[3] with { ExpirationDate = Now };
+        _source.SendList[4] = _source.SendList[4] with { DeletionDate = Now.AddMinutes(-1) };
+        var page = Sends();
+        page.Click(Row(page, "Used"));
+        page.Pick("send-filter", "Still open");
+        Assert.Equal(["Open"], Names());
+        Assert.False(page.Has("send-detail"));
+        page.Pick("send-filter", "Expired");
+        Assert.Equal(["Due", "Expired", "Used"], Names());
+        Assert.False(page.Has("send-detail"));
+
+        string[] Names() => [.. page.All().Where(e => e.HasClass("send-name")).Select(e => e.TextContent).Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
+    public void A_file_due_for_deletion_cannot_be_downloaded_even_before_the_next_sync()
+    {
+        _source.AddSend("Map", "s1", text: null);
+        _source.SendList[0] = _source.SendList[0] with
+        {
+            Kind = SendKind.File, FileId = "file", FileName = "map.txt", DeletionDate = Now,
+        };
+        var page = Sends();
+        page.Click(Row(page, "Map"));
+        Assert.True(page.IsDisabled("send-download"));
+        Assert.Empty(_source.SendDownloads);
+    }
+
+    [Fact]
+    public void A_sync_that_uses_the_last_view_while_confirming_stops_the_download()
+    {
+        _source.AddSend("Map", "s1", text: null);
+        _source.SendList[0] = _source.SendList[0] with
+        {
+            Kind = SendKind.File, FileId = "file", FileName = "map.txt", MaxAccessCount = 1,
+        };
+        _source.Files["s1"] = "sample"u8.ToArray();
+        var page = Sends();
+        page.Click(Row(page, "Map"));
+        page.Click("send-download");
+        Assert.True(page.Has("dialog"));
+        _source.SendList[0] = _source.SendList[0] with { AccessCount = 1 };
+        _source.Change();
+        page.Settle();
+        var target = new HeadlessStorageFile("saved.txt", "existing");
+        page.Platform.HeadlessStorageProvider.EnqueueSaveFile(target);
+        page.Click("dialog-ok");
+        page.WaitFor(() => page.Has("action-error") || _source.SendDownloads.Count != 0);
+        Assert.Empty(_source.SendDownloads);
+        Assert.Equal("existing", System.Text.Encoding.UTF8.GetString(target.ReadAllBytes()));
+    }
+
+    [Fact]
+    public void Changing_the_order_keeps_selection_and_cancelled_deletion_keeps_the_send()
+    {
+        _source.AddSend("Beta", "b");
+        _source.AddSend("Alpha", "a");
+        _source.SendList[0] = _source.SendList[0] with { AccessCount = 3, DeletionDate = Now.AddDays(1) };
+        var page = Sends();
+        page.Click(Row(page, "Beta"));
+        Check("Name A–Z", "Alpha", "Beta");
+        Check("Name Z–A", "Beta", "Alpha");
+        Check("Fewest views", "Alpha", "Beta");
+        Check("Most views", "Beta", "Alpha");
+        Check("Deletes latest", "Alpha", "Beta");
+        Check("Deletes soonest", "Beta", "Alpha");
+        page.Click("send-delete");
+        page.Click("dialog-cancel");
+        Assert.Empty(_source.Calls);
+        Assert.Equal("Beta", page.ById("send-title").TextContent);
+
+        void Check(string order, string first, string second)
+        {
+            page.Pick("send-sort", order);
+            Assert.True(Row(page, first).GetBoundingClientRect().Y < Row(page, second).GetBoundingClientRect().Y, order);
+            Assert.Equal("Beta", page.ById("send-title").TextContent);
+        }
     }
 
     [Fact]

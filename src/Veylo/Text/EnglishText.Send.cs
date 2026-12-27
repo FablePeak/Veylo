@@ -47,6 +47,7 @@ public sealed partial class EnglishText
     public override string DownloadTitle(string name) => $"Download “{name}”?";
     public override string DownloadCountsAsView => "Downloading counts as one of this Send’s limited views.";
     public override string DownloadNeedsPassword => "Enter the password you set for this Send.";
+    public override string SendDownloadUnavailable => "This Send has changed or is no longer available for download.";
     public override string Download => "Download…";
     public override string DeleteSendTitle(string name) => $"Delete “{name}”?";
     public override string DeleteSendMessage => "The link stops working immediately.";

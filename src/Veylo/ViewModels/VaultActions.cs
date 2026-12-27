@@ -632,10 +632,10 @@ public sealed class VaultActions : ObservableObject, IDisposable
             return;
         }
 
-        if (source.Sends.FirstOrDefault(send => source.SendLink(send) == link) is { } created)
-        {
-            _vault.SelectedSend = (created.AccountId, created.Id);
-        }
+        // Uri equality ignores the fragment, which distinguishes Sends on the same server.
+        var created = link is null ? null : source.Sends.FirstOrDefault(send =>
+            source.SendLink(send)?.AbsoluteUri == link.AbsoluteUri);
+        _vault.SelectedSend = created is null ? null : (created.AccountId, created.Id);
 
         Ask(new VaultDialog.SendCreated(link, request.Draft.Password));
     }
@@ -653,11 +653,22 @@ public sealed class VaultActions : ObservableObject, IDisposable
     /// <summary>Writes a file Send's contents to the file the user chose. The server counts it as a view.</summary>
     public async Task SaveSendFileAsync(SendItem send, string? password, Func<byte[], Task> write)
     {
-        if (Source(send.AccountId) is not { } source || !_downloading.Add(send.Id)) return;
+        if (Source(send.AccountId) is not { } source) return;
+        // A sync may have changed the restrictions while the confirmation or file picker was open.
+        var current = source.Sends.FirstOrDefault(item => item.Id == send.Id);
+        if (current is null || !current.CanDownloadFile(_app.Services.Time.GetUtcNow())
+            || current.FileId != send.FileId || current.HasPassword != send.HasPassword
+            || current.MaxAccessCount != send.MaxAccessCount)
+        {
+            Fail(Text.SendDownloadUnavailable);
+            return;
+        }
+
+        if (!_downloading.Add(send.Id)) return;
         Touch();
         try
         {
-            if (await TryAsync(async () => await write(await source.SendFileAsync(send, password))))
+            if (await TryAsync(async () => await write(await source.SendFileAsync(current, password))))
             {
                 Say(Text.SavedFile(send.FileName ?? send.Name));
             }

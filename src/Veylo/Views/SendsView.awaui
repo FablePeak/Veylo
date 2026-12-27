@@ -1,11 +1,15 @@
+@using AwAUI
+
 <div class="sends" id="sends">
+    @{ var rows = Rows; }
+    @{ var selected = Vault.SelectedSend is null ? null : rows.FirstOrDefault(IsSelected); }
     <div class="send-pane panel">
         <div class="row">
             <div class="grow">
                 <TextBox Id="sends-search" AriaLabel="@T.SearchSends" Watermark="@T.SearchSends" Text="@Search"
                          InnerLeftContent="@(new AppIcon { Icon = IconName.Search })" TextChanged="SetSearch" />
             </div>
-            <Button Id="new-send" IsAccent="@(Selected is null)" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.NewSend()">@T.NewSend</Button>
+            <Button Id="new-send" IsAccent="@(selected is null)" IsEnabled="@(Actions.Blocked() is null)" @onclick="() => Actions.NewSend()">@T.NewSend</Button>
         </div>
         <div class="row">
             <ComboBox Id="send-filter" Class="grow" AriaLabel="@T.SendFilterLabel" ItemsSource="@Filters"
@@ -13,7 +17,6 @@
             <ComboBox Id="send-sort" Class="grow" AriaLabel="@T.SendSortLabel" ItemsSource="@Sorts"
                       SelectedIndex="@((int)Sort)" SelectedIndexChanged="ChooseSort" />
         </div>
-        @{ var rows = Rows; }
         @if (rows.Count == 0)
         {
             <text class="hint" id="sends-empty">@(Vault.Sends.Count == 0 ? T.NoSends : T.NoMatchingSends)</text>
@@ -38,7 +41,7 @@
         }
     </div>
 
-    @if (Selected is { } shown)
+    @if (selected is { } shown)
     {
         <SendDetail @key="(shown.AccountId, shown.Id)" App="@App" Actions="@Actions" Send="@shown" T="@T"
                     Revision="@Revision" Busy="@Actions.IsDownloading(shown.Id)" />
@@ -74,11 +77,6 @@
     IReadOnlyList<SendItem> Rows =>
         SendList.Of(Vault.Sends, Search, Filter, Sort, Now, StringComparer.Create(T.Culture, ignoreCase: true));
 
-    SendItem? Selected =>
-        Vault.SelectedSend is var (account, id)
-            ? Vault.Sends.FirstOrDefault(send => send.AccountId == account && send.Id == id)
-            : null;
-
     bool IsSelected(SendItem send) => Vault.SelectedSend == (send.AccountId, send.Id);
 
     void Pick(SendItem send) => Vault.SelectedSend = (send.AccountId, send.Id);
@@ -94,12 +92,20 @@
         T.SortMostViews,
     ];
 
-    void SetSearch(string value) => Search = value;
+    void SetSearch(string value) => ApplyFilter(value, Reactive.Untrack(() => Filter));
 
     void ChooseFilter(int index)
     {
-        if (index >= 0) Filter = (SendFilter)index;
+        if (index >= 0) ApplyFilter(Reactive.Untrack(() => Search), (SendFilter)index);
     }
+
+    void ApplyFilter(string search, SendFilter filter) => Reactive.Batch(() =>
+    {
+        Search = search;
+        Filter = filter;
+        if (Vault.SelectedSend is not null && !Vault.Sends.Any(send => IsSelected(send) && SendList.Includes(send, search, filter, Now)))
+            Vault.SelectedSend = null;
+    });
 
     void ChooseSort(int index)
     {
