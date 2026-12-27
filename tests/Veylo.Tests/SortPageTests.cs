@@ -127,6 +127,24 @@ public sealed class SortPageTests : IDisposable
     }
 
     [Fact]
+    public void Combining_search_and_filters_keeps_the_sort_and_drops_a_hidden_selection()
+    {
+        Sort(_app.Text.ColumnWebsite);
+        Sort(_app.Text.ColumnWebsite);
+        _page.Select("Bình");
+        _page.Type("vault-search", "keep type:login is:favorite ");
+        Assert.Equal(["an", "Đan"], Shown());
+        Assert.False(_page.Has("record-name"));
+        Assert.DoesNotContain(_page.Rows(), row => row.GetAttribute("data-selected") == "true");
+
+        _page.Click("clear-filters");
+        Assert.Equal(["an", "Bình", "Đan"], Shown());
+        _page.Click("clear-search");
+        Assert.Equal(["Ân", "an", "Dũng", "Bình", "Đan"], Shown());
+        Assert.False(_page.Has("record-name"));
+    }
+
+    [Fact]
     public void Every_name_has_the_whole_cell_so_that_a_row_used_again_cuts_none()
     {
         Sort(_app.Text.ColumnWebsite);

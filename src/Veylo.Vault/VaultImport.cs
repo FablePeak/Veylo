@@ -42,7 +42,16 @@ public static partial class VaultImport
             throw new ImportException(ImportError.KeePass);
         }
 
-        var text = Trimmed(Encoding.UTF8.GetString(data));
+        string text;
+        try
+        {
+            // Replacement characters would silently change a password. Trailing spaces are data in CSV.
+            text = TrimStart(new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data));
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new ImportException(ImportError.Unsupported);
+        }
         if (text.Length == 0)
         {
             throw new ImportException(ImportError.Empty);
@@ -54,25 +63,22 @@ public static partial class VaultImport
                 text.Contains("<KeePassFile", StringComparison.Ordinal) ? ImportError.KeePass : ImportError.Unsupported);
         }
 
-        if (text[0] == '{' && WireJson.ParseObject(Encoding.UTF8.GetBytes(text)) is { } root)
+        if (text[0] == '{')
         {
+            var root = WireJson.ParseObject(Encoding.UTF8.GetBytes(text.TrimEnd('\uFEFF')))
+                ?? throw new ImportException(ImportError.Unsupported);
             return BitwardenJson(root, password, accountKey);
         }
 
         return FromCsv(text);
     }
 
-    private static string Trimmed(string text)
+    private static string TrimStart(string text)
     {
         var span = text.AsSpan();
         while (span.Length > 0 && (char.IsWhiteSpace(span[0]) || span[0] == '\uFEFF'))
         {
             span = span[1..];
-        }
-
-        while (span.Length > 0 && (char.IsWhiteSpace(span[^1]) || span[^1] == '\uFEFF'))
-        {
-            span = span[..^1];
         }
 
         return span.ToString();
@@ -450,10 +456,15 @@ public static partial class VaultImport
     }
 
     /// <summary>The host of a website, with or without a scheme, without "www.". Null when there is none.</summary>
-    public static string? Host(string website) =>
-        Uri.TryCreate(WebAddress.WithScheme(website), UriKind.Absolute, out var address) && address.Host.Length > 0
-            ? address.Host.Replace("www.", "", StringComparison.Ordinal)
-            : null;
+    public static string? Host(string website)
+    {
+        if (!Uri.TryCreate(WebAddress.WithScheme(website), UriKind.Absolute, out var address) || address.Host.Length == 0)
+        {
+            return null;
+        }
+
+        return address.Host.StartsWith("www.", StringComparison.Ordinal) ? address.Host[4..] : address.Host;
+    }
 
     private static bool IsFlag(string text) => string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
 

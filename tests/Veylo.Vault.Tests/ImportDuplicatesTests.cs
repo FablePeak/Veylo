@@ -33,6 +33,7 @@ public sealed class ImportDuplicatesTests
     [InlineData("Mail", "alex", "https://example.com/elsewhere", true)]
     [InlineData("Mail", "sam", "https://example.com/", false)]
     [InlineData("Mail", "alex", "https://other.example.com/", false)]
+    [InlineData("Mail", "alex", "https://exawww.mple.com/", false)]
     [InlineData("Post", "alex", "https://example.com/", false)]
     public void A_login_needs_the_same_name_username_and_host(string name, string username, string uri, bool duplicate) =>
         Assert.Equal(duplicate, VaultImport.DuplicateOf([Existing()])(Imported(name, username, uri)));

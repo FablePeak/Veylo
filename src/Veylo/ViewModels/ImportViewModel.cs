@@ -118,7 +118,12 @@ public sealed class ImportViewModel : ObservableObject
         try
         {
             await using var stream = await open();
-            _data = await ReadAsync(stream);
+            if (!Closed)
+            {
+                var data = await ReadAsync(stream);
+                if (Closed) CryptographicOperations.ZeroMemory(data);
+                else _data = data;
+            }
         }
         catch (ImportException refused)
         {
@@ -142,33 +147,38 @@ public sealed class ImportViewModel : ObservableObject
         Busy = true;
         Error = null;
         Touch();
+        // Closing the dialog can clear the original while the preview is being prepared.
+        var copy = data.ToArray();
         try
         {
-            // A copy: closing meanwhile clears the loaded file.
-            var copy = data.ToArray();
             var preview = await source.PreviewImportAsync(copy, NeedsPassword ? FilePassword : null);
-            CryptographicOperations.ZeroMemory(copy);
-            if (Closed) return;
-            Preview = preview;
-            Stage = ImportStage.Preview;
-            NeedsPassword = false;
-            FilePassword = "";
-            Forget();
+            if (!Closed)
+            {
+                Preview = preview;
+                Stage = ImportStage.Preview;
+                NeedsPassword = false;
+                FilePassword = "";
+                Forget();
+            }
         }
         catch (ImportException refused) when (refused.Error == ImportError.PasswordRequired)
         {
-            NeedsPassword = true;
+            if (!Closed) NeedsPassword = true;
         }
         catch (ImportException refused)
         {
-            Error = Text.ImportRefused(refused.Error);
+            if (!Closed) Error = Text.ImportRefused(refused.Error);
         }
         catch (Exception error)
         {
-            Error = Text.Failure(error);
+            if (!Closed) Error = Text.Failure(error);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(copy);
+            Busy = false;
         }
 
-        Busy = false;
         Count();
     }
 
@@ -282,19 +292,24 @@ public sealed class ImportViewModel : ObservableObject
 
     static async Task<byte[]> ReadAsync(Stream stream)
     {
-        var contents = new MemoryStream();
+        using var contents = new MemoryStream();
         var buffer = new byte[81_920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer)) > 0)
+        try
         {
-            if (contents.Length + read > VaultImport.MaxFileBytes) throw new ImportException(ImportError.TooLarge);
-            contents.Write(buffer, 0, read);
-        }
+            int read;
+            while ((read = await stream.ReadAsync(buffer)) > 0)
+            {
+                if (contents.Length + read > VaultImport.MaxFileBytes) throw new ImportException(ImportError.TooLarge);
+                contents.Write(buffer, 0, read);
+            }
 
-        var data = contents.ToArray();
-        CryptographicOperations.ZeroMemory(contents.GetBuffer());
-        CryptographicOperations.ZeroMemory(buffer);
-        return data;
+            return contents.ToArray();
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(contents.GetBuffer());
+            CryptographicOperations.ZeroMemory(buffer);
+        }
     }
 
     void Touch()

@@ -481,11 +481,12 @@
 
     SearchToken? Picked => Suggestions is { Count: > 0 } list ? list[Math.Min(Pick, list.Count - 1)] : null;
 
-    void Type(string text)
+    void Type(string text) => Reactive.Batch(() =>
     {
+        Dismissed = "";
         Pick = 0;
         Vault.SearchText = text;
-    }
+    });
 
     void SubmitSearch()
     {
@@ -521,7 +522,7 @@
             }
             else if (Vault.SearchText.Length > 0)
             {
-                Vault.SearchText = "";
+                Type("");
             }
             else if (Vault.Chips.Count > 0)
             {

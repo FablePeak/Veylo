@@ -23,6 +23,10 @@ public sealed class TempAttachments(string folder)
 
     public string Folder => folder;
 
+    // Demo and signed-in windows can run side by side. Neither should clean up the other's files.
+    public static TempAttachments ForWindow(string tempPath, bool demo) =>
+        new(Path.Combine(tempPath, "Veylo", demo ? "DemoAttachments" : "Attachments"));
+
     public static bool CanOpen(string fileName) => Openable.Contains(Path.GetExtension(SafeName(fileName)));
 
     /// <summary>A file name that stays inside the folder it is written to.</summary>

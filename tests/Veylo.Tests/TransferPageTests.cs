@@ -130,6 +130,39 @@ public sealed class TransferPageTests : IDisposable
 
         Assert.Contains(message, page.Text);
         Assert.False(page.Has("import-run"));
+        Assert.NotNull(_source.PreviewBuffer);
+        Assert.All(_source.PreviewBuffer, value => Assert.Equal(0, value));
+    }
+
+    sealed class ChosenFile() : MemoryStream(Encoding.UTF8.GetBytes(Csv))
+    {
+        public bool ReadStarted { get; private set; }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ReadStarted = true;
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public void Closing_while_choosing_a_file_prevents_reading_it()
+    {
+        var page = Page();
+        var importer = new Veylo.ViewModels.ImportViewModel(page.App, null);
+        var picker = new TaskCompletionSource<Stream>();
+        var loading = importer.LoadAsync("sample.csv", () => picker.Task);
+        importer.Close();
+        var stream = new ChosenFile();
+        picker.SetResult(stream);
+        page.WaitFor(() => loading.IsCompleted);
+
+        Assert.True(loading.IsCompletedSuccessfully);
+        Assert.False(stream.ReadStarted);
+        Assert.False(stream.CanRead);
+        Assert.Null(_source.PreviewBuffer);
+        Assert.Null(importer.Preview);
+        Assert.False(importer.Busy);
     }
 
     [Fact]

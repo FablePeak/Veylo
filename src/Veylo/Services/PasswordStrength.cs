@@ -11,6 +11,10 @@ public enum StrengthLevel
 /// <summary>A rough strength of a typed password, from its length and the kinds of characters in it.</summary>
 public static class PasswordStrength
 {
+    // A typed password that Watchtower flags must not be labelled fair or strong in the editor.
+    public static StrengthLevel ForEditor(string password) =>
+        Vault.Watchtower.IsWeak(password) ? StrengthLevel.Weak : Level(Bits(password));
+
     public static double Bits(string password)
     {
         var pool = 0;

@@ -14,6 +14,20 @@ public sealed class EditingServiceTests : IDisposable
     // Upstream BrowserLoginPrefillTests.
 
     [Fact]
+    public async Task Demo_cleanup_leaves_account_attachments_alone()
+    {
+        var account = TempAttachments.ForWindow(_folder, demo: false);
+        var demo = TempAttachments.ForWindow(_folder, demo: true);
+        var path = await account.WriteAsync("example.txt", [1]);
+        var sample = await demo.WriteAsync("example.txt", [2]);
+        demo.Clear();
+        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(sample));
+        account.Clear();
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
     public void The_full_address_of_the_front_tab_is_kept_and_the_name_cleaned()
     {
         var prefill = BrowserLoginPrefill.From(

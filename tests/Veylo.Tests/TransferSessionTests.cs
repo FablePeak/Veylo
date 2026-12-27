@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
+using Veylo.Crypto;
 using Veylo.Sessions;
 using Veylo.Vault;
 using Veylo.Vault.Tests;
@@ -15,6 +18,7 @@ public sealed class TransferSessionTests : IDisposable
     private readonly AccountStore _store;
 
     private Func<Received, int?> _refuse = static _ => null;
+    private string? _sync;
 
     public TransferSessionTests()
     {
@@ -36,7 +40,8 @@ public sealed class TransferSessionTests : IDisposable
 
         if (path.EndsWith("/sync", StringComparison.Ordinal))
         {
-            var key = TestCrypto.Key();
+            if (_sync is not null) return new Reply(200, _sync);
+            using var key = TestCrypto.Key();
             var payload = SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Stored login", "made-up-password")]);
             return new Reply(200, Encoding.UTF8.GetString(payload));
         }
@@ -109,6 +114,52 @@ public sealed class TransferSessionTests : IDisposable
 
         Assert.Equal(1, Imports(server));
         await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void Transfers_check_the_current_organization_permission_even_when_the_key_is_available() => UiThread.Run(async () =>
+    {
+        using var user = TestCrypto.Key();
+        using var team = TestCrypto.OrganizationKey();
+        using var rsa = RSA.Create(2048);
+        var payload = TestCrypto.Json(SampleVault.Payload(user, []));
+        var organization = new JsonObject
+        {
+            ["id"] = "team", ["name"] = "Team", ["type"] = 4,
+            ["permissions"] = new JsonObject { ["accessImportExport"] = true },
+            ["key"] = "4." + Convert.ToBase64String(rsa.Encrypt(team.Combined(), RSAEncryptionPadding.OaepSHA1)),
+        };
+        payload["profile"]!["privateKey"] = EncString.EncryptBytes(rsa.ExportPkcs8PrivateKey(), user).ToString();
+        payload["profile"]!["organizations"] = new JsonArray(organization);
+        _sync = payload.ToJsonString();
+        var (session, server) = await Resumed();
+        await using var lifetime = session;
+        var preview = Preview();
+        Assert.Single(session.TransferOrganizations);
+        Assert.True(await session.ImportAsync(preview.Items, preview.Folders, "team"));
+        Assert.Equal(0, (await session.ExportAsync(ExportFormat.Json, organizationId: "team")).Count);
+
+        organization["permissions"]!["accessImportExport"] = false;
+        _sync = payload.ToJsonString();
+        await session.RefreshAsync();
+        server.Requests.Clear();
+        Assert.Single(session.Organizations);
+        Assert.Empty(session.TransferOrganizations);
+        var export = await Assert.ThrowsAsync<SessionException>(() => session.ExportAsync(ExportFormat.Json, organizationId: "team"));
+        var import = await Assert.ThrowsAsync<SessionException>(() => session.ImportAsync(preview.Items, preview.Folders, "team"));
+        Assert.Equal(SessionError.NotAllowed, export.Error);
+        Assert.Equal(SessionError.NotAllowed, import.Error);
+        Assert.Empty(server.Requests);
+    });
+
+    [Fact]
+    public void Locking_while_building_an_export_discards_it() => UiThread.Run(async () =>
+    {
+        var (session, server) = await Resumed();
+        var pending = session.ExportAsync(ExportFormat.EncryptedJson, "test-only");
+        await session.DisposeAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        Assert.Empty(server.Requests);
     });
 
     [Fact]

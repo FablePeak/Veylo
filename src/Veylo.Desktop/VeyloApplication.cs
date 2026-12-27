@@ -25,7 +25,7 @@ sealed class VeyloApplication : Application
     protected override Node? CreateMainView()
     {
         var demo = System.Environment.GetCommandLineArgs().Contains("--demo");
-        var attachments = Attachments();
+        var attachments = TempAttachments.ForWindow(Path.GetTempPath(), demo);
         // Copies left by a run that did not end by locking.
         attachments.Clear();
         var model = new AppModel(demo ? DemoServices(attachments) : Services(attachments));
@@ -89,7 +89,7 @@ sealed class VeyloApplication : Application
         StartAtLogin = StartAtLogin(),
     };
 
-    internal static TempAttachments Attachments() => new(Path.Combine(Path.GetTempPath(), "Veylo", "Attachments"));
+    internal static TempAttachments Attachments() => TempAttachments.ForWindow(Path.GetTempPath(), demo: false);
 
     // The host lies beside the app.
     static PipeBrowserChannel? BrowserChannel() =>

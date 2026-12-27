@@ -81,7 +81,9 @@ public static class VaultSearch
         where T : class
     {
         var wanted = TextFold.Fold(typed);
-        return candidates.FirstOrDefault(c => TextFold.Fold(name(c)) == wanted)
+        return candidates.FirstOrDefault(c => name(c) == typed)
+            ?? candidates.FirstOrDefault(c => string.Equals(name(c), typed, StringComparison.OrdinalIgnoreCase))
+            ?? candidates.FirstOrDefault(c => TextFold.Fold(name(c)) == wanted)
             ?? candidates.FirstOrDefault(c => TextFold.Fold(name(c)).StartsWith(wanted, StringComparison.Ordinal))
             ?? candidates.FirstOrDefault(c => TextFold.Fold(name(c)).Contains(wanted, StringComparison.Ordinal));
     }
@@ -143,6 +145,21 @@ public static class VaultSearch
         }
 
         var on = filters.Tokens.ToHashSet();
+        // Enter accepts the first suggestion. Prefer the spelling the user typed, just as Space does.
+        var named = SearchToken.Read(last);
+        if (named is SearchToken.Folder or SearchToken.InVault)
+        {
+            var spelling = named.Text;
+            var exact = candidates.FirstOrDefault(c => c == named)
+                ?? candidates.FirstOrDefault(c => string.Equals(c.Text, spelling, StringComparison.OrdinalIgnoreCase));
+            if (exact is not null)
+            {
+                // Repeating the active folder must not select its next near match.
+                on.Remove(exact);
+                candidates = candidates.Where(c => c != exact).Prepend(exact);
+            }
+        }
+
         return [.. candidates.Where(c => !on.Contains(c) && Plain(c.Text).StartsWith(typed, StringComparison.Ordinal)).Take(8)];
 
         static string Plain(string text) => TextFold.Fold(text).Replace("\"", "");

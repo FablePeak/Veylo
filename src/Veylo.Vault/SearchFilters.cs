@@ -149,11 +149,10 @@ public closed record SearchToken
     /// <summary>One word as a token, or null when it is plain search text.</summary>
     public static SearchToken? Read(string word)
     {
-        if (word.Length > 1 && word[0] == '#') return new Folder(word[1..]);
-
-        var colon = word.IndexOf(':');
+        var shorthand = word.StartsWith('#');
+        var colon = shorthand ? 0 : word.IndexOf(':');
         if (colon < 0) return null;
-        var key = word[..colon].ToLowerInvariant();
+        var key = shorthand ? "folder" : word[..colon].ToLowerInvariant();
         var value = word[(colon + 1)..];
         if (value.Length >= 2 && value[0] == '"' && value[^1] == '"') value = value[1..^1];
         var plain = value.ToLowerInvariant().Replace("-", "").Replace("_", "");

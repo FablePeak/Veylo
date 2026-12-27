@@ -34,6 +34,17 @@ public sealed class EditingPageTests : IDisposable
     });
 
     [Fact]
+    public void The_editor_does_not_rate_a_watchtower_weak_password_as_fair()
+    {
+        var page = Page();
+        page.Choose("new-item", "Login");
+        page.Type("editor-password", "  sample  ");
+        Assert.Contains("Weak", page.ById("editor-strength").TextContent);
+        page.Type("editor-password", "longer-Example-2026");
+        Assert.Contains("Very strong", page.ById("editor-strength").TextContent);
+    }
+
+    [Fact]
     public void Creating_a_login_saves_what_was_typed()
     {
         var page = Page();

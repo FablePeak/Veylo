@@ -96,7 +96,7 @@
                     }
                     @if (Editor.Password.Length > 0)
                     {
-                        <text class="hint">@T.Strength: @T.StrengthName(PasswordStrength.Level(PasswordStrength.Bits(Editor.Password)))</text>
+                        <text class="hint" id="editor-strength">@T.Strength: @T.StrengthName(PasswordStrength.ForEditor(Editor.Password))</text>
                     }
 
                     <text class="label">@T.Label(FieldLabel.AuthenticatorKey)</text>

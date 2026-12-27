@@ -27,6 +27,11 @@ public static class Csv
                 }
                 else
                 {
+                    if (i + 1 < text.Length && text[i + 1] is not (',' or '\r' or '\n'))
+                    {
+                        throw new ImportException(ImportError.Unsupported);
+                    }
+
                     quoted = false;
                 }
 
@@ -36,6 +41,7 @@ public static class Csv
             switch (c)
             {
                 case '"':
+                    if (field.Length != 0) throw new ImportException(ImportError.Unsupported);
                     quoted = true;
                     break;
                 case ',':
@@ -59,7 +65,8 @@ public static class Csv
             }
         }
 
-        if (field.Length > 0 || row.Count > 0)
+        if (quoted) throw new ImportException(ImportError.Unsupported);
+        if (field.Length > 0 || row.Count > 0 || text.EndsWith('"'))
         {
             row.Add(field.ToString());
             rows.Add(row);

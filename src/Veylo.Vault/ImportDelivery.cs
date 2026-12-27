@@ -22,12 +22,23 @@ public static class ImportDelivery
     /// half imported.
     /// </summary>
     /// <exception cref="ImportDeliveryException">A batch was not confirmed; nothing after it was sent.</exception>
-    public static async Task SendAsync(IReadOnlyList<(byte[] Body, int Count)> batches, Func<byte[], Task> deliver)
+    public static async Task SendAsync(
+        IReadOnlyList<(byte[] Body, int Count)> batches, Func<byte[], Task> deliver, Action? beforeSend = null)
     {
         var confirmed = 0;
         var total = batches.Sum(batch => batch.Count);
         foreach (var (body, count) in batches)
         {
+            // If permission changes between batches, none of the remaining items were sent.
+            try
+            {
+                beforeSend?.Invoke();
+            }
+            catch (Exception error) when (confirmed > 0)
+            {
+                throw new ImportDeliveryException(confirmed, 0, total - confirmed, error);
+            }
+
             try
             {
                 await deliver(body);

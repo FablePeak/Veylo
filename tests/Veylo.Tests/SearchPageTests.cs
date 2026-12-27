@@ -144,6 +144,66 @@ public sealed class SearchPageTests : IDisposable
     }
 
     [Fact]
+    public void Dismissing_suggestions_only_applies_to_the_current_edit()
+    {
+        var page = Open();
+        page.Type("vault-search", "is:f");
+        Assert.True(page.Has("search-suggestions"));
+        page.Window.TypeKey(PhysicalKey.Escape);
+        page.Settle();
+        Assert.False(page.Has("search-suggestions"));
+        Assert.Equal("is:f", SearchBox(page));
+        page.Window.TypeKey(PhysicalKey.Escape);
+        page.Settle();
+        Assert.Empty(SearchBox(page));
+
+        page.Type("vault-search", "is:f");
+        Assert.True(page.Has("search-suggestions"));
+        page.Window.TypeKey(PhysicalKey.Enter);
+        page.Settle();
+        Assert.Equal(["Gitea"], Names(page));
+    }
+
+    [Theory]
+    [InlineData("folder:\"Home Office\" ")]
+    [InlineData("#\"Home Office\" ")]
+    public void Quoted_folder_filters_accept_spaces_in_both_forms(string query)
+    {
+        _source.Folders = [new Grouping("home", "Home Office")];
+        Add("Desktop", "test", "https://desk.example.test", folder: "Home Office");
+        var page = Open();
+        page.Type("vault-search", query);
+        Assert.Equal("Home Office", page.App.Filters.Folder);
+        Assert.Equal(["Desktop"], Names(page));
+    }
+
+    [Theory]
+    [InlineData("folder:Đá ")]
+    [InlineData("folder:Đá")]
+    public void A_folder_spelled_exactly_wins_over_a_name_with_different_accents(string query)
+    {
+        _source.Folders = [new Grouping("a", "Da"), new Grouping("b", "Đá")];
+        Add("Skin", "test", "https://one.example.test", folder: "Da");
+        Add("Stone", "test", "https://two.example.test", folder: "Đá");
+        var page = Open();
+        page.Type("vault-search", query);
+        if (!query.EndsWith(' '))
+        {
+            page.Window.TypeKey(PhysicalKey.Enter);
+            page.Settle();
+        }
+
+        Assert.Equal("Đá", page.App.Filters.Folder);
+        Assert.Equal(["Stone"], Names(page));
+
+        page.Type("vault-search", "#đá");
+        page.Window.TypeKey(PhysicalKey.Enter);
+        page.Settle();
+        Assert.Equal("Đá", page.App.Filters.Folder);
+        Assert.Equal(["Stone"], Names(page));
+    }
+
+    [Fact]
     public void A_half_typed_token_offers_filters()
     {
         var page = Open();

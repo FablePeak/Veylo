@@ -18,14 +18,14 @@ public sealed class DesignPageTests : IDisposable
 
     public void Dispose() => _page?.Dispose();
 
-    PageHost Open(bool motion = false)
+    PageHost Open(bool motion = false, string culture = "en-US")
     {
         var app = new AppModel(new AppServices
         {
             DemoSources = [_source],
             Time = _time,
             Clipboard = _clipboard,
-            SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+            SystemCulture = System.Globalization.CultureInfo.GetCultureInfo(culture),
         });
         app.Start();
         return _page = new PageHost(app, motion: motion);
@@ -65,6 +65,72 @@ public sealed class DesignPageTests : IDisposable
         Assert.Contains("Servers 1", entries);
         Assert.True(Array.IndexOf(entries, "Watchtower") < Array.IndexOf(entries, "Folders"));
         Assert.Equal("Trash", entries[^1]);
+    }
+
+    [Theory]
+    [InlineData("en-US", "Favorites", true)]
+    [InlineData("vi-VN", "Yêu thích", true)]
+    [InlineData("vi-VN", "Yêu thích", false)]
+    public void One_click_switches_from_a_folder_to_favorites_even_when_the_rows_are_identical(
+        string culture, string favorites, bool motion)
+    {
+        const string folder = "Veylo QA A19C";
+        const string note = "Veylo QA 7D56-A19C";
+        _source.Folders = [new Grouping("qa", folder) { AccountId = _source.Account.Id }];
+        for (var i = 0; i < 285; i++) Login($"Account {i}");
+        _source.Add(new VaultItem
+        {
+            Id = "note", AccountId = _source.Account.Id, Kind = ItemKind.Note,
+            Name = note, FolderId = "qa", FolderName = folder, Favorite = true,
+            Archived = DateTimeOffset.UnixEpoch,
+        });
+        var page = Open(motion, culture);
+        page.Click(page.Entry(page.App.Text.Archive));
+        page.Select(note);
+        page.Choose("more-actions", page.App.Text.Unarchive);
+        Assert.Empty(page.RowNames());
+        Assert.False(page.Has("record-name"));
+
+        for (var i = 0; i < 6; i++)
+        {
+            page.Click(page.Entry(folder), KeyModifiers.None);
+            Assert.Equal(folder, page.ById("list-title").TextContent);
+            Assert.True(page.Has("delete-folder"));
+            Assert.Equal([note], page.RowNames());
+            if (i == 2) page.Select(note);
+
+            if (i == 1)
+            {
+                var label = PageHost.Descendants(page.Entry(folder)).First(e => e.HasClass("sidebar-name"));
+                var bounds = label.GetBoundingClientRect();
+                page.Pointer(RawPointerEventType.Move, new Point(bounds.X + 8, bounds.Y + 8), PointerButtons.None, PointerButtons.None);
+                page.WaitFor(() => page.All().Any(e => e.HasClass("aw-tooltip") && e.TextContent == folder));
+            }
+
+            var entry = page.Entry(favorites);
+            var target = (i / 2) switch
+            {
+                0 => entry,
+                1 => PageHost.Descendants(entry).First(e => e.HasClass("sidebar-name")),
+                _ => PageHost.Descendants(entry).First(e => e.HasClass("sidebar-count")),
+            };
+            var box = target.GetBoundingClientRect();
+            var at = new Point(box.X + box.Width / 2, box.Y + box.Height / 2);
+            page.Pointer(RawPointerEventType.Move, at, PointerButtons.None, PointerButtons.None);
+            page.Pointer(RawPointerEventType.Down, at, PointerButtons.Left, PointerButtons.Left);
+            if (i % 2 == 1)
+            {
+                _source.Entries[^1] = _source.Entries[^1] with { };
+                _source.Change();
+                page.Settle();
+            }
+            page.Pointer(RawPointerEventType.Up, at, PointerButtons.Left, PointerButtons.None);
+
+            Assert.Equal(favorites, page.ById("list-title").TextContent);
+            Assert.False(page.Has("delete-folder"));
+            Assert.Equal([note], page.RowNames());
+            if (i >= 2) Assert.Equal(note, page.ById("record-name").TextContent);
+        }
     }
 
     [Fact]

@@ -286,6 +286,26 @@ public class ImportExportTests
     }
 
     [Fact]
+    public async Task Stopping_before_the_next_request_preserves_the_confirmed_count()
+    {
+        var requests = 0;
+        var error = await Assert.ThrowsAsync<ImportDeliveryException>(() => ImportDelivery.SendAsync(
+            [([1], 5), ([2], 3), ([3], 2)],
+            _ =>
+            {
+                requests++;
+                return Task.CompletedTask;
+            },
+            beforeSend: () =>
+            {
+                if (requests > 0) throw new UnauthorizedAccessException();
+            }));
+
+        Assert.Equal(1, requests);
+        Assert.Equal((5, 0, 5), (error.Confirmed, error.Uncertain, error.NotSent));
+    }
+
+    [Fact]
     public async Task Delivery_sends_each_batch_once_in_order()
     {
         List<byte[]> bodies = [];

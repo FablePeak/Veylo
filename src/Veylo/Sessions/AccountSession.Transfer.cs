@@ -21,21 +21,42 @@ public sealed partial class AccountSession
     /// The personal vault, or an organization's, as a file. It is made from the synced, still encrypted payload, so
     /// that it holds what the server holds. Attachments and the Trash are left out.
     /// </summary>
-    public Task<ExportFile> ExportAsync(ExportFormat format, string? filePassword = null, string? organizationId = null)
+    public async Task<ExportFile> ExportAsync(ExportFormat format, string? filePassword = null, string? organizationId = null)
+    {
+        CheckTransfer(organizationId);
+        var data = _payload;
+        if (data.Length == 0) throw new SessionException(SessionError.Offline);
+        var file = await WithKeyCopyAsync(_userKey, key => VaultExport.File(data, key, format, filePassword, organizationId));
+        try
+        {
+            CheckTransfer(organizationId);
+            return file;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(file.Data);
+            throw;
+        }
+    }
+
+    // A sync can revoke permission while the dialog is open or the background work is running.
+    private void CheckTransfer(string? organizationId)
     {
         _closed.ThrowIfCancellationRequested();
-        var data = _payload;
-        return data.Length == 0
-            ? Task.FromException<ExportFile>(new SessionException(SessionError.Offline))
-            : WithKeyCopyAsync(_userKey, key => VaultExport.File(data, key, format, filePassword, organizationId));
+        if (organizationId is not null && !TransferOrganizations.Any(group => group.Id == organizationId))
+        {
+            throw new SessionException(SessionError.NotAllowed);
+        }
     }
 
     /// <summary>Reads an import file. An account-encrypted export of this account is opened with its key.</summary>
     /// <exception cref="ImportException">The file cannot be imported.</exception>
-    public Task<ImportPreview> PreviewImportAsync(byte[] data, string? password = null)
+    public async Task<ImportPreview> PreviewImportAsync(byte[] data, string? password = null)
     {
         _closed.ThrowIfCancellationRequested();
-        return WithKeyCopyAsync(_userKey, key => VaultImport.Preview(data, password, key));
+        var preview = await WithKeyCopyAsync(_userKey, key => VaultImport.Preview(data, password, key));
+        _closed.ThrowIfCancellationRequested();
+        return preview;
     }
 
     /// <summary>
@@ -47,16 +68,16 @@ public sealed partial class AccountSession
     public async Task<bool> ImportAsync(
         IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders, string? organizationId = null)
     {
+        CheckTransfer(organizationId);
         var client = Client();
         var target = organizationId is null
             ? _userKey
             : _keyring?.Key(organizationId, null) ?? throw new SessionException(SessionError.NotAllowed);
         var bodies = await WithKeyCopyAsync(target, key => VaultImport.Bodies(items, folders, key, organizationId));
-        // Locked while it was being encrypted: nothing is sent.
-        _closed.ThrowIfCancellationRequested();
         await ImportDelivery.SendAsync(bodies, body => organizationId is null
             ? client.ImportCiphersAsync(body, _closed)
-            : client.ImportOrganizationCiphersAsync(body, organizationId, _closed));
+            : client.ImportOrganizationCiphersAsync(body, organizationId, _closed),
+            beforeSend: () => CheckTransfer(organizationId));
         try
         {
             await RefreshAsync();

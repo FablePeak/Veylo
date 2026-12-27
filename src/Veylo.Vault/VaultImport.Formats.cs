@@ -11,7 +11,7 @@ public static partial class VaultImport
     internal const int MaxUnpackedBytes = 64 * 1024 * 1024;
 
     private static JsonObject LoginItem(
-        string name, string uri, string username, string password, string totp = "", string notes = "",
+        string name, IReadOnlyList<string> addresses, string username, string password, string totp = "", string notes = "",
         bool favorite = false, IReadOnlyList<(string Name, string Value, bool Hidden)>? fields = null)
     {
         var login = new JsonObject { ["username"] = username, ["password"] = password };
@@ -20,7 +20,7 @@ public static partial class VaultImport
             login["totp"] = totp;
         }
 
-        var uris = uri.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var uris = addresses.Select(site => site.Trim()).Where(site => site.Length > 0).ToArray();
         if (uris.Length > 0)
         {
             login["uris"] = new JsonArray([.. uris.Select(site => (JsonNode)new JsonObject { ["uri"] = site, ["match"] = null })]);
@@ -29,7 +29,7 @@ public static partial class VaultImport
         var item = new JsonObject
         {
             ["type"] = (int)CipherKind.Login,
-            ["name"] = name.Length == 0 ? Host(uri) ?? "--" : name,
+            ["name"] = name.Length == 0 ? Host(uris.FirstOrDefault() ?? "") ?? "--" : name,
             ["login"] = login,
             ["favorite"] = favorite,
             ["reprompt"] = 0,
@@ -148,7 +148,7 @@ public static partial class VaultImport
                 {
                     case "login" or "":
                         item = LoginItem(
-                            Value("name"), Value("login_uri"), Value("login_username"), Value("login_password"),
+                            Value("name"), Value("login_uri").Split(','), Value("login_username"), Value("login_password"),
                             Value("login_totp"), Value("notes"));
                         break;
                     case "note":
@@ -186,7 +186,7 @@ public static partial class VaultImport
         {
             format = ImportFormat.SafariCsv; // Apple Passwords and Safari: Title,URL,Username,Password,Notes,OTPAuth
             items.AddRange(table.Rows.Select(row => new ImportedItem(LoginItem(
-                table.Value(row, "title"), table.Value(row, "url"), table.Value(row, "username"),
+                table.Value(row, "title"), [table.Value(row, "url")], table.Value(row, "username"),
                 table.Value(row, "password"), table.Value(row, "otpauth"), table.Value(row, "notes")))));
         }
         else if ((table.Has("httprealm") || table.Has("formactionorigin")) && table.Has("url"))
@@ -199,7 +199,7 @@ public static partial class VaultImport
                 if (!url.StartsWith("chrome://", StringComparison.Ordinal))
                 {
                     items.Add(new ImportedItem(LoginItem(
-                        Host(url) ?? url, url, table.Value(row, "username"), table.Value(row, "password"))));
+                        Host(url) ?? url, [url], table.Value(row, "username"), table.Value(row, "password"))));
                 }
             }
         }
@@ -210,7 +210,7 @@ public static partial class VaultImport
             {
                 var note = table.Value(row, "note");
                 items.Add(new ImportedItem(LoginItem(
-                    table.Value(row, "name"), table.Value(row, "url"), table.Value(row, "username"),
+                    table.Value(row, "name"), [table.Value(row, "url")], table.Value(row, "username"),
                     table.Value(row, "password"), notes: note.Length == 0 ? table.Value(row, "notes") : note)));
             }
         }
@@ -243,7 +243,7 @@ public static partial class VaultImport
                 var item = Value("url") == "http://sn"
                     ? NoteItem(Value("name"), Value("extra"), Value("fav") == "1")
                     : LoginItem(
-                        Value("name"), Value("url"), Value("username"), Value("password"), Value("totp"), Value("extra"),
+                        Value("name"), [Value("url")], Value("username"), Value("password"), Value("totp"), Value("extra"),
                         Value("fav") == "1");
                 items.Add(new ImportedItem(item, folder));
             }
@@ -275,7 +275,7 @@ public static partial class VaultImport
 
                 items.Add(new ImportedItem(
                     LoginItem(
-                        Value("name"), Value("url"), username.Length > 0 ? username : email, Value("password"),
+                        Value("name"), [Value("url")], username.Length > 0 ? username : email, Value("password"),
                         Value("totp"), Value("note"), fields: extra),
                     folder));
             }
@@ -297,7 +297,7 @@ public static partial class VaultImport
 
                 items.Add(new ImportedItem(
                     LoginItem(
-                        Value("title"), Value("url"), Value("username"), Value("password"), Value("otpsecret"),
+                        Value("title"), [Value("url")], Value("username"), Value("password"), Value("otpsecret"),
                         Value("note"), fields: extra),
                     Folder(Value("category"), folders)));
             }
@@ -306,7 +306,7 @@ public static partial class VaultImport
         {
             format = ImportFormat.OnePasswordCsv; // Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes
             items.AddRange(table.Rows.Where(row => !IsFlag(table.Value(row, "archived"))).Select(row => new ImportedItem(LoginItem(
-                table.Value(row, "title"), table.Value(row, "url"), table.Value(row, "username"),
+                table.Value(row, "title"), [table.Value(row, "url")], table.Value(row, "username"),
                 table.Value(row, "password"), table.Value(row, "otpauth"), table.Value(row, "notes"),
                 IsFlag(table.Value(row, "favorite"))))));
         }
@@ -408,9 +408,10 @@ public static partial class VaultImport
             foreach (var field in section["fields"].Objects())
             {
                 var value = field["value"] as JsonObject ?? [];
-                if (value["totp"].Text() is { } code && totp.Length == 0)
+                if (value["totp"].Text() is { Length: > 0 } code)
                 {
-                    totp = code;
+                    if (totp.Length == 0) totp = code;
+                    else extra.Add((field["title"].Text() ?? "One-time password", code, true));
                     continue;
                 }
 
@@ -436,23 +437,32 @@ public static partial class VaultImport
         }
 
         var urls = overview["urls"].Objects().Select(url => url["url"].Text()).OfType<string>().ToList();
-        var address = urls.Count > 0 ? string.Join(',', urls) : overview["url"].Text() ?? "";
         switch (raw["categoryUuid"].Text())
         {
             case "001" or "005": // Login, Password
-                return LoginItem(title, address, username, password, totp, notes, favorite, extra);
+                if (urls.Count == 0) urls.Add(overview["url"].Text() ?? "");
+                return LoginItem(title, urls, username, password, totp, notes, favorite, extra);
             case "003": // Secure Note
-                return NoteItem(title, notes, favorite);
+                break;
             default:
-                // Other kinds keep their fields as text in a secure note, as Bitwarden's importer does for unknowns.
-                if (extra.Count == 0 && notes.Length == 0)
+                if (extra.Count == 0 && notes.Length == 0 && totp.Length == 0 && password.Length == 0)
                 {
                     return null;
                 }
 
-                var lines = new[] { notes }.Concat(extra.Select(field => $"{field.Name}: {field.Value}"));
-                return NoteItem(title, string.Join('\n', lines.Where(line => line.Length > 0)), favorite);
+                break;
         }
+
+        // Keep concealed values in hidden fields, even for categories that become secure notes.
+        if (password.Length > 0) extra.Add(("Password", password, true));
+        if (totp.Length > 0) extra.Add(("One-time password", totp, true));
+        var note = NoteItem(title, notes, favorite);
+        if (extra.Count > 0)
+        {
+            note["fields"] = new JsonArray([.. extra.Select(field => (JsonNode)Field(field.Name, field.Value, field.Hidden))]);
+        }
+
+        return note;
     }
 
     /// <summary><c>export.data</c> of the zip file, held in memory. Nothing is written to disk.</summary>

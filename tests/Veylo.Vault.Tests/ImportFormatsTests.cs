@@ -9,6 +9,67 @@ namespace Veylo.Vault.Tests;
 /// </summary>
 public class ImportFormatsTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("\r\n")]
+    public void The_last_csv_password_keeps_its_spaces(string ending)
+    {
+        var preview = ImportFiles.Preview("\uFEFFname,url,username,password\nMail,https://mail.test,alex,  sample  " + ending);
+        Assert.Equal("  sample  ", (string?)ImportFiles.Login(Assert.Single(preview.Items))["password"]);
+    }
+
+    [Fact]
+    public void A_browser_url_with_a_comma_is_one_address()
+    {
+        var preview = ImportFiles.Preview("name,url,username,password\nMail,\"https://mail.test/a,b\",alex,sample");
+        var item = Assert.Single(preview.Items);
+        Assert.Equal("https://mail.test/a,b", item.Website);
+        Assert.Single(ImportFiles.Login(item)["uris"]!.AsArray());
+    }
+
+    [Fact]
+    public void Bitwarden_csv_can_still_list_several_addresses()
+    {
+        var preview = ImportFiles.Preview("name,type,login_uri\nMail,login,\"https://a.test, https://b.test\"");
+        var login = ImportFiles.Login(Assert.Single(preview.Items));
+        Assert.Equal(["https://a.test", "https://b.test"], login["uris"]!.AsArray().Select(uri => (string?)uri!["uri"]));
+    }
+
+    [Fact]
+    public void Damaged_files_are_refused_instead_of_changing_passwords()
+    {
+        const string start = "name,url,username,password\nMail,https://mail.test,alex,";
+        Assert.Equal(ImportError.Unsupported, ImportFiles.Refusal([.. Utf8(start), 0xff]));
+        Assert.Equal(ImportError.Unsupported, ImportFiles.Refusal(start + "\"unfinished\nOther,https://other.test,alex,sample"));
+        Assert.Equal(ImportError.Unsupported, ImportFiles.Refusal(start + "a\"b\"c"));
+        Assert.Equal(ImportError.Unsupported, ImportFiles.Refusal(start + "\"a\"b"));
+    }
+
+    [Fact]
+    public void One_pux_keeps_concealed_fields_hidden_on_notes_and_other_categories()
+    {
+        var data = Utf8("""
+            {"accounts":[{"vaults":[{"items":[
+              {"categoryUuid":"003","details":{"notesPlain":"text","sections":[{"fields":[{"title":"PIN","value":{"concealed":"0420"}}]}]}},
+              {"categoryUuid":"999","details":{"sections":[{"fields":[{"title":"PIN","value":{"concealed":"0420"}}]}]}},
+              {"categoryUuid":"001","overview":{"urls":[{"url":"https://a.test/a,b"},{"url":"https://b.test"}]}}
+            ]}]}]}
+            """);
+        var preview = VaultImport.Preview(ImportFiles.Zip(("export.data", data)));
+        Assert.Equal(3, preview.Items.Count);
+        foreach (var item in preview.Items.Take(2))
+        {
+            Assert.Equal(2, item.Type);
+            Assert.DoesNotContain("0420", (string?)item.Json["notes"] ?? "");
+            var field = Assert.Single(item.Json["fields"]!.AsArray());
+            Assert.Equal(1, (int)field!["type"]!);
+            Assert.Equal("0420", (string?)field["value"]);
+        }
+
+        var login = ImportFiles.Login(preview.Items[2]);
+        Assert.Equal(["https://a.test/a,b", "https://b.test"], login["uris"]!.AsArray().Select(uri => (string?)uri!["uri"]));
+    }
+
     [Fact]
     public void LastPass()
     {

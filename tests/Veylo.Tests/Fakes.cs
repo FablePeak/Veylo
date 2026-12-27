@@ -127,8 +127,11 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         return Task.FromResult(ExportResult with { Data = [.. ExportResult.Data] });
     }
 
+    public byte[]? PreviewBuffer { get; private set; }
+
     public Task<ImportPreview> PreviewImportAsync(byte[] data, string? password = null)
     {
+        PreviewBuffer = data;
         try
         {
             return Task.FromResult(VaultImport.Preview(data, password));
