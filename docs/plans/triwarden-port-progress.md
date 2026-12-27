@@ -2,6 +2,40 @@
 
 Plan: [triwarden-port.md](triwarden-port.md). One section per phase.
 
+## Verification update (2026-12-27)
+
+The dated phase entries below describe earlier builds. These results supersede the corresponding gaps.
+
+- **Bitwarden US** at `76e4b5b`. An isolated Windows test session covered sign-in, refresh, sync, secure note creation, editing, trash, restore and permanent deletion. A text Send was created, edited, read anonymously and deleted. The tester confirmed the expected text in Edge InPrivate. A subsequent sync confirmed removal of the synthetic records. The free account returned HTTP 400 with a Premium requirement for both attachment and file Send uploads. The later streaming changes were tested locally.
+- **Windows demo**. Clipboard history exclusion, timed clearing, an independently generated QR image imported from the clipboard, and saving the resulting login worked. **Open defect** — the displayed OTP and countdown stopped updating even as Copy returned a new code after rollover. The development window with 1,001 logins reported zero dropped frames across 257 frames of scrolling, with a frame time p95 of 12.965 ms.
+- **Native AOT probes**. SSH key export and reparse preserved the fingerprint. Loopback TLS accepted the configured CA and custom header, and rejected a wrong CA, wrong host and expired certificate. The public breach check returned a hit for a synthetic example. The two-factor directory returned 1,654 domains. Generated vaults took 33–73 ms for 1,000 items and 305–409 ms for 10,000 items over four decodes each before the allocation changes.
+- **Still open**. Live file transfers with an entitled account, Vaultwarden versions, SSO, real-account Windows Hello unlock and lock/resume, account administration, cross-client import/export, Firefox and real-site extension behavior remain unverified in this pass.
+
+### Allocation and pause measurements
+
+Run `dotnet publish eng/Veylo.GcProbe -c Release -r win-x64 -o artifacts/gc-probe` and then `./artifacts/gc-probe/Veylo.GcProbe.exe`. The probe warms up for 50 decodes, then replaces a 250-login synthetic vault 1,800 times, keeping the previous vault alive until the next is ready. It samples the last completed GC's nonzero pause durations after each decode. It does not force collections. Multiple collections between samples may be missed. This measures the decoder separately from window rendering and network latency.
+
+Medians of five interleaved Windows x64 runs for each build, using the same Native AOT settings and workload.
+
+| Metric | Before heap changes | After |
+| --- | ---: | ---: |
+| Allocated bytes per decode on the calling thread | 3,688,621 | 1,758,992 |
+| Sampled GC pause p99 | 5.202 ms | 3.334 ms |
+| Range of run p99 values | 4.135–6.179 ms | 2.833–5.664 ms |
+| Sum of sampled pauses per run | 2,341.75 ms | 680.86 ms |
+| Gen 0 / 1 / 2 collection counts | 1,042 / 970 / 285 | 505 / 505 / 0 |
+| Elapsed time | 11.88 s | 8.01 s |
+
+The decoder now avoids splitting each encrypted field into strings and copying Base64 results. It sizes JSON dictionaries once, reuses unchanged field names and skips empty collections and redundant login record copies. File transfer buffers are 64 KiB. Uploads above 8 MiB and unknown-length uploads use private, delete-on-close encrypted files. Downloads are authenticated before the output file is opened. A legacy attachment using the item's V2 key still needs a whole-buffer COSE operation. Preview decoding is serialized and capped at 4,194,304 pixels per image. Larger files still transfer with a file icon.
+
+### Windows x64 transfer and packaging checks
+
+| Run | Result |
+| --- | --- |
+| Native AOT loopback HTTP, 96 MiB managed heap limit | A 499 MiB multipart Send peaked at 20.7 MiB working set. A simulated blob PUT of 500 MiB peaked at 19.5 MiB. Both downloaded files matched their source SHA-256. Earlier IPv4 test connections intermittently reset. The final runs used an IPv6 loopback listener with no proxy. |
+| Published demo, 499 MiB Send, Windows Open and Save As dialogs | 87.9 MiB working set after startup, 154.3 MiB peak through selection and 170.2 MiB peak through saving. Final working set 145.4 MiB. The saved file matched its source SHA-256. This includes the Windows shell dialogs and excludes a live account and network transfer. The earlier 2,009 MiB and 1,509 MiB peaks were standalone array tests. |
+| Single executable | 24,536,576 bytes (23.40 MiB), down from 31,739,392 bytes for the streaming build before size tuning and 29,486,592 bytes for the 0.1.0 download. The compressed host round-trip, host protocol check, native QR checks and demo startup and shutdown passed. The package optimizes for size and disables managed stack traces in Release publishes. |
+
 ## Phase 0: Foundation and technical gates
 
 **Status (2026-12-26): G1, G2, G3, G5, G6 and G7 passed. G4 has not been run** (deferred by the user to Phase 8).
@@ -787,9 +821,8 @@ The user approved these terms on 2026-12-26.
 
 ### Not verified
 
-- Against a real server: creating, editing and deleting a Send, the upload of a file, the download and decryption of a file Send, and **opening the link in a browser that is not signed in** (the plan's second "Done when").
-- In the running app: the system's file dialogs, "Open link", and copying (the tests cover them headless).
-- A file near the 500 MB limit; it is read into memory as a whole.
+- File Send upload and download against a live server, including opening the file link as an anonymous recipient. See the verification update above for the text Send and local large-file tests.
+- The Send page's "Open link" and copy controls in a live account.
 
 ### For later phases
 

@@ -25,7 +25,8 @@ $hostProgram = Join-Path $Output 'host/Veylo.BrowserHost.exe'
 dotnet publish (Join-Path $root 'src/Veylo.BrowserHost') -c Release -r win-x64 -o (Split-Path $hostProgram) "-p:Version=$Version" |
     Tee-Object $log
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish of the browser host failed with exit code $LASTEXITCODE." }
-dotnet publish (Join-Path $root 'src/Veylo.Desktop') -c Release -r win-x64 -o $folder "-p:Version=$Version" "-p:BrowserHostProgram=$hostProgram" |
+$packed = Join-Path $Output 'host/Veylo.BrowserHost.exe.gz'
+dotnet publish (Join-Path $root 'src/Veylo.Desktop') -c Release -r win-x64 -o $folder "-p:Version=$Version" "-p:BrowserHostProgram=$hostProgram" "-p:PackedHostCheck=$packed" |
     Tee-Object $log -Append
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
 
@@ -34,8 +35,19 @@ $program = Join-Path $folder 'Veylo.Desktop.exe'
 $beside = Get-ChildItem $folder -Recurse -File | Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -ne $program }
 if ($beside) { throw "Unexpected files: $($beside.Name -join ', ')" }
 $latin = [Text.Encoding]::Latin1
+$source = [IO.File]::OpenRead($packed)
+try {
+    $gzip = [IO.Compression.GZipStream]::new($source, [IO.Compression.CompressionMode]::Decompress)
+    try {
+        if ((Get-FileHash -InputStream $gzip).Hash -ne (Get-FileHash $hostProgram).Hash) {
+            throw 'The packed browser host differs from the published host.'
+        }
+    }
+    finally { $gzip.Dispose() }
+}
+finally { $source.Dispose() }
 $inside = $latin.GetString([IO.File]::ReadAllBytes($program)).Contains(
-    $latin.GetString([IO.File]::ReadAllBytes($hostProgram)), [StringComparison]::Ordinal)
+    $latin.GetString([IO.File]::ReadAllBytes($packed)), [StringComparison]::Ordinal)
 if (-not $inside) { throw 'The program does not carry the browser host.' }
 foreach ($file in $program, $hostProgram) {
     $needed = [regex]::Matches([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)),

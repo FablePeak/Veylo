@@ -62,8 +62,8 @@ public sealed record CipherFingerprint(
                 revision, cipher.Type, cipher.Name, cipher.Data, cipher.OrganizationId, cipher.Key,
                 cipher.OrganizationId is { } organization ? organizationKeys.GetValueOrDefault(organization) : null,
                 cipher.FolderId,
-                string.Join(',', cipher.CollectionIds ?? []),
-                string.Join(',', (cipher.Attachments ?? []).Select(attachment => attachment.Id)),
+                cipher.CollectionIds is { Count: > 0 } ids ? string.Join(',', ids) : "",
+                cipher.Attachments is { Count: > 0 } files ? string.Join(',', files.Select(attachment => attachment.Id)) : "",
                 cipher.Favorite ?? false, cipher.DeletedDate, cipher.ArchivedDate, cipher.Reprompt);
 }
 
@@ -167,9 +167,12 @@ public static class VaultDecoder
             .OrderBy(folder => folder.Name, VaultOrder.Names)
             .ToList();
         var folderNames = folders.DistinctBy(folder => folder.Id).ToDictionary(folder => folder.Id, folder => folder.Name, StringComparer.Ordinal);
-        var passwords = items.Where(item => !item.IsDeleted && item.Password is not null)
-            .CountBy(item => item.Password!, StringComparer.Ordinal)
-            .ToDictionary(StringComparer.Ordinal);
+        Dictionary<string, int> passwords = [with(StringComparer.Ordinal)];
+        foreach (var item in items)
+        {
+            if (!item.IsDeleted && item.Password is { } password)
+                passwords[password] = passwords.GetValueOrDefault(password) + 1;
+        }
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index];
@@ -322,12 +325,12 @@ public static class VaultDecoder
 
         var first = websites.Count > 0 ? websites[0].Uri : null;
         var totp = blob is not null ? login?.Totp : Dec(cipher.Login?.Totp);
-        var matches = new Dictionary<string, UriMatch>(StringComparer.Ordinal);
+        Dictionary<string, UriMatch>? matches = null;
         foreach (var (uri, match) in websites)
         {
             if (match is { } number && Enum.IsDefined((UriMatch)number))
             {
-                matches.TryAdd(uri, (UriMatch)number);
+                (matches ??= [with(StringComparer.Ordinal)]).TryAdd(uri, (UriMatch)number);
             }
         }
 
@@ -341,23 +344,33 @@ public static class VaultDecoder
             TotpSecret = totp,
             Notes = blob is not null ? blob.Notes : Dec(cipher.Notes),
             Uri = first,
-            Uris = [.. websites.Select(site => site.Uri)],
-            UriMatches = matches,
+            Uris = websites.Count switch
+            {
+                0 => [],
+                1 => [websites[0].Uri],
+                _ => [.. websites.Select(site => site.Uri)],
+            },
+            UriMatches = matches ?? item.UriMatches,
             HasPasskey = blob is not null ? login?.HasPasskeys ?? false : cipher.Login?.Fido2Credentials is { Count: > 0 },
             PasswordRevised = Date(blob is not null ? login?.PasswordRevisionDate : cipher.Login?.PasswordRevisionDate),
             PasswordHistory = blob is not null
                 ? [.. blob.PasswordHistory.Select(entry => new PastPassword(entry.Password, Date(entry.LastUsedDate)))]
-                : [.. (cipher.PasswordHistory ?? []).Select(entry => Dec(entry.Password) is { } old ? new PastPassword(old, Date(entry.LastUsedDate)) : null).OfType<PastPassword>()],
+                : cipher.PasswordHistory is { Count: > 0 } history
+                    ? [.. history.Select(entry => Dec(entry.Password) is { } old ? new PastPassword(old, Date(entry.LastUsedDate)) : null).OfType<PastPassword>()]
+                    : [],
+            Passkeys = kind == ItemKind.Login ? login?.Passkeys ?? Passkeys(cipher, key) : [],
+            Attachments = cipher.Attachments is { Count: > 0 } ? Attachments(cipher, key, Dec) : [],
             WrappedKey = cipher.Key,
         };
 
         item = kind switch
         {
             ItemKind.Note => item with { Username = item.Notes is { } notes ? Beginning(notes, 60) : null },
-            ItemKind.Login => item with { Passkeys = login?.Passkeys ?? Passkeys(cipher, key) },
+            ItemKind.Login => item,
             _ => Typed(item, blob?.StringProperties ?? Properties(cipher, kind, Dec)),
         };
 
+        if (blob is null && cipher.Fields is not { Count: > 0 }) return item;
         var custom = blob is not null
             ? blob.Fields.Select(field => new CustomField(field.Name ?? "", field.Value ?? "", FieldKind(field.Type))).ToList()
             : (cipher.Fields ?? []).Select(field => new CustomField(Dec(field.Name) ?? "", Dec(field.Value) ?? "", FieldKind(field.Type))).ToList();
@@ -366,7 +379,6 @@ public static class VaultDecoder
         {
             CustomFields = custom,
             Fields = [.. item.Fields, .. CustomRows(custom)],
-            Attachments = Attachments(cipher, key, Dec),
         };
     }
 
@@ -388,8 +400,10 @@ public static class VaultDecoder
         return info.LengthInTextElements <= length ? text : info.SubstringByTextElements(0, length);
     }
 
-    private static List<PasskeyCredential> Passkeys(SyncResponse.Cipher cipher, SymmetricKeyPair key) =>
-        [.. (cipher.Login?.Fido2Credentials ?? []).Select(credential => credential.Decrypted(key)).OfType<PasskeyCredential>()];
+    private static IReadOnlyList<PasskeyCredential> Passkeys(SyncResponse.Cipher cipher, SymmetricKeyPair key) =>
+        cipher.Login?.Fido2Credentials is { Count: > 0 } credentials
+            ? [.. credentials.Select(credential => credential.Decrypted(key)).OfType<PasskeyCredential>()]
+            : [];
 
     private static List<VaultAttachment> Attachments(SyncResponse.Cipher cipher, SymmetricKeyPair key, Func<string?, string?> dec)
     {

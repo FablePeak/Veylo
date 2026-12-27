@@ -48,7 +48,7 @@ internal readonly struct WireObject
             throw new WireFormatException($"'{name}' is not an object");
         }
 
-        var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        Dictionary<string, JsonElement> fields = [with(capacity: element.GetPropertyCount(), comparer: StringComparer.Ordinal)];
         foreach (var property in element.EnumerateObject())
         {
             fields.TryAdd(Normalize(property.Name), property.Value);
@@ -57,8 +57,15 @@ internal readonly struct WireObject
         return new WireObject(fields);
     }
 
-    public static string Normalize(string key) =>
-        key.Length == 0 || key.Contains('_') ? key : char.ToLowerInvariant(key[0]) + key[1..];
+    public static string Normalize(string key)
+    {
+        if (key.Length == 0 || char.ToLowerInvariant(key[0]) == key[0] || key.Contains('_')) return key;
+        return string.Create(key.Length, key, static (destination, source) =>
+        {
+            destination[0] = char.ToLowerInvariant(source[0]);
+            source.AsSpan(1).CopyTo(destination[1..]);
+        });
+    }
 
     public IEnumerable<KeyValuePair<string, JsonElement>> Fields => _fields;
 
@@ -92,10 +99,20 @@ internal readonly struct WireObject
         Raw(name) is { } value ? ReadList(value, name, read) : null;
 
     public IReadOnlyList<T>? OptionalObjects<T>(string name, Func<WireObject, T> read) =>
-        OptionalList(name, (element, field) => read(From(element, field)));
+        Raw(name) is { } value ? ReadObjects(value, name, read) : null;
 
     public IReadOnlyList<T> RequiredObjects<T>(string name, Func<WireObject, T> read) =>
-        ReadList(Required(name), name, (element, field) => read(From(element, field)));
+        ReadObjects(Required(name), name, read);
+
+    private static IReadOnlyList<T> ReadObjects<T>(JsonElement value, string name, Func<WireObject, T> read)
+    {
+        if (value.ValueKind != JsonValueKind.Array) throw new WireFormatException($"'{name}' is not a list");
+        if (value.GetArrayLength() == 0) return [];
+        var items = new T[value.GetArrayLength()];
+        var index = 0;
+        foreach (var element in value.EnumerateArray()) items[index++] = read(From(element, name));
+        return items;
+    }
 
     public IReadOnlyList<string>? OptionalStrings(string name) => OptionalList(name, ReadString);
 

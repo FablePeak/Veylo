@@ -85,6 +85,8 @@ public sealed class SendEditorViewModel : ObservableObject
 
     public byte[]? FileContents { get; private set; }
 
+    public StagedFile? Staged { get; private set; }
+
     public int DeleteAfterDays { get; private set; } = 7;
 
     /// <summary>When an existing Send is deleted.</summary>
@@ -113,7 +115,7 @@ public sealed class SendEditorViewModel : ObservableObject
     public bool Saving { get; private set; }
 
     public bool CanSave => !Saving && AccountId is not null && Name.Trim().Length > 0
-        && (IsFile ? Original is not null || FileContents is not null : Text.Length > 0);
+        && (IsFile ? Original is not null || FileContents is not null || Staged is not null : Text.Length > 0);
 
     /// <summary>When the Send is deleted, as the form stands.</summary>
     public DateTimeOffset Deletion =>
@@ -155,9 +157,13 @@ public sealed class SendEditorViewModel : ObservableObject
 
     public void SetNotes(string value) => Set(() => Notes = value);
 
-    public void SetFile(string name, byte[] contents)
+    public void SetFile(string name, byte[] contents) => SelectFile(name, contents, null);
+
+    public void SetStagedFile(string name, StagedFile file) => SelectFile(name, null, file);
+
+    void SelectFile(string name, byte[]? contents, StagedFile? file)
     {
-        if (contents.LongLength > MaxFileBytes)
+        if (contents?.LongLength > MaxFileBytes)
         {
             Fail(_app.Text.FileTooLarge(name));
             return;
@@ -168,6 +174,8 @@ public sealed class SendEditorViewModel : ObservableObject
             // A name that only repeats the file's goes along with another file. One the user wrote stays.
             if (Name.Length == 0 || Name == FileName) Name = name;
             FileName = name;
+            Staged?.Dispose();
+            Staged = file;
             FileContents = contents;
         });
     }
@@ -177,6 +185,8 @@ public sealed class SendEditorViewModel : ObservableObject
     {
         if (Name == FileName) Name = "";
         FileName = null;
+        Staged?.Dispose();
+        Staged = null;
         FileContents = null;
     });
 
@@ -193,7 +203,7 @@ public sealed class SendEditorViewModel : ObservableObject
         var deletion = Deletion;
         SendContent content = IsFile
             // The file of an existing Send stays on the server as it is: only its name is sent again.
-            ? new SendContent.FileSend(FileName ?? "", Original is null ? FileContents! : [])
+            ? new SendContent.FileSend(FileName ?? "", Original is null ? FileContents ?? [] : []) { Staged = Staged }
             : new SendContent.TextSend(Text, HideText);
         // The link cannot outlive the Send.
         var latest = deletion > now.AddMinutes(1) ? deletion : now.AddMinutes(1);

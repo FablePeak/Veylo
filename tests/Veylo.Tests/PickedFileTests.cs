@@ -1,6 +1,7 @@
 using AwAUI.Headless;
 using AwAUI.Platform;
 using Veylo.Text;
+using Veylo.Vault;
 using Veylo.Views;
 
 namespace Veylo.Tests;
@@ -9,6 +10,32 @@ namespace Veylo.Tests;
 public sealed class PickedFileTests
 {
     readonly HeadlessStorageProvider _files = new();
+
+    [Fact]
+    public async Task Large_uploads_skip_the_in_memory_preview()
+    {
+        var contents = new byte[8 * 1024 * 1024 + 1];
+        contents[^1] = 42;
+        _files.EnqueueOpenFile(new HeadlessStorageFile("large.bin", contents));
+        var picked = Assert.IsType<PickedFile.Staged>(await PickedFile.OneAsync(_files, "Choose", StagedFile.MaxBytes));
+        using var staged = picked.File;
+        Assert.Equal(contents.Length, staged.Length);
+        await using var input = await staged.OpenAsync();
+        await input.ReadExactlyAsync(contents);
+        Assert.Equal(42, contents[^1]);
+    }
+
+    [Fact]
+    public async Task Empty_and_multi_chunk_files_are_read_without_truncation()
+    {
+        foreach (var length in new[] { 0, 81921, 1048576 })
+        {
+            var content = new string('x', length);
+            _files.EnqueueOpenFile(new HeadlessStorageFile("sample.txt", content));
+            var read = Assert.IsType<PickedFile.Read>(await PickedFile.OneAsync(_files, "Choose", length));
+            Assert.Equal(content, System.Text.Encoding.UTF8.GetString(read.Contents));
+        }
+    }
 
     [Fact]
     public async Task A_file_is_read_up_to_the_limit_and_no_further()

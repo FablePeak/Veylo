@@ -127,7 +127,7 @@ public sealed partial class VaultClient
     /// links), falling back to the one from the sync on servers without that endpoint.
     /// </summary>
     public async Task<byte[]> DownloadAttachmentAsync(
-        string cipherId, string attachmentId, string? syncedUrl, CancellationToken cancel = default)
+        string cipherId, string attachmentId, string? syncedUrl, CancellationToken cancel = default, Stream? destination = null)
     {
         var location = syncedUrl;
         try
@@ -144,7 +144,7 @@ public sealed partial class VaultClient
 
         return location is null
             ? throw new ApiException(new ApiError.Http(404, null))
-            : await FetchLinkAsync(location, cancel);
+            : await FetchLinkAsync(location, cancel, destination);
     }
 
     /// <summary>
@@ -152,7 +152,7 @@ public sealed partial class VaultClient
     /// builds links from its DOMAIN setting, which can differ from the address it is reached by (LAN address, VPN
     /// name), so a failing self-hosted link is retried on the server in use.
     /// </summary>
-    internal async Task<byte[]> FetchLinkAsync(string location, CancellationToken cancel)
+    internal async Task<byte[]> FetchLinkAsync(string location, CancellationToken cancel, Stream? destination = null)
     {
         var api = Environment.ApiUrl.WithTrailingSlash();
         if (!Uri.TryCreate(api, location, out var url))
@@ -163,6 +163,7 @@ public sealed partial class VaultClient
         Task<byte[]> Fetch(Uri target)
         {
             var request = BareRequest(HttpMethod.Get, target);
+            request.Download = destination;
             if (SameOrigin(api, target))
             {
                 foreach (var (name, value) in _extraHeaders)
@@ -192,8 +193,12 @@ public sealed partial class VaultClient
     /// Uploads an already encrypted file. The name and the key are encrypted under the item key. Returns the new
     /// attachment's id, which is empty when an old server did not say it.
     /// </summary>
-    public async Task<string> UploadAttachmentAsync(
-        string cipherId, string fileName, string key, byte[] encrypted, CancellationToken cancel = default)
+    public Task<string> UploadAttachmentAsync(
+        string cipherId, string fileName, string key, byte[] encrypted, CancellationToken cancel = default) =>
+        UploadAttachmentStreamAsync(cipherId, fileName, key, new MemoryStream(encrypted, writable: false), cancel);
+
+    internal async Task<string> UploadAttachmentStreamAsync(
+        string cipherId, string fileName, string key, Stream encrypted, CancellationToken cancel)
     {
         var body = new JsonObject
         {
@@ -240,7 +245,9 @@ public sealed partial class VaultClient
     /// <summary>Creates a Send from <see cref="SendDraft.Seal"/>. A file Send uploads its encrypted file too.</summary>
     public async Task<SendResponse> CreateSendAsync(SealedSend sealedSend, CancellationToken cancel = default)
     {
-        if (sealedSend.EncryptedFile is not { } file)
+        var file = sealedSend.Staged?.Ciphertext ??
+            (sealedSend.EncryptedFile is { } bytes ? new MemoryStream(bytes, writable: false) : null);
+        if (file is null)
         {
             return await SendAsync(Authorized(PostBytes("sends", sealedSend.Body)), SendResponse.Read, cancel);
         }
@@ -304,7 +311,7 @@ public sealed partial class VaultClient
 
     /// <summary>The encrypted file of a file Send, as a recipient.</summary>
     public async Task<byte[]> AccessSendFileAsync(
-        string sendId, string fileId, string? passwordHash = null, CancellationToken cancel = default)
+        string sendId, string fileId, string? passwordHash = null, CancellationToken cancel = default, Stream? destination = null)
     {
         static string Url(WireObject json) => json.RequiredString("url");
 
@@ -327,7 +334,7 @@ public sealed partial class VaultClient
             located = await SendAsync(request, Url, cancel);
         }
 
-        return await FetchLinkAsync(located, cancel);
+        return await FetchLinkAsync(located, cancel, destination);
     }
 
     // Plumbing
@@ -383,19 +390,20 @@ public sealed partial class VaultClient
     }
 
     /// <summary>A request to a link the server gave, without any of our headers.</summary>
-    private static VaultRequest BareRequest(HttpMethod method, Uri url) => new(method, url) { Timeout = s_transferTimeout };
+    private static VaultRequest BareRequest(HttpMethod method, Uri url) =>
+        new(method, url) { Timeout = s_transferTimeout, FileDownload = method == HttpMethod.Get };
 
     /// <summary>Azure blob storage, which the cloud uses for files.</summary>
-    private Task<byte[]> PutBlobAsync(Uri url, byte[] data, CancellationToken cancel)
+    private Task<byte[]> PutBlobAsync(Uri url, Stream data, CancellationToken cancel)
     {
         var request = BareRequest(HttpMethod.Put, url);
         request.Headers["x-ms-blob-type"] = "BlockBlob";
         request.Headers["x-ms-version"] = "2020-04-08";
-        request.Body = data;
+        request.Upload = data;
         return SendRawAsync(request, cancel);
     }
 
-    private VaultRequest Multipart(string path, string fileName, string? key, byte[] data)
+    private VaultRequest Multipart(string path, string fileName, string? key, Stream data)
     {
         // Both are encrypted strings. A server that sent something else must not shape the request.
         if (fileName.AsSpan().IndexOfAny('"', '\r', '\n') >= 0 || (key is not null && key.AsSpan().IndexOfAny('\r', '\n') >= 0))
@@ -416,7 +424,8 @@ public sealed partial class VaultClient
 
         var request = CreateRequest(Environment.ApiUrl, path, HttpMethod.Post);
         request.ContentType = $"multipart/form-data; boundary={boundary}";
-        request.Body = [.. Encoding.UTF8.GetBytes(head.ToString()), .. data, .. Encoding.UTF8.GetBytes($"\r\n--{boundary}--\r\n")];
+        request.Upload = data;
+        request.Multipart = (Encoding.UTF8.GetBytes(head.ToString()), Encoding.UTF8.GetBytes($"\r\n--{boundary}--\r\n"));
         request.Timeout = s_transferTimeout;
         return request;
     }

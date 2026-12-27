@@ -24,7 +24,7 @@ static class SendFiles
         {
             await using var stream = await file.OpenWriteAsync();
             stream.SetLength(0);
-            await stream.WriteAsync(contents);
+            await contents.CopyToAsync(stream, Crypto.EncryptedFile.Chunk);
         });
     }
 }

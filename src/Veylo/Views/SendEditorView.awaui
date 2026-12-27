@@ -10,8 +10,8 @@
             <div class="editor-body">
                 @if (Editor.Original is null)
                 {
-                    <TabStrip Items="@Kinds" SelectedIndex="@(Editor.IsFile ? 1 : 0)" AriaLabel="@T.SendType"
-                              SelectedIndexChanged="@(i => Editor.SetFileKind(i == 1))" />
+                    <TabStrip Items="@Options.Kinds" SelectedIndex="@(Editor.IsFile ? 1 : 0)" AriaLabel="@T.SendType"
+                              SelectedIndexChanged="ChooseKind" />
                     @if (Editor.Accounts.Count > 1)
                     {
                         <text class="label">@T.Account</text>
@@ -42,10 +42,10 @@
                 {
                     <text class="label">@T.SendTypeFile</text>
                     <div class="row send-file">
-                        @if (Editor is { FileName: { } chosen, FileContents: { } contents })
+                        @if (Editor.FileName is { } chosen && ((object?)Editor.FileContents ?? Editor.Staged) is { } contents)
                         {
-                            <AttachmentTile @key="@contents" Contents="@contents" Large="true" RemoveId="send-remove-file"
-                                            RemoveLabel="@T.RemoveNamed(chosen)" Remove="Editor.ClearFile" />
+                            <AttachmentTile @key="@contents" Contents="@Editor.FileContents" Large="true" RemoveId="send-remove-file"
+                                            Busy="@(Picking || Editor.Saving)" RemoveLabel="@T.RemoveNamed(chosen)" Remove="Editor.ClearFile" />
                         }
                         <div class="group grow">
                             @if (Editor.FileName is { } name)
@@ -53,7 +53,7 @@
                                 <text id="send-file-name" class="file-name">@name</text>
                             }
                             <div class="row">
-                                <Button Id="send-choose-file" Class="with-icon" @onclick="ChooseFile">
+                                <Button Id="send-choose-file" Class="with-icon" IsEnabled="@(!Picking && !Editor.Saving)" @onclick="ChooseFile">
                                     <AppIcon Icon="IconName.Paperclip" />
                                     <text>@(Editor.FileName is null ? T.ChooseSendFile : T.ReplaceFile)</text>
                                 </Button>
@@ -66,7 +66,7 @@
                 @if (Editor.Original is null)
                 {
                     <text class="label">@T.DeleteAfter</text>
-                    <ComboBox Id="send-delete-after" AriaLabel="@T.DeleteAfter" ItemsSource="@DeleteAfterNames"
+                    <ComboBox Id="send-delete-after" AriaLabel="@T.DeleteAfter" ItemsSource="@Options.DeleteAfterNames"
                               SelectedIndex="@DeleteAfterIndex" SelectedIndexChanged="ChooseDeleteAfter" />
                 }
                 else
@@ -148,13 +148,13 @@
                     <text class="warning" id="send-problem">@problem</text>
                 }
                 <div class="dialog-footer">
-                    @if (Editor.Saving)
+                    @if (Editor.Saving || Picking)
                     {
-                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.SavingSend" />
+                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@(Picking ? T.Loading : T.SavingSend)" />
                     }
                     <div class="spacer"></div>
-                    <Button Id="send-cancel" Class="quiet" @onclick="Actions.CloseComposer">@T.Cancel</Button>
-                    <Button Id="send-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@(Editor.Original is null ? T.CreateSend : T.Save)</Button>
+                    <Button Id="send-cancel" Class="quiet" IsEnabled="@(!Editor.Saving)" @onclick="Actions.CloseComposer">@T.Cancel</Button>
+                    <Button Id="send-save" IsAccent="true" IsEnabled="@(Editor.CanSave && !Picking)" @onclick="Save">@(Editor.Original is null ? T.CreateSend : T.Save)</Button>
                 </div>
             </div>
         </div>
@@ -175,15 +175,34 @@
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Editor, nameof(SendEditorViewModel.Revision), vm => vm.Revision);
 
-    protected override void OnUnmount() => _revision?.Dispose();
+    [State] bool _picking;
+    readonly CancellationTokenSource _lifetime = new();
+
+    protected override void OnUnmount()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        _revision?.Dispose();
+    }
 
     string Title => Editor.Original is null ? T.NewSend : T.EditSend;
 
-    IReadOnlyList<TabStripItem> Kinds =>
-    [
-        new(T.SendTypeText, Key: "text") { Id = "send-kind-text" },
-        new(T.SendTypeFile, Key: "file") { Id = "send-kind-file" },
-    ];
+    // Only the language changes these labels. Typing a character should not reset either control.
+    (AppText Text, IReadOnlyList<TabStripItem> Kinds, IReadOnlyList<string> DeleteAfterNames)? _options;
+    (AppText Text, IReadOnlyList<TabStripItem> Kinds, IReadOnlyList<string> DeleteAfterNames) Options
+    {
+        get
+        {
+            if (_options is { } current && current.Text == T) return current;
+            _options = (T, [
+                new(T.SendTypeText, Key: "text") { Id = "send-kind-text" },
+                new(T.SendTypeFile, Key: "file") { Id = "send-kind-file" },
+            ], [.. SendEditorViewModel.DeleteAfterChoices.Select(T.Days)]);
+            return _options.Value;
+        }
+    }
+
+    void ChooseKind(int index) => Editor.SetFileKind(index == 1);
 
     IReadOnlyList<string> AccountNames =>
         [.. Editor.Accounts.Select(id => App.Sources.FirstOrDefault(s => s.Account.Id == id)?.Account.Email ?? "")];
@@ -206,7 +225,6 @@
         if (index >= 0 && index < Editor.Accounts.Count) Editor.SetAccount(Editor.Accounts[index]);
     }
 
-    IReadOnlyList<string> DeleteAfterNames => [.. SendEditorViewModel.DeleteAfterChoices.Select(T.Days)];
 
     int DeleteAfterIndex => SendEditorViewModel.DeleteAfterChoices.ToList().IndexOf(Editor.DeleteAfterDays);
 
@@ -266,8 +284,22 @@
 
     async Task ChooseFileAsync()
     {
-        var file = await PickedFile.OneAsync(Platform.Files, T.ChooseSendFile, SendEditorViewModel.MaxFileBytes);
-        file?.Give(T, Editor.SetFile, Editor.Fail);
+        if (Picking || Editor.Saving) return;
+        Picking = true;
+        try
+        {
+            var file = await PickedFile.OneAsync(Platform.Files, T.ChooseSendFile, SendEditorViewModel.MaxFileBytes, _lifetime.Token);
+            if (!IsMounted || Editor.Saving || !Editor.IsFile)
+            {
+                (file as PickedFile.Staged)?.File.Dispose();
+                return;
+            }
+            file?.Give(T, Editor.SetFile, Editor.Fail, Editor.SetStagedFile);
+        }
+        finally
+        {
+            if (IsMounted) Picking = false;
+        }
     }
 
     void Save() => _ = Actions.SaveSendAsync();
@@ -276,6 +308,6 @@
     {
         if (e.Key != "Escape" || e.DefaultPrevented) return;
         e.PreventDefault();
-        Actions.CloseComposer();
+        if (!Editor.Saving) Actions.CloseComposer();
     }
 }

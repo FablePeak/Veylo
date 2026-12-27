@@ -88,10 +88,11 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         return Task.CompletedTask;
     }
 
-    public Task<byte[]> SendFileAsync(SendItem send, string? password)
+    public Task<Stream> OpenSendFileAsync(SendItem send, string? password)
     {
         SendDownloads.Add((send.Id, password));
-        return WriteFailure is { } failure ? Task.FromException<byte[]>(failure) : Task.FromResult(Files[send.Id]);
+        return WriteFailure is { } failure ? Task.FromException<Stream>(failure)
+            : Task.FromResult<Stream>(new MemoryStream(Files[send.Id], writable: false));
     }
 
     public SendItem AddSend(string name, string id, string? text = "made-up text")
@@ -338,8 +339,16 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         return Task.CompletedTask;
     }
 
-    public Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment) =>
-        Task.FromResult(Files[attachment.Id]);
+    public Task<Stream> OpenAttachmentAsync(string itemId, VaultAttachment attachment) =>
+        Task.FromResult<Stream>(new MemoryStream(Files[attachment.Id], writable: false));
+
+    public async Task AddStagedAttachmentAsync(string itemId, string name, StagedFile file)
+    {
+        await using var input = await file.OpenAsync();
+        using var bytes = new MemoryStream();
+        await input.CopyToAsync(bytes);
+        await AddAttachmentAsync(itemId, name, bytes.ToArray());
+    }
 
     public Task AddAttachmentAsync(string itemId, string name, byte[] contents)
     {

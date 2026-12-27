@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Veylo.Crypto;
 
 /// <summary>
@@ -7,16 +9,32 @@ namespace Veylo.Crypto;
 public static class EncArrayBuffer
 {
     private const int Header = 49;
+    private const int Block = 16;
 
     public static byte[] Encrypt(ReadOnlySpan<byte> plaintext, SymmetricKeyPair key)
     {
         if (key.IsV2)
         {
-            return [EncString.CoseEncrypt0, .. key.SealCose(plaintext, VaultV2.Format.Binary)];
+            return VaultV2.Seal(plaintext, key.KeyId, key.EncryptionKey, VaultV2.Format.Binary, file: true);
         }
 
-        var encrypted = EncString.Encrypt(plaintext, key);
-        return [EncString.AesCbc256HmacSha256, .. encrypted.Iv, .. encrypted.Mac, .. encrypted.Ciphertext];
+        try
+        {
+            using var aes = Aes.Create();
+            aes.SetKey(key.EncryptionKey);
+            var output = new byte[checked(Header + aes.GetCiphertextLengthCbc(plaintext.Length))];
+            output[0] = EncString.AesCbc256HmacSha256;
+            var iv = output.AsSpan(1, Block);
+            var ciphertext = output.AsSpan(Header);
+            RandomNumberGenerator.Fill(iv);
+            aes.EncryptCbc(plaintext, iv, ciphertext, PaddingMode.PKCS7);
+            EncString.Hmac(key, iv, ciphertext).CopyTo(output, 1 + Block);
+            return output;
+        }
+        catch (CryptographicException)
+        {
+            throw new CryptoException(new CryptoError.CipherFailure());
+        }
     }
 
     public static byte[] Decrypt(ReadOnlySpan<byte> buffer, SymmetricKeyPair key)
@@ -35,6 +53,29 @@ public static class EncArrayBuffer
         var mac = buffer[17..Header];
         var ciphertext = buffer[Header..];
         EncString.VerifyMac(key, iv, ciphertext, mac);
-        return EncString.Cbc(key, iv, ciphertext, encrypt: false);
+        // Only after authentication, let the platform validate and remove padding on the final
+        // block. Its returned length lets us allocate the exact result once, even for a large file.
+        if (ciphertext.Length % Block != 0) throw new CryptoException(new CryptoError.CipherFailure());
+        Span<byte> tail = stackalloc byte[Block];
+        try
+        {
+            using var aes = Aes.Create();
+            aes.SetKey(key.EncryptionKey);
+            var prefix = ciphertext[..^Block];
+            var lastIv = prefix.IsEmpty ? iv : prefix[^Block..];
+            var count = aes.DecryptCbc(ciphertext[^Block..], lastIv, tail, PaddingMode.PKCS7);
+            var output = new byte[prefix.Length + count];
+            if (!prefix.IsEmpty) aes.DecryptCbc(prefix, iv, output, PaddingMode.None);
+            tail[..count].CopyTo(output.AsSpan(prefix.Length));
+            return output;
+        }
+        catch (CryptographicException)
+        {
+            throw new CryptoException(new CryptoError.CipherFailure());
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(tail);
+        }
     }
 }

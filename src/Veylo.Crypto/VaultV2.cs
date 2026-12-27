@@ -58,27 +58,28 @@ internal static class VaultV2
         [.. KeyPrefix, .. keyId, .. KeyParameters, .. secret, 1];
 
     /// <summary>A CBOR byte string: its head, then the bytes.</summary>
-    public static byte[] ByteString(ReadOnlySpan<byte> data)
+    public static byte[] ByteString(ReadOnlySpan<byte> data) => [.. ByteStringHead(data.Length), .. data];
+
+    private static byte[] ByteStringHead(int length)
     {
-        var length = data.Length;
         if (length < 24)
         {
-            return [(byte)(0x40 + length), .. data];
+            return [(byte)(0x40 + length)];
         }
 
         if (length <= byte.MaxValue)
         {
-            return [0x58, (byte)length, .. data];
+            return [0x58, (byte)length];
         }
 
         if (length <= ushort.MaxValue)
         {
-            return [0x59, (byte)(length >> 8), (byte)length, .. data];
+            return [0x59, (byte)(length >> 8), (byte)length];
         }
 
         Span<byte> size = stackalloc byte[4];
         BinaryPrimitives.WriteInt32BigEndian(size, length);
-        return [0x5A, .. size, .. data];
+        return [0x5A, .. size];
     }
 
     /// <summary>C2SP XAES-256-GCM: the key of one message, from the first half of the nonce. The caller clears it.</summary>
@@ -150,10 +151,18 @@ internal static class VaultV2
     public static byte[] SealXaes(
         ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> aad)
     {
+        var output = new byte[plaintext.Length + TagSize];
+        SealXaes(key, nonce, plaintext, aad, output);
+        return output;
+    }
+
+    private static void SealXaes(
+        ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> aad, Span<byte> output)
+    {
         var subkey = Subkey(key, nonce);
         try
         {
-            return SealGcm(subkey, nonce[12..], plaintext, aad);
+            SealGcm(subkey, nonce[12..], plaintext, aad, output);
         }
         finally
         {
@@ -186,9 +195,15 @@ internal static class VaultV2
         ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> aad)
     {
         var output = new byte[plaintext.Length + TagSize];
-        using var gcm = new AesGcm(key, TagSize);
-        gcm.Encrypt(nonce, plaintext, output.AsSpan(0, plaintext.Length), output.AsSpan(plaintext.Length), aad);
+        SealGcm(key, nonce, plaintext, aad, output);
         return output;
+    }
+
+    private static void SealGcm(
+        ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> aad, Span<byte> output)
+    {
+        using var gcm = new AesGcm(key, TagSize);
+        gcm.Encrypt(nonce, plaintext, output[..^TagSize], output[^TagSize..], aad);
     }
 
     /// <summary>Opens an Encrypt0 message sealed under the key with this id. The caller clears the plaintext.</summary>
@@ -224,29 +239,36 @@ internal static class VaultV2
     }
 
     /// <summary>Seals a message under the key with this id, with a fresh random nonce.</summary>
-    public static byte[] Seal(ReadOnlySpan<byte> data, ReadOnlySpan<byte> keyId, ReadOnlySpan<byte> secret, Format format)
+    public static byte[] Seal(ReadOnlySpan<byte> data, ReadOnlySpan<byte> keyId, ReadOnlySpan<byte> secret, Format format,
+        bool file = false)
     {
         var header = Header(format, keyId);
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
-        var plain = data.ToArray();
+        byte[]? padded = null;
         if (format == Format.Text)
         {
             var count = TextPadding - (data.Length % TextPadding);
-            var padded = new byte[data.Length + count];
+            padded = new byte[data.Length + count];
             data.CopyTo(padded);
             padded.AsSpan(data.Length).Fill((byte)count);
-            CryptographicOperations.ZeroMemory(plain);
-            plain = padded;
+            data = padded;
         }
 
         try
         {
-            var body = SealXaes(secret, nonce, plain, Aad(header));
-            return [0x83, .. ByteString(header), 0xA1, 5, .. ByteString(nonce), .. ByteString(body)];
+            // Frame the message before encryption so the ciphertext and tag go straight into the file.
+            var size = checked(data.Length + TagSize);
+            byte[] prefix = [0x83, .. ByteString(header), 0xA1, 5, .. ByteString(nonce), .. ByteStringHead(size)];
+            var offset = file ? 1 : 0;
+            var output = new byte[checked(offset + prefix.Length + size)];
+            if (file) output[0] = EncString.CoseEncrypt0;
+            prefix.CopyTo(output, offset);
+            SealXaes(secret, nonce, data, Aad(header), output.AsSpan(offset + prefix.Length));
+            return output;
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(plain);
+            if (padded is not null) CryptographicOperations.ZeroMemory(padded);
         }
     }
 

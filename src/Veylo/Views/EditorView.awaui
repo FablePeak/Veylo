@@ -255,12 +255,12 @@
                 {
                     <div @key="file.Key" class="row">
                         <AttachmentTile @key="@((object?)file.Contents ?? file.Key)" Contents="@file.Contents"
-                                        RemoveLabel="@T.RemoveNamed(file.Name)" Remove="@(() => Editor.RemoveFile(file))" />
+                                        Busy="@(Picking || Editor.Saving)" RemoveLabel="@T.RemoveNamed(file.Name)" Remove="@(() => Editor.RemoveFile(file))" />
                         <TextBox Class="grow" AriaLabel="@T.AttachmentName" Text="@file.Name"
                                  TextChanged="@(v => SetFileName(file, v))" />
                         @if (file.Existing is not null)
                         {
-                            @if (file.Contents is not null)
+                            @if (file.HasFile)
                             {
                                 <text class="hint">@T.ReplacementSelected</text>
                             }
@@ -269,7 +269,7 @@
                     </div>
                 }
                 <div class="row">
-                    <Button Id="editor-add-files" Class="quiet add" @onclick="AddFiles">
+                    <Button Id="editor-add-files" Class="quiet add" IsEnabled="@(!Picking && !Editor.Saving)" @onclick="AddFiles">
                         <AppIcon Icon="IconName.Plus" />
                         <text>@T.AddFiles</text>
                     </Button>
@@ -302,13 +302,13 @@
                     <text class="warning">@T.ChangesNeedConnection</text>
                 }
                 <div class="dialog-footer">
-                    @if (Editor.Saving)
+                    @if (Editor.Saving || Picking)
                     {
                         <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
                     }
                     <div class="spacer"></div>
                     <Button Id="editor-cancel" Class="quiet" IsEnabled="@(!Editor.Saving)" @onclick="Actions.CancelEditor">@T.Cancel</Button>
-                    <Button Id="editor-save" IsAccent="true" IsEnabled="@Editor.CanSave" @onclick="Save">@T.Save</Button>
+                    <Button Id="editor-save" IsAccent="true" IsEnabled="@(Editor.CanSave && !Picking)" @onclick="Save">@T.Save</Button>
                 </div>
             </div>
         </div>
@@ -342,7 +342,15 @@
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
 
-    protected override void OnUnmount() => _revision?.Dispose();
+    [State] bool _picking;
+    readonly CancellationTokenSource _lifetime = new();
+
+    protected override void OnUnmount()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        _revision?.Dispose();
+    }
 
     string Title => Editor.Mode switch
     {
@@ -617,6 +625,10 @@
                 return null;
             case PickedFile.Read file:
                 using (var image = ImageDecoder.Decode(file.Contents, MaxScanPixels)) return await DecodeAsync(image);
+            case PickedFile.Staged staged:
+                staged.File.Dispose();
+                Editor.Fail(T.CouldNotReadPicture);
+                return null;
             case PickedFile.TooLarge or PickedFile.Unreadable:
                 Editor.Fail(T.CouldNotReadPicture);
                 return null;
@@ -678,21 +690,38 @@
         }
     }
 
-    void AddFiles() => _ = AddFilesAsync();
+    void AddFiles() => _ = PickAsync(null);
 
-    async Task AddFilesAsync()
+    void ReplaceFile(AttachmentRow row) => _ = PickAsync(row);
+
+    async Task PickAsync(AttachmentRow? row)
     {
-        await foreach (var file in PickedFile.SomeAsync(Platform.Files, T.AddFiles, EditorViewModel.MaxAttachmentBytes))
+        if (Picking || Editor.Saving) return;
+        Picking = true;
+        try
         {
-            file.Give(T, (name, contents) => Editor.AddFile(name, contents), Editor.Fail);
+            if (row is null)
+            {
+                await foreach (var file in PickedFile.SomeAsync(Platform.Files, T.AddFiles, EditorViewModel.MaxAttachmentBytes, _lifetime.Token))
+                    Accept(file, null);
+            }
+            else if (await PickedFile.OneAsync(Platform.Files, T.AddFiles, EditorViewModel.MaxAttachmentBytes, _lifetime.Token) is { } chosen)
+                Accept(chosen, row);
+        }
+        finally
+        {
+            if (IsMounted) Picking = false;
         }
     }
 
-    void ReplaceFile(AttachmentRow row) => _ = ReplaceFileAsync(row);
-
-    async Task ReplaceFileAsync(AttachmentRow row)
+    void Accept(PickedFile file, AttachmentRow? row)
     {
-        var file = await PickedFile.OneAsync(Platform.Files, T.AddFiles, EditorViewModel.MaxAttachmentBytes);
-        file?.Give(T, (name, contents) => Editor.AddFile(name, contents, row), Editor.Fail);
+        if (!IsMounted || Editor.Saving || (row is not null && !Editor.Attachments.Contains(row)))
+        {
+            (file as PickedFile.Staged)?.File.Dispose();
+            return;
+        }
+        file.Give(T, (name, contents) => Editor.AddFile(name, contents, row), Editor.Fail,
+            (name, staged) => Editor.AddStagedFile(name, staged, row));
     }
 }

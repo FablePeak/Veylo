@@ -127,6 +127,7 @@ public class CryptoVectorTests
     [InlineData("2.AAECAw==|jKfvVupjU0mVa5/2hY3AJg==|GLOSjVfpNbfRdI1N1eJ92VmXUEj9BFR7r79rZ8d6dJA=")]
     [InlineData("7.AAAA")]
     [InlineData("7.not base64")]
+    [InlineData("2.AAECAwQFBgcICQoLDA0ODw==|jKfvVupjU0mVa5/2hY3AJg==|GLOSjVfpNbfRdI1N1eJ92VmXUEj9BFR7r79rZ8d6dJA=|")]
     public void Malformed_strings_are_rejected(string text)
     {
         TestData.AssertFails<CryptoError.MalformedEncString>(() => EncString.Parse(text));

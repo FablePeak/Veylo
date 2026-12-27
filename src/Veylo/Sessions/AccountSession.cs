@@ -496,26 +496,50 @@ public sealed partial class AccountSession : IVaultSource
 
     // Attachments
 
-    public async Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment)
+    public async Task<Stream> OpenAttachmentAsync(string itemId, VaultAttachment attachment)
     {
-        var encrypted = await Client().DownloadAttachmentAsync(itemId, attachment.Id, attachment.Url, _closed);
-        // Taken after the download: a sync in between replaces the keys.
-        var itemKey = ItemKey(itemId);
-        if (attachment.WrappedKey is not { } wrapped)
-        {
-            return EncArrayBuffer.Decrypt(encrypted, itemKey);
-        }
-
-        var raw = EncString.Parse(wrapped).Decrypt(itemKey);
+        var file = StagedFile.CreateTemporary();
         try
         {
-            using var key = SymmetricKeyPair.FromCombined(raw);
-            return EncArrayBuffer.Decrypt(encrypted, key);
+            await Client().DownloadAttachmentAsync(itemId, attachment.Id, attachment.Url, _closed, file);
+            _closed.ThrowIfCancellationRequested();
+            var itemKey = ItemKey(itemId);
+            if (attachment.WrappedKey is not { } wrapped)
+                return await OpenFileAsync(file, itemKey);
+
+            var raw = EncString.Parse(wrapped).Decrypt(itemKey);
+            try
+            {
+                using var key = SymmetricKeyPair.FromCombined(raw);
+                return await OpenFileAsync(file, key);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(raw);
+            }
         }
-        finally
+        catch
         {
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(raw);
+            await file.DisposeAsync();
+            throw;
         }
+    }
+
+    async Task<Stream> OpenFileAsync(Stream file, SymmetricKeyPair key)
+    {
+        if (!key.IsV2) return await EncryptedFile.OpenAsync(file, key, cancel: _closed);
+        // A legacy attachment without a separate file key can use the item's one-shot COSE format.
+        var data = new byte[checked((int)file.Length)];
+        await file.ReadExactlyAsync(data, _closed);
+        file.Dispose();
+        return new MemoryStream(EncArrayBuffer.Decrypt(data, key), writable: false);
+    }
+
+    public async Task AddStagedAttachmentAsync(string itemId, string name, StagedFile file)
+    {
+        RequireWritable([itemId]);
+        await file.UploadAsync(Client(), itemId, name, ItemKey(itemId), _closed);
+        await ReloadAsync([itemId]);
     }
 
     public async Task AddAttachmentAsync(string itemId, string name, byte[] contents)
@@ -575,19 +599,38 @@ public sealed partial class AccountSession : IVaultSource
     /// A file Send's contents. An owner has no download route of their own: this opens it as a recipient, so the
     /// server counts a view and checks the password.
     /// </summary>
-    public async Task<byte[]> SendFileAsync(SendItem send, string? password)
+    public async Task<Stream> OpenSendFileAsync(SendItem send, string? password)
     {
         var client = Client();
         var fileId = send.FileId ?? throw new SessionException(SessionError.NotAllowed);
         var hash = password is null ? null : SendCrypto.PasswordHash(password, send.KeyMaterial);
         // Bitwarden's route takes the access id; Vaultwarden's takes the Send's UUID.
         var id = Account.Environment.IsOfficialCloud ? send.AccessId : send.Id;
-        var encrypted = await client.AccessSendFileAsync(id, fileId, hash, _closed);
-        using var key = SendCrypto.Key(send.KeyMaterial);
-        var contents = EncArrayBuffer.Decrypt(encrypted, key);
-        // The view count just went up. The file is here, so a failed sync is not worth an error.
-        await SyncAfterSendAsync();
-        return contents;
+        var file = StagedFile.CreateTemporary();
+        try
+        {
+            await client.AccessSendFileAsync(id, fileId, hash, _closed, file);
+            _closed.ThrowIfCancellationRequested();
+            using var key = SendCrypto.Key(send.KeyMaterial);
+            var contents = await EncryptedFile.OpenAsync(file, key, cancel: _closed);
+            try
+            {
+                // The view count just went up. A failed sync need not prevent saving the file.
+                await SyncAfterSendAsync();
+                _closed.ThrowIfCancellationRequested();
+                return contents;
+            }
+            catch
+            {
+                await contents.DisposeAsync();
+                throw;
+            }
+        }
+        catch
+        {
+            await file.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Brings a changed Send into the list. A failure shows as the usual sync problem.</summary>

@@ -11,7 +11,7 @@ namespace Veylo.Services;
 /// <summary>
 /// Made-up vault contents for the demo mode. Nothing here is a real secret. The items are encrypted with a key made at
 /// start and read back with the real decoder, and changes go through the real editor, so that the demo behaves as an
-/// account does. Nothing is written or sent anywhere. There is no shared vault.
+/// account does. Large files use encrypted temporary storage. There is no server or shared vault.
 /// </summary>
 public sealed class SampleVaultSource : IVaultSource
 {
@@ -26,6 +26,7 @@ public sealed class SampleVaultSource : IVaultSource
     readonly List<JsonObject> _ciphers = [];
     readonly List<(string Id, string Name)> _folders = [];
     readonly Dictionary<string, byte[]> _files = [with(comparer: StringComparer.Ordinal)];
+    readonly Dictionary<string, StagedFile> _staged = [with(StringComparer.Ordinal)];
     readonly List<JsonObject> _sends = [];
     int _next;
 
@@ -196,7 +197,19 @@ public sealed class SampleVaultSource : IVaultSource
 
     public Task DeleteForeverAsync(IReadOnlyList<string> ids)
     {
-        foreach (var id in ids) _ciphers.RemoveAt(Index(id));
+        foreach (var id in ids)
+        {
+            if (Cipher(id)["attachments"] is JsonArray files)
+            {
+                foreach (var attachment in files)
+                {
+                    if (attachment?["id"]?.GetValue<string>() is not { } fileId) continue;
+                    _files.Remove(fileId);
+                    if (_staged.Remove(fileId, out var file)) file.Dispose();
+                }
+            }
+            _ciphers.RemoveAt(Index(id));
+        }
         return Apply([.. ids]);
     }
 
@@ -208,10 +221,19 @@ public sealed class SampleVaultSource : IVaultSource
 
     public Task LeaveOrganizationAsync(string id) => Task.FromException(new SessionException(SessionError.NotAllowed));
 
-    public Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment) =>
-        _files.TryGetValue(attachment.Id, out var contents)
-            ? Task.FromResult(contents.ToArray())
-            : Task.FromException<byte[]>(new SessionException(SessionError.NotAllowed));
+    public async Task<Stream> OpenAttachmentAsync(string itemId, VaultAttachment attachment)
+    {
+        if (_staged.TryGetValue(attachment.Id, out var file)) return await file.OpenAsync();
+        return _files.TryGetValue(attachment.Id, out var contents)
+            ? new MemoryStream(contents, writable: false)
+            : throw new SessionException(SessionError.NotAllowed);
+    }
+
+    public Task AddStagedAttachmentAsync(string itemId, string name, StagedFile file)
+    {
+        Attach(itemId, name, [], file);
+        return Apply(itemId);
+    }
 
     public Task AddAttachmentAsync(string itemId, string name, byte[] contents)
     {
@@ -231,6 +253,7 @@ public sealed class SampleVaultSource : IVaultSource
         }
 
         _files.Remove(attachmentId);
+        if (_staged.Remove(attachmentId, out var staged)) staged.Dispose();
         cipher["revisionDate"] = Stamp(_time.GetUtcNow());
         return Apply(itemId);
     }
@@ -320,29 +343,36 @@ public sealed class SampleVaultSource : IVaultSource
 
     public Task DeleteSendAsync(string id)
     {
+        if (_sends[SendIndex(id)]["file"]?["id"]?.GetValue<string>() is { } fileId)
+        {
+            if (_staged.Remove(fileId, out var file)) file.Dispose();
+            _files.Remove(fileId);
+        }
         _sends.RemoveAt(SendIndex(id));
         return Apply();
     }
 
-    public async Task<byte[]> SendFileAsync(SendItem send, string? password)
+    public async Task<Stream> OpenSendFileAsync(SendItem send, string? password)
     {
         var entry = _sends[SendIndex(send.Id)];
         var hash = password is null ? null : SendCrypto.PasswordHash(password, send.KeyMaterial);
         if (entry["password"]?.GetValue<string>() != hash || send.FileId is not { } fileId
-            || !_files.TryGetValue(fileId, out var encrypted))
+            || (!_files.ContainsKey(fileId) && !_staged.ContainsKey(fileId)))
         {
             throw new SessionException(SessionError.NotAllowed);
         }
 
         entry["accessCount"] = entry["accessCount"]!.GetValue<int>() + 1;
         using var key = SendCrypto.Key(send.KeyMaterial);
-        var contents = EncArrayBuffer.Decrypt(encrypted, key);
         await Apply();
-        return contents;
+        return _staged.TryGetValue(fileId, out var staged) ? await staged.OpenAsync()
+            : new MemoryStream(EncArrayBuffer.Decrypt(_files[fileId], key), writable: false);
     }
 
     public ValueTask DisposeAsync()
     {
+        foreach (var file in _staged.Values) file.Dispose();
+        _staged.Clear();
         _key.Dispose();
         Items = [];
         Sends = [];
@@ -365,17 +395,25 @@ public sealed class SampleVaultSource : IVaultSource
         entry["id"] = id;
         entry["accessId"] = id + "-access";
         entry["accessCount"] = 0;
-        if (sealedSend.EncryptedFile is { } file)
+        if (sealedSend.EncryptedFile is not null || sealedSend.Staged is not null)
         {
             var fileId = NewId("file");
+            var length = entry["fileLength"]!.GetValue<long>();
+            if (sealedSend.Staged is { } staged)
+            {
+                _staged[fileId] = staged.Move();
+            }
+            else
+            {
+                _files[fileId] = sealedSend.EncryptedFile!;
+            }
             entry["file"] = new JsonObject
             {
                 ["id"] = fileId,
                 ["fileName"] = entry["file"]!["fileName"]!.DeepClone(),
-                ["size"] = file.Length.ToString(CultureInfo.InvariantCulture),
-                ["sizeName"] = string.Create(CultureInfo.InvariantCulture, $"{file.Length} bytes"),
+                ["size"] = length.ToString(CultureInfo.InvariantCulture),
+                ["sizeName"] = string.Create(CultureInfo.InvariantCulture, $"{length} bytes"),
             };
-            _files[fileId] = file;
         }
 
         return entry;
@@ -404,7 +442,7 @@ public sealed class SampleVaultSource : IVaultSource
         _ciphers.Add(cipher);
     }
 
-    void Attach(string itemId, string name, byte[] contents)
+    void Attach(string itemId, string name, byte[] contents, StagedFile? staged = null)
     {
         var sealedFile = SealedAttachment.Seal(name, contents, _key);
         var id = NewId("file");
@@ -415,9 +453,10 @@ public sealed class SampleVaultSource : IVaultSource
             ["id"] = id,
             ["fileName"] = sealedFile.FileName,
             ["key"] = sealedFile.Key,
-            ["size"] = contents.Length.ToString(CultureInfo.InvariantCulture),
+            ["size"] = (staged?.Length ?? contents.Length).ToString(CultureInfo.InvariantCulture),
         });
-        _files[id] = contents.ToArray();
+        if (staged is not null) _staged[id] = staged.Move();
+        else _files[id] = contents.ToArray();
         cipher["revisionDate"] = Stamp(_time.GetUtcNow());
     }
 

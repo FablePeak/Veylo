@@ -137,6 +137,44 @@ public class PasskeyTests
 public class EncArrayBufferTests
 {
     [Fact]
+    public void Binary_files_match_the_existing_string_codec_at_every_padding_length()
+    {
+        using var key = SymmetricKeyPair.FromCombined(TestData.Ascending(0, 64));
+        for (var length = 0; length <= 48; length++)
+        {
+            var file = TestData.Ascending(0, length);
+            var old = EncString.Encrypt(file, key);
+            byte[] encoded = [2, .. old.Iv, .. old.Mac, .. old.Ciphertext];
+            Assert.Equal(file, EncArrayBuffer.Decrypt(encoded, key));
+
+            var current = EncArrayBuffer.Encrypt(file, key);
+            var value = new EncString(current[1..17], current[49..], current[17..49]);
+            Assert.Equal(file, value.Decrypt(key));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Each_file_operation_allocates_only_one_large_array(bool v2)
+    {
+        using var key = SymmetricKeyPair.FromCombined(v2
+            ? VaultV2.EncodeKey(new byte[16], TestData.Ascending(0, 32))
+            : TestData.Ascending(0, 64));
+        var file = new byte[4 * 1024 * 1024 + 7];
+        file[^1] = 42;
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var encrypted = EncArrayBuffer.Encrypt(file, key);
+        var middle = GC.GetAllocatedBytesForCurrentThread();
+        var decrypted = EncArrayBuffer.Decrypt(encrypted, key);
+        var end = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(file.AsSpan().SequenceEqual(decrypted));
+        Assert.InRange(middle - start, encrypted.Length, encrypted.Length + 256 * 1024L);
+        Assert.InRange(end - middle, file.Length, file.Length + 256 * 1024L);
+    }
+
+    [Fact]
     public void Round_trip_and_tamper()
     {
         using var key = SymmetricKeyPair.FromCombined(TestData.Ascending(0, 64));

@@ -523,6 +523,13 @@ public sealed class DesignPageTests : IDisposable
     }
 
     [Fact]
+    public void A_picture_above_the_preview_budget_uses_the_file_icon()
+    {
+        var bytes = Bmp(2048, 2049, _ => (0, 0, 0));
+        Assert.Null(Thumbnails.Make(bytes, 8));
+    }
+
+    [Fact]
     public void A_file_that_is_no_picture_has_no_small_one()
     {
         Assert.Null(Thumbnails.Make([1, 2, 3], 8));

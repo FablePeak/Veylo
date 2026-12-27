@@ -163,7 +163,7 @@ public sealed class SendSessionTests : IDisposable
         var (session, server) = await Resumed();
         var send = session.Sends.Single(s => s.Kind == SendKind.File);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => session.SendFileAsync(send, "made-up-passphrase"));
+        await Assert.ThrowsAnyAsync<Exception>(() => session.OpenSendFileAsync(send, "made-up-passphrase"));
 
         var request = server.Requests[0];
         Assert.Equal("/api/sends/s3/access/file/f1", request.Url.AbsolutePath);

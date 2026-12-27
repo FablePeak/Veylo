@@ -48,6 +48,8 @@ public closed record SendContent
 
     public sealed record FileSend(string Name, byte[] Contents) : SendContent
     {
+        public StagedFile? Staged { get; init; }
+
         protected override bool PrintMembers(StringBuilder builder) => false;
     }
 }
@@ -60,6 +62,8 @@ public sealed record SealedSend(
     /// <summary>The file of a file Send, ready to upload.</summary>
     byte[]? EncryptedFile)
 {
+    public StagedFile? Staged { get; init; }
+
     private bool PrintMembers(StringBuilder builder) => false;
 }
 
@@ -87,7 +91,9 @@ public sealed record SendDraft(string Name, SendContent Content, DateTimeOffset 
     /// <exception cref="CompatibilityException">The edit would lower the Send's protection.</exception>
     public SealedSend Seal(SymmetricKeyPair userKey, byte[]? keyMaterial = null, int? existingAuthType = null)
     {
-        var material = keyMaterial ?? SendCrypto.NewKeyMaterial();
+        var staged = (Content as SendContent.FileSend)?.Staged;
+        if (staged is not null && keyMaterial is not null) throw new InvalidOperationException();
+        var material = keyMaterial ?? staged?.Material.ToArray() ?? SendCrypto.NewKeyMaterial();
         using var key = SendCrypto.Key(material);
         JsonNode? Encrypt(string value) =>
             value.Length == 0 ? null : JsonValue.Create(EncString.Encrypt(Encoding.UTF8.GetBytes(value), key).ToString());
@@ -128,14 +134,14 @@ public sealed record SendDraft(string Name, SendContent Content, DateTimeOffset 
                 body["text"] = new JsonObject { ["text"] = Encrypt(text), ["hidden"] = hidden };
                 break;
             case SendContent.FileSend(var fileName, var contents):
-                encryptedFile = EncArrayBuffer.Encrypt(contents, key);
+                if (staged is null) encryptedFile = EncArrayBuffer.Encrypt(contents, key);
                 body["type"] = 1;
                 body["file"] = new JsonObject { ["fileName"] = Encrypt(fileName) };
-                body["fileLength"] = encryptedFile.Length;
+                body["fileLength"] = staged?.Ciphertext.Length ?? encryptedFile!.Length;
                 break;
         }
 
-        return new SealedSend(WireJson.Bytes(body), material, encryptedFile);
+        return new SealedSend(WireJson.Bytes(body), material, encryptedFile) { Staged = staged };
     }
 
     private bool PrintMembers(StringBuilder builder) => false;

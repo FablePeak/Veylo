@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using AwAUI;
 using AwAUI.Platform;
@@ -14,7 +16,7 @@ using Veylo.Vault;
 
 namespace Veylo.Desktop;
 
-/// <summary>Builds the app's services and its window. With <c>--demo</c> nothing goes to the network or the disk.</summary>
+/// <summary>Builds the app's services and its window. The demo has no network or saved account.</summary>
 sealed class VeyloApplication : Application
 {
     AppModel? _model;
@@ -110,10 +112,17 @@ sealed class VeyloApplication : Application
     /// <summary>The browser host inside a published program (see the project file); null in a normal build.</summary>
     static byte[]? CarriedHost()
     {
-        using var host = typeof(VeyloApplication).Assembly.GetManifestResourceStream(NativeHost.HostFileName);
+        using var host = typeof(VeyloApplication).Assembly.GetManifestResourceStream(NativeHost.HostFileName + ".gz");
         if (host is null) return null;
-        var contents = new byte[host.Length];
-        host.ReadExactly(contents);
+        // The final four bytes of this single gzip member give the original host size.
+        Span<byte> size = stackalloc byte[4];
+        host.Seek(-size.Length, SeekOrigin.End);
+        host.ReadExactly(size);
+        host.Position = 0;
+        var contents = new byte[BinaryPrimitives.ReadInt32LittleEndian(size)];
+        using var gzip = new GZipStream(host, CompressionMode.Decompress);
+        gzip.ReadExactly(contents);
+        if (gzip.ReadByte() != -1) throw new InvalidDataException();
         return contents;
     }
 

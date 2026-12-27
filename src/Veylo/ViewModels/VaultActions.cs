@@ -145,6 +145,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     void ShowEditor(EditorMode mode, string? folderPath, bool generating = false)
     {
+        ReleaseEditor();
         var accountId = _vault.AccountId;
         Editor = new EditorViewModel(_app, mode, accountId, folderPath) { StartsGenerating = generating };
         Editor.PropertyChanged += OnEditorChanged;
@@ -196,9 +197,16 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     void CloseEditor()
     {
-        if (Editor is { } editor) editor.PropertyChanged -= OnEditorChanged;
-        Editor = null;
+        ReleaseEditor();
         Touch();
+    }
+
+    void ReleaseEditor()
+    {
+        if (Editor is not { } editor) return;
+        editor.PropertyChanged -= OnEditorChanged;
+        foreach (var row in editor.Attachments) row.Staged?.Dispose();
+        Editor = null;
     }
 
     // Dialogs
@@ -484,15 +492,22 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
         string? path = null;
         await TryAsync(async () =>
-            path = await copies.WriteAsync(attachment.FileName, await source.AttachmentContentsAsync(item.Id, attachment)));
+        {
+            await using var input = await source.OpenAttachmentAsync(item.Id, attachment);
+            path = await copies.WriteAsync(attachment.FileName, input);
+        });
         return path;
     }
 
     /// <summary>Writes the attachment to the file the user chose.</summary>
-    public async Task SaveAttachmentAsync(VaultItem item, VaultAttachment attachment, Func<byte[], Task> write)
+    public async Task SaveAttachmentAsync(VaultItem item, VaultAttachment attachment, Func<Stream, Task> write)
     {
         if (Source(item.AccountId) is not { } source) return;
-        if (await TryAsync(async () => await write(await source.AttachmentContentsAsync(item.Id, attachment))))
+        if (await TryAsync(async () =>
+        {
+            await using var input = await source.OpenAttachmentAsync(item.Id, attachment);
+            await write(input);
+        }))
         {
             Say(Text.SavedFile(attachment.FileName));
         }
@@ -599,9 +614,16 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     public void CloseComposer()
     {
-        if (Composer is { } composer) composer.PropertyChanged -= OnEditorChanged;
-        Composer = null;
+        ReleaseComposer();
         Touch();
+    }
+
+    void ReleaseComposer()
+    {
+        if (Composer is not { } composer) return;
+        composer.PropertyChanged -= OnEditorChanged;
+        composer.Staged?.Dispose();
+        Composer = null;
     }
 
     public async Task SaveSendAsync()
@@ -651,7 +673,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
     public bool IsDownloading(string sendId) => _downloading.Contains(sendId);
 
     /// <summary>Writes a file Send's contents to the file the user chose. The server counts it as a view.</summary>
-    public async Task SaveSendFileAsync(SendItem send, string? password, Func<byte[], Task> write)
+    public async Task SaveSendFileAsync(SendItem send, string? password, Func<Stream, Task> write)
     {
         if (Source(send.AccountId) is not { } source) return;
         // A sync may have changed the restrictions while the confirmation or file picker was open.
@@ -668,7 +690,11 @@ public sealed class VaultActions : ObservableObject, IDisposable
         Touch();
         try
         {
-            if (await TryAsync(async () => await write(await source.SendFileAsync(current, password))))
+            if (await TryAsync(async () =>
+            {
+                await using var input = await source.OpenSendFileAsync(current, password);
+                await write(input);
+            }))
             {
                 Say(Text.SavedFile(send.FileName ?? send.Name));
             }
@@ -713,10 +739,8 @@ public sealed class VaultActions : ObservableObject, IDisposable
     /// <summary>Drops everything that holds vault contents, as a lock requires.</summary>
     public void Clear()
     {
-        if (Editor is { } editor) editor.PropertyChanged -= OnEditorChanged;
-        Editor = null;
-        if (Composer is { } composer) composer.PropertyChanged -= OnEditorChanged;
-        Composer = null;
+        ReleaseEditor();
+        ReleaseComposer();
         CloseTransfer();
         Dialog = null;
         _undo = null;
@@ -727,6 +751,8 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        ReleaseEditor();
+        ReleaseComposer();
         _app.SourcesChanged -= OnSourcesChanged;
         _app.ClipboardChanged -= Touch;
         _toastTimer?.Dispose();

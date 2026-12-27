@@ -7,8 +7,8 @@ namespace Veylo.Views;
 /// <summary>Small square pictures of image files, made in memory from the bytes alone.</summary>
 internal static class Thumbnails
 {
-    /// <summary>Larger pictures are not opened: 64 million pixels take 256 MB for a moment.</summary>
-    const long MostPixels = 64_000_000;
+    /// <summary>Bound both full-resolution pixel buffers to 16 MiB each, even for a highly compressed file.</summary>
+    const long MostPixels = 4 * 1024 * 1024;
 
     /// <summary>The middle of the picture as a square, or null for a file that is no picture this program can draw.</summary>
     public static Bitmap? Make(byte[] file, int side)

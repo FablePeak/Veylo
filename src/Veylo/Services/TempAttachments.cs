@@ -42,12 +42,16 @@ public sealed class TempAttachments(string folder)
     }
 
     /// <summary>Writes a copy and returns its path. The copy is marked as downloaded from the internet.</summary>
-    public async Task<string> WriteAsync(string fileName, byte[] contents)
+    public Task<string> WriteAsync(string fileName, byte[] contents) =>
+        WriteAsync(fileName, new MemoryStream(contents, writable: false));
+
+    public async Task<string> WriteAsync(string fileName, Stream contents)
     {
         var directory = Path.Combine(folder, Path.GetRandomFileName());
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, SafeName(fileName));
-        await File.WriteAllBytesAsync(path, contents);
+        await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
+            await contents.CopyToAsync(output, Crypto.EncryptedFile.Chunk);
         if (OperatingSystem.IsWindows())
         {
             try

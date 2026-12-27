@@ -75,7 +75,9 @@ public interface IVaultSource : IAsyncDisposable
 
     Task LeaveOrganizationAsync(string id);
 
-    Task<byte[]> AttachmentContentsAsync(string itemId, VaultAttachment attachment);
+    Task<Stream> OpenAttachmentAsync(string itemId, VaultAttachment attachment);
+
+    Task AddStagedAttachmentAsync(string itemId, string name, StagedFile file);
 
     Task AddAttachmentAsync(string itemId, string name, byte[] contents);
 
@@ -111,5 +113,5 @@ public interface IVaultSource : IAsyncDisposable
     Task DeleteSendAsync(string id);
 
     /// <summary>A file Send's contents. The server counts this as one view, and checks the password.</summary>
-    Task<byte[]> SendFileAsync(SendItem send, string? password);
+    Task<Stream> OpenSendFileAsync(SendItem send, string? password);
 }

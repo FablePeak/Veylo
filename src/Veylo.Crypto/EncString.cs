@@ -64,11 +64,12 @@ public sealed class EncString
             throw new CryptoException(new CryptoError.UnsupportedEncType(type));
         }
 
-        var parts = text[(dot + 1)..].Split('|');
-        if (parts.Length != 3
-            || Base64Text.Decode(parts[0]) is not { Length: 16 } iv
-            || Base64Text.Decode(parts[1]) is not { } ciphertext
-            || Base64Text.Decode(parts[2]) is not { Length: 32 } mac)
+        var body = text.AsSpan(dot + 1);
+        Span<Range> parts = stackalloc Range[4];
+        if (body.Split(parts, '|') != 3
+            || Base64Text.Decode(body[parts[0]]) is not { Length: 16 } iv
+            || Base64Text.Decode(body[parts[1]]) is not { } ciphertext
+            || Base64Text.Decode(body[parts[2]]) is not { Length: 32 } mac)
         {
             throw Malformed();
         }
@@ -151,11 +152,10 @@ public sealed class EncString
 
     internal static byte[] Cbc(SymmetricKeyPair key, ReadOnlySpan<byte> iv, ReadOnlySpan<byte> input, bool encrypt)
     {
-        var keyCopy = key.EncryptionKey.ToArray();
         try
         {
             using var aes = Aes.Create();
-            aes.Key = keyCopy;
+            aes.SetKey(key.EncryptionKey);
             return encrypt
                 ? aes.EncryptCbc(input, iv, PaddingMode.PKCS7)
                 : aes.DecryptCbc(input, iv, PaddingMode.PKCS7);
@@ -164,14 +164,18 @@ public sealed class EncString
         {
             throw new CryptoException(new CryptoError.CipherFailure());
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(keyCopy);
-        }
     }
 
-    private static byte[] Hmac(SymmetricKeyPair key, ReadOnlySpan<byte> iv, ReadOnlySpan<byte> ciphertext)
+    internal static byte[] Hmac(SymmetricKeyPair key, ReadOnlySpan<byte> iv, ReadOnlySpan<byte> ciphertext)
     {
+        // The common case is a short login field. Avoid allocating a stateful hash per field.
+        if (iv.Length == 16 && ciphertext.Length <= 256)
+        {
+            Span<byte> message = stackalloc byte[16 + ciphertext.Length];
+            iv.CopyTo(message);
+            ciphertext.CopyTo(message[16..]);
+            return HMACSHA256.HashData(key.MacKey, message);
+        }
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key.MacKey);
         hmac.AppendData(iv);
         hmac.AppendData(ciphertext);

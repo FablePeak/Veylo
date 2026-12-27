@@ -9,6 +9,18 @@ public class WriteClientTests
 {
     private const string Owner = "account-1";
 
+    [Fact]
+    public async Task Closing_a_staged_file_removes_its_ciphertext()
+    {
+        string path;
+        using (var file = await StagedFile.CreateAsync(new MemoryStream(Utf8("synthetic"))))
+        {
+            path = Assert.IsType<FileStream>(file.Ciphertext).Name;
+            Assert.True(File.Exists(path));
+        }
+        Assert.False(File.Exists(path));
+    }
+
     private static readonly Dictionary<string, string> Extra = new() { ["CF-Access-Client-Secret"] = "cf-secret" };
 
     /// <summary>An access token whose subject is <see cref="Owner"/>.</summary>
@@ -204,6 +216,30 @@ public class WriteClientTests
     }
 
     [Theory]
+    [InlineData(307, "POST")]
+    [InlineData(308, "POST")]
+    [InlineData(303, "GET")]
+    public async Task A_redirect_replays_the_whole_multipart_body_only_when_preserving_the_method(int status, string method)
+    {
+        var server = Server(request => request.Url.AbsolutePath switch
+        {
+            "/api/ciphers/c1/attachment/v2" => new Reply(200, """{"attachmentId":"a1","fileUploadType":0}"""),
+            "/api/ciphers/c1/attachment/a1" => new Reply(status, Location: "/upload"),
+            _ => null,
+        });
+        using var client = await SignedIn(server);
+        await client.UploadAttachmentAsync("c1", "2.name", "2.key", Utf8("sample\r\nbytes"));
+
+        var first = server.Requests[^2];
+        var next = server.Requests[^1];
+        var boundary = first.ContentType!.Split("boundary=")[1];
+        Assert.EndsWith($"\r\n\r\nsample\r\nbytes\r\n--{boundary}--\r\n", first.Body);
+        Assert.Equal(method, next.Method);
+        Assert.Equal(method == "GET" ? "" : first.Body, next.Body);
+        Assert.Equal(method == "GET" ? null : first.ContentType, next.ContentType);
+    }
+
+    [Theory]
     [InlineData(404)]
     [InlineData(405)]
     public async Task An_old_server_gets_the_legacy_attachment_request(int status)
@@ -257,7 +293,9 @@ public class WriteClientTests
         });
         using var client = await SignedIn(server, "https://vault.example.org/warden");
 
-        Assert.Equal("FILE", Encoding.UTF8.GetString(await client.DownloadAttachmentAsync("c1", "a1", null)));
+        using var destination = new MemoryStream();
+        await client.DownloadAttachmentAsync("c1", "a1", null, destination: destination);
+        Assert.Equal("FILE", Encoding.UTF8.GetString(destination.ToArray()));
 
         Assert.Null(server.Requests[1].Header("CF-Access-Client-Secret"));
         Assert.Equal("https://vault.example.org/warden/attachments/c1/a1?token=t", server.Requests[2].Url.AbsoluteUri);

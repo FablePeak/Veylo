@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Veylo.Crypto;
 
 namespace Veylo.Vault;
 
@@ -219,16 +220,18 @@ public sealed partial class VaultClient : IDisposable
     /// <summary>Sends the request and follows redirects, keeping the user's headers to the server they belong to.</summary>
     private async Task<(int Status, byte[] Body)> ExchangeAsync(VaultRequest request, CancellationToken cancel)
     {
-        var (url, method, body, ownOrigin) = (request.Url, request.Method, request.Body, true);
+        var (url, method, ownOrigin) = (request.Url, request.Method, true);
+        var includeBody = request.Body is not null || request.Upload is not null;
         for (var redirects = 0; ; redirects++)
         {
             Refuse(url);
             try
             {
-                using var message = request.ToMessage(url, method, body, ownOrigin);
+                using var message = request.ToMessage(url, method, includeBody, ownOrigin);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 limit.CancelAfter(request.Timeout);
-                using var response = await _http.SendAsync(message, limit.Token);
+                var completion = request.FileDownload ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead;
+                using var response = await _http.SendAsync(message, completion, limit.Token);
                 var status = (int)response.StatusCode;
                 if (redirects < MaxRedirects && status is 301 or 302 or 303 or 307 or 308
                     && response.Headers.Location is { } location)
@@ -238,18 +241,35 @@ public sealed partial class VaultClient : IDisposable
                     // Never from https down to http, and never a body with credentials to somewhere else.
                     var followed = ServerAddress.IsWeb(target)
                         && !(url.Scheme == Uri.UriSchemeHttps && target.Scheme == Uri.UriSchemeHttp)
-                        && !(!same && body is not null && status is 307 or 308);
+                        && !(!same && includeBody && status is 307 or 308);
                     if (followed)
                     {
                         if (status == 303 || (status is 301 or 302 && method == HttpMethod.Post))
                         {
                             method = HttpMethod.Get;
-                            body = null;
+                            includeBody = false;
                         }
 
                         (url, ownOrigin) = (target, same);
                         continue;
                     }
+                }
+
+                if (request.Download is { } destination && response.IsSuccessStatusCode)
+                {
+                    await DownloadAsync(response.Content, destination, limit.Token);
+                    return (status, []);
+                }
+
+                // A known file size lets us skip HttpClient's full response buffer. Never preallocate
+                // an arbitrary size from a server header. Allow for encryption overhead on a 500 MiB file.
+                if (request.FileDownload && response.IsSuccessStatusCode
+                    && response.Content.Headers.ContentLength is > 0 and <= 501 * 1024 * 1024 and long length)
+                {
+                    var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+                    var file = new byte[(int)length];
+                    await stream.ReadExactlyAsync(file, limit.Token);
+                    return (status, file);
                 }
 
                 return (status, await response.Content.ReadAsByteArrayAsync(limit.Token));
@@ -262,6 +282,23 @@ public sealed partial class VaultClient : IDisposable
                 throw new ApiException(new ApiError.Http(-1, reason), error);
             }
         }
+    }
+
+    private static async Task DownloadAsync(HttpContent content, Stream destination, CancellationToken cancel)
+    {
+        const long Limit = StagedFile.MaxBytes + 1024 * 1024;
+        if (content.Headers.ContentLength > Limit) throw new FileTooLargeException();
+        var source = await content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
+        destination.SetLength(0);
+        destination.Position = 0;
+        var buffer = new byte[EncryptedFile.Chunk];
+        int count;
+        while ((count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, cancel).ConfigureAwait(false)) > 0)
+        {
+            if (destination.Position + count > Limit) throw new FileTooLargeException();
+            await destination.WriteAsync(buffer.AsMemory(0, count), cancel).ConfigureAwait(false);
+        }
+        destination.Position = 0;
     }
 
     private static void Refuse(Uri url)

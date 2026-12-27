@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 
 namespace Veylo.Vault;
@@ -17,6 +18,14 @@ internal sealed class VaultRequest(HttpMethod method, Uri url)
 
     public byte[]? Body { get; set; }
 
+    public Stream? Upload { get; set; }
+
+    public Stream? Download { get; set; }
+
+    public (byte[] Head, byte[] Tail)? Multipart { get; set; }
+
+    public bool FileDownload { get; init; }
+
     public string? ContentType { get; set; }
 
     /// <summary>How long the whole exchange may take.</summary>
@@ -30,12 +39,14 @@ internal sealed class VaultRequest(HttpMethod method, Uri url)
     public string? Header(string name) =>
         ExtraHeaders.TryGetValue(name, out var extra) ? extra : Headers.GetValueOrDefault(name);
 
-    public HttpRequestMessage ToMessage(Uri url, HttpMethod method, byte[]? body, bool ownOrigin)
+    public HttpRequestMessage ToMessage(Uri url, HttpMethod method, bool includeBody, bool ownOrigin)
     {
         var message = new HttpRequestMessage(method, url);
-        if (body is not null)
+        if (includeBody)
         {
-            message.Content = new ByteArrayContent(body);
+            message.Content = Upload is { } file
+                ? new FileContent(Multipart?.Head ?? [], file, Multipart?.Tail ?? [])
+                : new ByteArrayContent(Body!);
             if (ContentType is not null)
             {
                 message.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(ContentType);
@@ -60,5 +71,26 @@ internal sealed class VaultRequest(HttpMethod method, Uri url)
         }
 
         return message;
+    }
+
+    // The caller owns the encrypted stream across redirects and retries.
+    private sealed class FileContent(byte[] head, Stream file, byte[] tail) : HttpContent
+    {
+        protected override bool TryComputeLength(out long length)
+        {
+            length = head.LongLength + file.Length + tail.Length;
+            return true;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancel)
+        {
+            file.Position = 0;
+            if (head.Length > 0) await stream.WriteAsync(head, cancel).ConfigureAwait(false);
+            await file.CopyToAsync(stream, Crypto.EncryptedFile.Chunk, cancel).ConfigureAwait(false);
+            if (tail.Length > 0) await stream.WriteAsync(tail, cancel).ConfigureAwait(false);
+        }
     }
 }

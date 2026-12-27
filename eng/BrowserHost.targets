@@ -14,8 +14,15 @@
       <BrowserHostProgram>$(BrowserHostFolder)\Veylo.BrowserHost.exe</BrowserHostProgram>
     </PropertyGroup>
     <Error Condition="!Exists('$(BrowserHostProgram)')" Text="There is no browser host at $(BrowserHostProgram)." />
+    <PropertyGroup>
+      <CompressedHost>$(IntermediateOutputPath)Veylo.BrowserHost.exe.gz</CompressedHost>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)compress-host.ps1&quot; -Program &quot;$(BrowserHostProgram)&quot; -Output &quot;$(CompressedHost)&quot;" />
+    <Copy Condition="'$(PackedHostCheck)' != ''" SourceFiles="$(CompressedHost)" DestinationFiles="$(PackedHostCheck)" />
     <ItemGroup>
-      <EmbeddedResource Include="$(BrowserHostProgram)" LogicalName="Veylo.BrowserHost.exe" WithCulture="false" />
+      <EmbeddedResource Include="$(CompressedHost)" LogicalName="Veylo.BrowserHost.exe.gz" WithCulture="false" />
+      <FileWrites Include="$(CompressedHost)" />
     </ItemGroup>
   </Target>
 </Project>

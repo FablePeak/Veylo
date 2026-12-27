@@ -8,13 +8,15 @@ public static class Base64Text
 {
     public static byte[]? Decode(ReadOnlySpan<char> text)
     {
-        if (text.ContainsAny(' ', '\t') || text.ContainsAny('\r', '\n'))
+        if (text.IsEmpty) return [];
+        if (text.Length % 4 != 0 || text.ContainsAny(' ', '\t') || text.ContainsAny('\r', '\n'))
         {
             return null;
         }
 
-        var buffer = new byte[text.Length / 4 * 3 + 3];
-        return Convert.TryFromBase64Chars(text, buffer, out var written) ? buffer[..written] : null;
+        var padding = text[^1] != '=' ? 0 : text[^2] == '=' ? 2 : 1;
+        var buffer = new byte[text.Length / 4 * 3 - padding];
+        return Convert.TryFromBase64Chars(text, buffer, out var written) && written == buffer.Length ? buffer : null;
     }
 
     /// <summary>Base64url, with or without padding.</summary>

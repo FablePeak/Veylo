@@ -1,6 +1,6 @@
 # Veylo
 
-> **Veylo is in development and not ready for production.** Do not keep real passwords in it yet: it has only been tested against made-up servers, never against a real Bitwarden or Vaultwarden server. Things can still change or break between versions.
+> **Veylo is in development and not ready for production.** Do not keep real passwords in it yet. A limited Bitwarden US test covered sign-in, sync, a secure note and a text Send. File transfers and Vaultwarden still need live verification. Things can still change or break between versions.
 
 A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.25, its DataGrid and its MVVM package.
 
@@ -50,7 +50,7 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 | Veylo's data folder under `%APPDATA%` | Each account's settings (server and email are readable), the encrypted vault as the server sent it, and optional PIN and Windows Hello data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
 | Windows Credential Manager | The sign-in token, extra server headers, and the key that encrypts the website icons |
 | Where you choose | Exports and saved attachments, **not encrypted unless you choose an encrypted export** |
-| Temporary folder | An attachment you open, deleted when the vault locks |
+| Temporary folder | An attachment you open, deleted when the vault locks. File downloads and large uploads also use encrypted temporary files, deleted when closed. Allow about one file’s size per transfer, or two for a rename. The demo holds large files this way until you delete them or exit |
 | Clipboard | Copies stay out of clipboard history. Veylo tries to clear them after 30 seconds by default, on lock and on exit. A remote desktop or clipboard tool can still take a copy |
 | `HKCU` registry | `Software\Classes\bitwarden` during single sign-on only, then restored. The browser extension's host, when you click Connect next to a browser, removed by Remove. An entry under `Software\Microsoft\Windows\CurrentVersion\Run`, when you turn on "Open Veylo when you sign in to Windows" |
 | Beside the program | For the browser extension, after Connect: `Veylo.BrowserHost.exe`, which the app carries inside itself, and a small file that names it and the one extension allowed to start it. They hold nothing about the vault, and Remove deletes them. During an update, the old program until the new one has started |
@@ -94,6 +94,8 @@ dotnet run --project src/Veylo.Desktop
 ```powershell
 dotnet publish src/Veylo.Desktop -c Release -r win-x64
 ```
+
+Release publishes optimize for size and embed a compressed browser host. To retain managed stack traces for diagnosis, add `-p:StackTraceSupport=true` to the publish command. Keep the corresponding PDB for native debugging.
 
 ## Continuous integration
 

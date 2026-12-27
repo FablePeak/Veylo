@@ -14,11 +14,13 @@
         }
     </div>
     <div class="file-remove">
-        <IconButton Id="@RemoveId" Icon="IconName.X" Label="@RemoveLabel" Click="Remove" />
+        <IconButton Id="@RemoveId" Icon="IconName.X" Label="@RemoveLabel" IsDisabled="@Busy" Click="Remove" />
     </div>
 </div>
 
 @code {
+    // A multi-select should not decode every full-resolution image at once.
+    static readonly SemaphoreSlim PreviewSlot = new(1, 1);
     ImageSource? _picture;
     [State] bool _drawn;
 
@@ -32,6 +34,8 @@
 
     public string? RemoveId { get; set; }
 
+    public bool Busy { get; set; }
+
     public string RemoveLabel { get; set; } = "";
 
     public Action Remove { get; set; } = null!;
@@ -43,10 +47,24 @@
         if (Contents is not { } file) return;
         // Twice the size it is shown at, for a screen with small pixels. A photo takes a while to open.
         var side = Side * 2;
-        var small = await Task.Run(() => Thumbnails.Make(file, side));
-        if (small is null || !IsMounted) return;
-        _picture = ImageSource.FromBitmap(small);
-        Drawn = true;
+        await PreviewSlot.WaitAsync();
+        try
+        {
+            if (!IsMounted) return;
+            var small = await Task.Run(() => Thumbnails.Make(file, side));
+            if (small is null) return;
+            if (!IsMounted)
+            {
+                small.Dispose();
+                return;
+            }
+            _picture = ImageSource.FromBitmap(small);
+            Drawn = true;
+        }
+        finally
+        {
+            PreviewSlot.Release();
+        }
     }
 }
 

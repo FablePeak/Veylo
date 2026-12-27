@@ -55,13 +55,15 @@ public sealed class AttachmentRow
 
     /// <summary>A new file, or the replacement of <see cref="Existing"/>.</summary>
     public byte[]? Contents { get; set; }
+    public StagedFile? Staged { get; set; }
+    public bool HasFile => Contents is not null || Staged is not null;
 }
 
 /// <summary>The draft of one item being made or changed. It holds secrets and is dropped when the editor closes.</summary>
 public sealed class EditorViewModel : ObservableObject
 {
     /// <summary>The largest attachment the server accepts.</summary>
-    public const long MaxAttachmentBytes = 500L * 1024 * 1024;
+    public const long MaxAttachmentBytes = StagedFile.MaxBytes;
 
     public const int MaxSshKeyBytes = 1_048_576;
 
@@ -311,20 +313,28 @@ public sealed class EditorViewModel : ObservableObject
     }
 
     /// <summary>A file to add, or to put in place of <paramref name="replaced"/>.</summary>
-    public void AddFile(string name, byte[] contents, AttachmentRow? replaced = null)
+    public void AddFile(string name, byte[] contents, AttachmentRow? replaced = null) =>
+        SelectFile(name, contents, null, replaced);
+
+    public void AddStagedFile(string name, StagedFile file, AttachmentRow? replaced = null) =>
+        SelectFile(name, null, file, replaced);
+
+    void SelectFile(string name, byte[]? contents, StagedFile? file, AttachmentRow? replaced)
     {
-        if (contents.LongLength > MaxAttachmentBytes)
+        if (contents?.LongLength > MaxAttachmentBytes)
         {
             Problem = _app.Text.FileTooLarge(name);
         }
         else if (replaced is not null)
         {
+            replaced.Staged?.Dispose();
+            replaced.Staged = file;
             replaced.Contents = contents;
             Problem = null;
         }
         else
         {
-            Attachments.Add(new AttachmentRow { Key = _keys++, Name = name, Contents = contents });
+            Attachments.Add(new AttachmentRow { Key = _keys++, Name = name, Contents = contents, Staged = file });
             Problem = null;
         }
 
@@ -333,7 +343,7 @@ public sealed class EditorViewModel : ObservableObject
 
     public void RemoveFile(AttachmentRow row)
     {
-        Attachments.Remove(row);
+        if (Attachments.Remove(row)) row.Staged?.Dispose();
         Changed();
     }
 
@@ -499,14 +509,27 @@ public sealed class EditorViewModel : ObservableObject
             var existing = Original?.Attachments ?? [];
             foreach (var row in Attachments)
             {
-                if (row.Existing is not { } old)
+                if (row.Staged is { } file)
+                {
+                    await source.AddStagedAttachmentAsync(itemId, row.Name.Trim(), file);
+                    if (row.Existing is { } replaced) await source.DeleteAttachmentAsync(itemId, replaced.Id);
+                }
+                else if (row.Existing is not { } old)
                 {
                     await source.AddAttachmentAsync(itemId, row.Name.Trim(), row.Contents!);
                 }
                 else if (row.Contents is not null || row.Name.Trim() != old.FileName)
                 {
-                    var contents = row.Contents ?? await source.AttachmentContentsAsync(itemId, old);
-                    await source.AddAttachmentAsync(itemId, row.Name.Trim(), contents);
+                    if (row.Contents is { } contents)
+                    {
+                        await source.AddAttachmentAsync(itemId, row.Name.Trim(), contents);
+                    }
+                    else
+                    {
+                        await using var original = await source.OpenAttachmentAsync(itemId, old);
+                        using var renamed = await StagedFile.CreateAsync(original);
+                        await source.AddStagedAttachmentAsync(itemId, row.Name.Trim(), renamed);
+                    }
                     await source.DeleteAttachmentAsync(itemId, old.Id);
                 }
             }
@@ -604,7 +627,7 @@ public sealed class EditorViewModel : ObservableObject
         all.Add("\0fields");
         all.AddRange(Fields.SelectMany(f => new[] { f.Name, f.Value, f.Kind.ToString() }));
         all.Add("\0files");
-        all.AddRange(Attachments.SelectMany(a => new[] { a.Existing?.Id, a.Name, a.Contents is null ? "" : "new" }));
+        all.AddRange(Attachments.SelectMany(a => new[] { a.Existing?.Id, a.Name, a.HasFile ? "new" : "" }));
         return all;
     }
 }

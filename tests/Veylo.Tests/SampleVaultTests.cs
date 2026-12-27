@@ -12,6 +12,25 @@ public sealed class SampleVaultTests
     static VaultItem Item(SampleVaultSource demo, string id) => demo.Items.Single(item => item.Id == id);
 
     [Fact]
+    public void Demo_owns_staged_files_after_the_editor_closes() => UiThread.Run(async () =>
+    {
+        await using var demo = Demo();
+        using (var file = await StagedFile.CreateAsync(new MemoryStream("scan"u8.ToArray())))
+            await demo.AddStagedAttachmentAsync("card", "scan.txt", file);
+        var attachment = Assert.Single(Item(demo, "card").Attachments);
+        using (var reader = new StreamReader(await demo.OpenAttachmentAsync("card", attachment)))
+            Assert.Equal("scan", await reader.ReadToEndAsync());
+        await demo.DeleteAttachmentAsync("card", attachment.Id);
+
+        using (var file = await StagedFile.CreateAsync(new MemoryStream("shared"u8.ToArray())))
+            await demo.CreateSendAsync(new SendDraft("QA", new SendContent.FileSend("qa.txt", []) { Staged = file },
+                new FixedTimeProvider().GetUtcNow().AddDays(1)));
+        var send = demo.Sends.Single(item => item.Name == "QA");
+        using var download = new StreamReader(await demo.OpenSendFileAsync(send, null));
+        Assert.Equal("shared", await download.ReadToEndAsync());
+    });
+
+    [Fact]
     public void The_sample_items_decode_with_their_contents()
     {
         var demo = Demo();
@@ -82,7 +101,9 @@ public sealed class SampleVaultTests
 
         await demo.AddAttachmentAsync("card", "scan.txt", "made up"u8.ToArray());
         var file = Assert.Single(Item(demo, "card").Attachments);
-        Assert.Equal("made up"u8.ToArray(), await demo.AttachmentContentsAsync("card", file));
+        await using var input = await demo.OpenAttachmentAsync("card", file);
+        using var reader = new StreamReader(input);
+        Assert.Equal("made up", await reader.ReadToEndAsync());
         await demo.DeleteAttachmentAsync("card", file.Id);
         Assert.Empty(Item(demo, "card").Attachments);
     });
