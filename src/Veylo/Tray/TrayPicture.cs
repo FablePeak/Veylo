@@ -3,8 +3,8 @@ using AwAUI.Imaging;
 
 namespace Veylo.Tray;
 
-/// <summary>The small owl, embedded so the tray needs no files beside the executable.</summary>
-static class TrayPicture
+/// <summary>The small owl for the tray and the title bar, embedded so that it needs no files beside the executable.</summary>
+public static class TrayPicture
 {
     public static Bitmap Make()
     {

@@ -73,6 +73,8 @@ sealed class VeyloApplication : Application
     protected override void ConfigureMainWindow(WindowOptions options)
     {
         options.Title = "Veylo";
+        // The title bar does not take the icon of the program by itself.
+        options.Icon = TrayPicture.Make();
         options.Size = new Size(1240, 820);
         options.MinWidth = 880;
         options.MinHeight = 560;
