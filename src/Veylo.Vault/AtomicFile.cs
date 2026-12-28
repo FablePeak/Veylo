@@ -16,13 +16,15 @@ internal static class AtomicFile
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(path))
+            try
             {
-                Replace(temporary, path, File.Replace, Thread.Sleep);
+                // A rename over the old file. It takes a tenth of the time of File.Replace, which the window waits for.
+                File.Move(temporary, path, overwrite: true);
             }
-            else
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException && File.Exists(path))
             {
-                File.Move(temporary, path);
+                // Windows refuses that while another program, such as a virus scanner, has the old file open.
+                Replace(temporary, path, File.Replace, Thread.Sleep);
             }
         }
         finally

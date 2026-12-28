@@ -24,6 +24,34 @@ public class DecodingTests
     }
 
     [Fact]
+    public void A_long_list_of_items_is_read_in_order()
+    {
+        const int count = 500;
+        var items = Enumerable.Range(0, count).Select(index => $$"""{"id":"c{{index}}","type":1,"name":"2.n{{index}}|y|z"}""");
+
+        var sync = Sync($$"""{"profile":{"id":"u1","email":"u@example.com","key":""},"ciphers":[{{string.Join(',', items)}}]}""");
+
+        Assert.Equal(Enumerable.Range(0, count).Select(index => ($"c{index}", $"2.n{index}|y|z")),
+            sync.Ciphers.Select(cipher => (cipher.Id, cipher.Name)));
+    }
+
+    [Fact]
+    public void The_first_item_of_another_shape_is_the_one_reported_for_a_long_list_too()
+    {
+        var items = Enumerable.Range(0, 500).Select(index => index switch
+        {
+            120 => """{"id":"c120","type":"login"}""",
+            >= 121 => """{"type":1}""",
+            _ => $$"""{"id":"c{{index}}","type":1}""",
+        });
+
+        var error = Assert.Throws<ApiException>(
+            () => Sync($$"""{"profile":{"id":"u1","email":"u@example.com","key":""},"ciphers":[{{string.Join(',', items)}}]}"""));
+
+        Assert.Equal(new ApiError.UnexpectedResponse(-1, "sync payload: 'type' is not a whole number"), error.Error);
+    }
+
+    [Fact]
     public void Decodes_token_and_two_factor_challenge()
     {
         var token = Read("""{"access_token":"a","refresh_token":"r","expires_in":7200,"Key":"2.k|k|k"}""", TokenResponse.Read);

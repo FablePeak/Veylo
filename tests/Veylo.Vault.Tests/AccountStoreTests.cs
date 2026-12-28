@@ -155,6 +155,24 @@ public sealed class AccountStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_file_that_another_program_reads_is_still_replaced()
+    {
+        var account = TestAccounts.Saved();
+        Store.Save(account);
+        Store.SaveCache(Utf8("old payload"), account.Id, TestCrypto.Key());
+        var file = PathOf(account.Id, "vault.json");
+
+        // As a virus scanner opens it: Windows does not rename another file over it then.
+        using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            Assert.True(Store.SaveCache(Utf8("new payload"), account.Id, TestCrypto.Key()));
+        }
+
+        Assert.Equal("new payload", Encoding.UTF8.GetString(Store.LoadCache(account.Id, TestCrypto.Key())!));
+        Assert.Equal(["account.json", "vault.json"], Directory.EnumerateFiles(Path.GetDirectoryName(file)!).Select(Path.GetFileName).Order()!);
+    }
+
+    [Fact]
     public void A_transient_replace_failure_reuses_the_flushed_file()
     {
         List<int> waits = [];

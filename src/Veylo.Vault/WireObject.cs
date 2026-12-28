@@ -101,8 +101,28 @@ internal readonly struct WireObject
     public IReadOnlyList<T>? OptionalObjects<T>(string name, Func<WireObject, T> read) =>
         Raw(name) is { } value ? ReadObjects(value, name, read) : null;
 
-    public IReadOnlyList<T> RequiredObjects<T>(string name, Func<WireObject, T> read) =>
-        ReadObjects(Required(name), name, read);
+    /// <summary>
+    /// The entries of a list that can be thousands long: every core takes a part. <paramref name="read"/> must not
+    /// depend on the order.
+    /// </summary>
+    public IReadOnlyList<T> RequiredObjects<T>(string name, Func<WireObject, T> read)
+    {
+        var list = Required(name);
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() < 64) return ReadObjects(list, name, read);
+        // An entry is found by walking the list, so all of them are looked up first.
+        JsonElement[] elements = [.. list.EnumerateArray()];
+        var items = new T[elements.Length];
+        try
+        {
+            Parallel.For(0, elements.Length, index => items[index] = read(From(elements[index], name)));
+            return items;
+        }
+        catch (AggregateException)
+        {
+            // Once more in order, so that the first entry of another shape is the one that is reported.
+            return ReadObjects(list, name, read);
+        }
+    }
 
     /// <summary>The entries of a list that is read one by one.</summary>
     public JsonElement.ArrayEnumerator RequiredElements(string name) => Required(name) is { ValueKind: JsonValueKind.Array } list

@@ -17,6 +17,9 @@ sealed class PageHost : IDisposable
     readonly SynchronizationContext? _previous = SynchronizationContext.Current;
     readonly Queue _queue = new();
     readonly HeadlessPlatform _platform = new();
+    // The page's time passes only in Wait and WaitFor. AwAUI's own clock is the real one, even without a screen: on a
+    // busy computer a single slow frame would skip a whole animation.
+    readonly ManualUIClock _clock = new();
     readonly HeadlessWindow _window;
     readonly UIHost _host;
 
@@ -31,6 +34,7 @@ sealed class PageHost : IDisposable
         // As on Windows, where the bar takes room of its own.
         _window.ScrollbarStyle = ScrollbarStyle.Classic;
         _host = new UIHost(_window, new SoftwareRenderBackend(), new TestTextEngine(), _platform.Dispatcher);
+        _host.Root.Clock = _clock;
         _host.UseFluentTheme();
         _host.Mount(page ?? new RootPage { App = app });
         Settle();
@@ -127,12 +131,14 @@ sealed class PageHost : IDisposable
         foreach (var name in more) Click(Cell(name), KeyModifiers.Control);
     }
 
-    /// <summary>Lets that much time pass for the page's own clock, in steps no longer than a frame.</summary>
+    /// <summary>Lets exactly that much time pass for the page's own clock, in steps no longer than a frame.</summary>
     public void Wait(TimeSpan time)
     {
-        var clock = _host.Root.Clock!;
-        var until = clock.Now + time;
-        while (clock.Now < until) Settle();
+        for (var left = time; left > TimeSpan.Zero; left -= _platform.FrameInterval)
+        {
+            _clock.Advance(left < _platform.FrameInterval ? left : _platform.FrameInterval);
+            Settle();
+        }
     }
 
     public Element Cell(string name) => Rows().Select(FirstCell).Single(cell => cell.TextContent.Trim() == name);
@@ -149,6 +155,7 @@ sealed class PageHost : IDisposable
         SynchronizationContext.SetSynchronizationContext(_previous);
     }
 
+    /// <summary>Shows what has changed. No time passes for the page meanwhile.</summary>
     public void Settle()
     {
         // Without it, the app's work would go on beside the page, on another thread. An async helper that opens the
@@ -160,13 +167,13 @@ sealed class PageHost : IDisposable
         _platform.RunFrame();
     }
 
-    /// <summary>Settles until background work, such as a key derivation, has had its effect.</summary>
+    /// <summary>Lets frames pass until background work, such as a key derivation, has had its effect.</summary>
     public void WaitFor(Func<bool> condition)
     {
         var done = SpinWait.SpinUntil(
             () =>
             {
-                Settle();
+                Wait(_platform.FrameInterval);
                 return condition();
             },
             TimeSpan.FromSeconds(30));

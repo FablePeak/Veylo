@@ -146,7 +146,7 @@ public sealed class GridScrollTests
         using var page = Open(source, store);
         var grid = page.All().Single(e => e.HasClass("aw-datagrid"));
         var scroll = grid.ScrollController!;
-        page.Wait(TimeSpan.FromMilliseconds(500));
+        LoadIcons();
         requests.Clear();
         // One frame per jump, without settling timers between jumps.
         for (var i = 1; i <= 40; i++)
@@ -156,7 +156,7 @@ public sealed class GridScrollTests
         }
 
         Assert.Empty(requests);
-        page.Wait(TimeSpan.FromMilliseconds(500));
+        LoadIcons();
         var rows = page.RowNames();
         Assert.InRange(rows.Length, 1, 30);
         Assert.Contains("site49999.test", rows);
@@ -170,5 +170,12 @@ public sealed class GridScrollTests
         store.ClearMemory();
         page.Wait(TimeSpan.FromMilliseconds(500));
         Assert.Empty(requests);
+
+        // The rows take turns, and a turn passes over another thread. The time after it is for a request too many.
+        void LoadIcons()
+        {
+            page.WaitFor(() => requests.Count >= page.RowNames().Length);
+            page.Wait(TimeSpan.FromMilliseconds(500));
+        }
     }
 }

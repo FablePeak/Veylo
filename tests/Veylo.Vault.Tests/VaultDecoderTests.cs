@@ -222,6 +222,31 @@ public class VaultDecoderTests
         Assert.Equal("B renamed", after.Items[1].Name);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_own_key_of_a_kept_item_still_opens_with_the_new_keyring(bool afterEdit)
+    {
+        using var key = Key();
+        using var own = OrganizationKey();
+        var cipher = SampleVault.Login(own, "a", "A");
+        cipher["key"] = EncString.Wrap(own.Combined(), key).ToString();
+        var before = VaultDecoder.Decode(SampleVault.Payload(key, [cipher]), key);
+        var item = Assert.Single(before.Items);
+        var fingerprint = before.Fingerprints["a"];
+
+        using var after = VaultDecoder.Decode(
+            SampleVault.Payload(key, [(JsonObject)cipher.DeepClone()]), key,
+            unchanged: afterEdit ? new Dictionary<string, VaultItem> { ["a"] = item } : null,
+            reusable: afterEdit ? null : new Dictionary<string, DecodedItem> { ["a"] = new(fingerprint, item) });
+        // The session clears the keys of the vault before once the new one is there.
+        before.Dispose();
+
+        Assert.Same(item, Assert.Single(after.Items));
+        Assert.Equal(fingerprint, after.Fingerprints["a"]);
+        Assert.Equal(own, after.Keyring.Key(null, item.WrappedKey));
+    }
+
     [Fact]
     public void Organization_items_and_collections_open_with_its_key()
     {

@@ -139,13 +139,17 @@ public static class VaultDecoder
         (VaultItem? Item, CipherFingerprint? Fingerprint) Decoded(SyncResponse.Cipher cipher)
         {
             var fingerprint = CipherFingerprint.Of(cipher, organizationKeys);
-            var key = keyring.Key(cipher);
-            if (unchanged?.GetValueOrDefault(cipher.Id) is { } kept) return (kept, key is null ? null : fingerprint);
-            if (key is null) return (null, null);
-            return fingerprint is not null && reusable is not null
-                && reusable.TryGetValue(cipher.Id, out var cached) && cached.Fingerprint == fingerprint
-                    ? (cached.Item, fingerprint)
-                    : (Item(cipher, key, accountId), fingerprint);
+            // The own key of an item that is kept opened when it was decoded. Opening it again for every item would be
+            // most of the work after an edit of one; the keyring opens it when it is asked for.
+            var hasOwner = keyring.HasOwner(cipher);
+            if (unchanged?.GetValueOrDefault(cipher.Id) is { } kept) return (kept, hasOwner ? fingerprint : null);
+            if (hasOwner && fingerprint is not null && reusable is not null
+                && reusable.TryGetValue(cipher.Id, out var cached) && cached.Fingerprint == fingerprint)
+            {
+                return (cached.Item, fingerprint);
+            }
+
+            return keyring.Key(cipher) is { } key ? (Item(cipher, key, accountId), fingerprint) : (null, null);
         }
 
         items.Sort((one, other) => VaultOrder.Names.Compare(one.Name, other.Name));

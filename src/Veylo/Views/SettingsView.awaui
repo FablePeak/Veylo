@@ -494,6 +494,8 @@ else
     void ChooseOwnMinutes(SavedAccount account, int index)
     {
         if (index < 0 || index == OwnMinutesIndex(account)) return;
+        // Back at the default: the lines stay, for the other one may be next.
+        OwnTimesFor = account.Id;
         App.SetAccountTimeouts(account.Id, index == 0 ? null : Minutes[index - 1], account.TimeoutAction);
     }
 
@@ -502,6 +504,7 @@ else
         TimeoutAction? action = index <= 0 ? null : (TimeoutAction)(index - 1);
         if (index >= 0 && action != account.TimeoutAction)
         {
+            OwnTimesFor = account.Id;
             App.SetAccountTimeouts(account.Id, account.AutoLockMinutes, action);
         }
     }

@@ -455,7 +455,7 @@ public sealed class DesignPageTests : IDisposable
         {
             if (step < 6) page.Window.WheelNotches(middle, 1);
             page.Window.TypeText("w");
-            page.Settle();
+            page.Wait(TimeSpan.FromMilliseconds(16));
             Assert.Equal(height, form.ScrollController.ContentSize.Height);
             foreach (var field in Fields())
             {

@@ -816,6 +816,25 @@ public sealed class AccountTests : IDisposable
         Assert.True(page.Has("account-lock-after-" + _account.Id));
     }
 
+    [Theory]
+    [InlineData("account-lock-after-", 5, null, "Default (15 minutes)")]
+    [InlineData("account-timed-out-", null, TimeoutAction.LogOut, "Default (Lock)")]
+    public async Task Choosing_the_default_for_one_lock_setting_leaves_the_other_to_be_chosen(
+        string box, int? minutes, TimeoutAction? action, string choice)
+    {
+        var page = await Connected();
+        page.App.SetAccountTimeouts(_account.Id, minutes, action);
+        page.OpenSettings(SettingsSection.Accounts);
+
+        page.Pick(box + _account.Id, choice);
+
+        var saved = page.App.Accounts.Single();
+        Assert.Null(saved.AutoLockMinutes);
+        Assert.Null(saved.TimeoutAction);
+        Assert.True(page.Has("account-lock-after-" + _account.Id));
+        Assert.True(page.Has("account-timed-out-" + _account.Id));
+    }
+
     [Fact]
     public async Task Removing_a_certificate_or_header_asks_first_and_names_it()
     {
