@@ -1,0 +1,261 @@
+@using AwAUI.Platform
+
+<div class="overlay">
+    @{ _ = Revision.State.Value; }
+    <FocusScope Trapped="true" Loop="true">
+        <div class="dialog transfer" id="codes-dialog" role="dialog" aria-modal="true" aria-label="@T.CodeImportTitle" tabindex="-1" @onkeydown="OnKey">
+            <text class="title">@T.CodeImportTitle</text>
+
+            <div class="editor-body" id="codes-body">
+                @if (Importer.Stage == CodeImportStage.Scan)
+                {
+                    <text class="hint">@T.CodeImportSteps</text>
+                    <text class="hint">@T.CodeImportPictures</text>
+                    <div class="drop-area">
+                        <AppIcon Icon="IconName.QrCode" />
+                        <div class="scan-ways">
+                            <Button Id="codes-copied" IsEnabled="@(!Scanning)" @onclick="ScanCopied">@T.FromCopiedImage</Button>
+                            @if (App.Services.Screen is not null)
+                            {
+                                <Button Id="codes-screen" IsEnabled="@(!Scanning)" @onclick="ScanScreen">@T.FromScreen</Button>
+                            }
+                            <Button Id="codes-files" IsEnabled="@(!Scanning)" @onclick="ScanFiles">@T.FromImageFiles</Button>
+                        </div>
+                        @if (Importer.PartsRead > 0)
+                        {
+                            <text id="codes-read">@T.ExportCodesRead(Importer.PartsRead, Importer.PartsExpected)</text>
+                            @if (Importer.PartsRead < Importer.PartsExpected)
+                            {
+                                <text class="hint">@T.ExportCodesMissing</text>
+                            }
+                        }
+                    </div>
+                }
+                else if (Importer.Stage == CodeImportStage.Review)
+                {
+                    @if (Importer.Accounts.Count > 1)
+                    {
+                        <text class="label">@T.Account</text>
+                        <ComboBox Id="codes-account" AriaLabel="@T.Account" ItemsSource="@AccountNames"
+                                  SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount"
+                                  Placeholder="@T.ChooseAccount" />
+                    }
+                    @if (Importer.Codes.Count > 0)
+                    {
+                        <text class="hint">@T.CodeImportChoose</text>
+                        <div class="group" id="codes-list">
+                            @for (var i = 0; i < Importer.Codes.Count; i++)
+                            {
+                                <CodeImportRow @key="Importer.Codes[i].Account" Index="@i" Code="@Importer.Codes[i]" T="@T" Choose="Importer.Choose" />
+                            }
+                        </div>
+                    }
+                    else if (Importer.Source is not null)
+                    {
+                        <text id="codes-none">@T.NoCodesToImport</text>
+                    }
+                    @if (Importer.AlreadyHeld > 0)
+                    {
+                        <text class="hint" id="codes-held">@T.CodesAlreadyHeld(Importer.AlreadyHeld)</text>
+                    }
+                    @if (Importer.Unsupported.Count > 0)
+                    {
+                        <div class="group" id="codes-unsupported">
+                            @for (var i = 0; i < Importer.Unsupported.Count; i++)
+                            {
+                                <text @key="i" class="warning">@T.UnsupportedCode(Importer.Unsupported[i])</text>
+                            }
+                        </div>
+                    }
+                    @if (Importer.PartsRead < Importer.PartsExpected)
+                    {
+                        <text class="hint">@T.ExportCodesRead(Importer.PartsRead, Importer.PartsExpected)</text>
+                    }
+                    <text class="hint">@T.EncryptedBeforeSending</text>
+                    @if (Importer.Source is { CanWrite: false })
+                    {
+                        <text class="warning">@T.ChangesNeedConnection</text>
+                    }
+                }
+                else if (Importer.Stage == CodeImportStage.Importing)
+                {
+                    <div class="row">
+                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                        <text id="codes-working">@T.Importing</text>
+                    </div>
+                }
+                else if (Importer.Stage == CodeImportStage.Done)
+                {
+                    <text class="subtitle" id="codes-done">@T.ImportedCodes(Importer.Attached, Importer.Created)</text>
+                    <text>@T.DeleteCodePictures</text>
+                }
+                else
+                {
+                    <text class="warning" id="codes-stopped">@T.ImportStopped</text>
+                }
+
+                @if (Importer.Report is { } report)
+                {
+                    <text id="codes-report">@report</text>
+                }
+                @if (Importer.Error is { } error)
+                {
+                    <text class="warning" id="codes-error">@error</text>
+                }
+            </div>
+
+            <div class="dialog-footer">
+                @if (Importer.Stage == CodeImportStage.Scan)
+                {
+                    <Button Id="codes-cancel" Class="quiet" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                    <Button Id="codes-continue" IsAccent="true" IsEnabled="@(Importer.PartsRead > 0 && !Scanning)"
+                            @onclick="Importer.Review">@T.Continue</Button>
+                }
+                else if (Importer.Stage == CodeImportStage.Review)
+                {
+                    <Button Id="codes-cancel" Class="quiet" @onclick="Actions.CancelTransfer">@T.Cancel</Button>
+                    <Button Id="codes-back" Class="quiet" @onclick="Importer.Back">@T.Back</Button>
+                    <Button Id="codes-run" IsAccent="true"
+                            IsEnabled="@(Importer.ChosenCount > 0 && Importer.Source is { CanWrite: true })"
+                            @onclick="Run">@T.ImportCodes(Importer.ChosenCount)</Button>
+                }
+                else if (Importer.Stage == CodeImportStage.Done || Importer.Stage == CodeImportStage.Interrupted)
+                {
+                    @if (Importer.Report is not null)
+                    {
+                        <Button Id="codes-sync" IsEnabled="@(!Importer.Busy)" @onclick="Sync">@T.SyncNow</Button>
+                    }
+                    <Button Id="codes-close" IsAccent="true" @onclick="Actions.CancelTransfer">@T.Done</Button>
+                }
+            </div>
+        </div>
+    </FocusScope>
+</div>
+
+@code {
+    ObservableStateAdapter<int>? _revision;
+
+    [State] bool _scanning;
+
+    public AppModel App { get; set; } = null!;
+    public VaultActions Actions { get; set; } = null!;
+    public CodeImportViewModel Importer { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    ObservableStateAdapter<int> Revision =>
+        _revision ??= ObservableStateAdapter.For(Importer, nameof(CodeImportViewModel.Revision), vm => vm.Revision);
+
+    protected override void OnUnmount() => _revision?.Dispose();
+
+    IReadOnlyList<string> AccountNames => [.. Importer.Accounts.Select(source => source.Account.Email)];
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < Importer.Accounts.Count; i++)
+            {
+                if (Importer.Accounts[i].Account.Id == Importer.AccountId) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    void ChooseAccount(int index)
+    {
+        if (index >= 0 && index < Importer.Accounts.Count) Importer.ChooseAccount(Importer.Accounts[index].Account.Id);
+    }
+
+    void ScanCopied() => _ = ScanAsync(ScanCopiedAsync);
+
+    void ScanScreen() => _ = ScanAsync(ScanScreenAsync);
+
+    void ScanFiles() => _ = ScanAsync(ScanFilesAsync);
+
+    async Task ScanAsync(Func<Task> scan)
+    {
+        Scanning = true;
+        try
+        {
+            await scan();
+        }
+        catch (Exception)
+        {
+            // A picture that cannot be decoded, or a clipboard or screen that cannot be read.
+            Importer.Fail(T.CouldNotReadPicture);
+        }
+        finally
+        {
+            Scanning = false;
+        }
+    }
+
+    async Task ScanCopiedAsync()
+    {
+        if (await QrPicture.CopiedAsync(Platform.Clipboard) is { } payloads) Importer.Add(payloads);
+        else Importer.Fail(T.NoImageCopied);
+    }
+
+    async Task ScanScreenAsync()
+    {
+        if (await QrPicture.ScreenAsync(App.Services.Screen!) is { } payloads) Importer.Add(payloads);
+        else Importer.Fail(T.CouldNotReadPicture);
+    }
+
+    // All pictures are read first: the review must not open before the last one, and a bad one is named.
+    async Task ScanFilesAsync()
+    {
+        List<string> payloads = [];
+        string? problem = null;
+        var pictures = 0;
+        await foreach (var file in PickedFile.SomeAsync(Platform.Files, T.FromImageFiles, QrPicture.MaxBytes))
+        {
+            pictures++;
+            switch (file)
+            {
+                case PickedFile.Read read:
+                    if (await PayloadsAsync(read) is not { } found) problem ??= T.CouldNotReadFile(read.Name);
+                    else if (found.Count == 0) problem ??= $"{read.Name}: {T.NoQrCode}";
+                    else payloads.AddRange(found);
+                    break;
+                case PickedFile.Staged staged:
+                    staged.File.Dispose();
+                    problem ??= T.CouldNotReadFile(staged.Name);
+                    break;
+                case PickedFile.TooLarge large:
+                    problem ??= T.FileTooLarge(large.Name);
+                    break;
+                case PickedFile.Unreadable unreadable:
+                    problem ??= T.CouldNotReadFile(unreadable.Name);
+                    break;
+            }
+        }
+
+        if (pictures > 0) Importer.Add(payloads, problem);
+    }
+
+    static async Task<IReadOnlyList<string>?> PayloadsAsync(PickedFile.Read file)
+    {
+        try
+        {
+            return await QrPicture.FileAsync(file.Contents);
+        }
+        catch (Exception)
+        {
+            // Not a picture, or a damaged one. The other files are still read.
+            return null;
+        }
+    }
+
+    void Run() => _ = Importer.ImportAsync();
+
+    void Sync() => _ = Importer.SyncAsync();
+
+    void OnKey(KeyEvent e)
+    {
+        if (e.Key != "Escape" || e.DefaultPrevented) return;
+        e.PreventDefault();
+        Actions.CancelTransfer();
+    }
+}

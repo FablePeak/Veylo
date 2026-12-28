@@ -10,6 +10,10 @@ public static partial class VaultImport
     /// <summary>The largest list of items that is unpacked from a <c>.1pux</c>.</summary>
     internal const int MaxUnpackedBytes = 64 * 1024 * 1024;
 
+    /// <summary>A new login that holds nothing but the account's name and its one-time codes.</summary>
+    public static ImportedItem FromAuthenticator(AuthenticatorAccount account) =>
+        new(LoginItem(account.Title, [], account.Name, password: "", totp: account.Link));
+
     private static JsonObject LoginItem(
         string name, IReadOnlyList<string> addresses, string username, string password, string totp = "", string notes = "",
         bool favorite = false, IReadOnlyList<(string Name, string Value, bool Hidden)>? fields = null)

@@ -54,6 +54,6 @@ public sealed partial class EnglishText
     public override string NoImageCopied => "The clipboard holds no image.";
     public override string NoQrCode => "No QR code found there. Make it larger and try again.";
     public override string NotTwoStepCode => "That QR code isn't a two-step login code.";
-    public override string MigrationCode => "That's a Google Authenticator export. Show the site's own QR code instead.";
+    public override string MigrationCode => "That's a Google Authenticator export. Import it in Settings, under Import and export.";
     public override string CouldNotReadPicture => "Couldn't read that picture.";
 }

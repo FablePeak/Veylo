@@ -624,6 +624,9 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
             list.Add(new PaletteCommand("import", t => t.ImportTitle,
                 () => ToMainWindow(shell => shell.Actions.OpenImport()))
             { Keywords = "import csv json 1password lastpass bitwarden nhap du lieu" });
+            list.Add(new PaletteCommand("import-codes", t => t.CodeImportTitle,
+                () => ToMainWindow(shell => shell.Actions.OpenCodeImport()))
+            { Keywords = "import google authenticator 2fa totp qr nhap ma xac thuc" });
             list.Add(new PaletteCommand("export", t => t.ExportTitle,
                 () => ToMainWindow(shell => shell.Actions.OpenExport()))
             { Keywords = "export backup csv json xuat sao luu" });

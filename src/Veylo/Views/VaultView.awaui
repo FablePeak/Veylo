@@ -13,7 +13,7 @@
                 <ComboBox Id="account-filter" AriaLabel="@T.Account" ItemsSource="@AccountNames"
                           SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount" />
             }
-            <div class="sidebar">
+            <div class="sidebar" @ref="_sidebar">
                 <TreeView Items="@Vault.Sidebar(T)" AriaLabel="@T.Sidebar" IsSelectionControlled="true"
                           SelectedKey="@SidebarKey" SelectedKeyChanged="ChooseFilter" ItemTemplate="SidebarEntry"
                           ExpandedKeys="@Vault.Unfolded" ExpandedKeysChanged="@(keys => Vault.Unfolded = keys)" />
@@ -229,7 +229,7 @@
                                             Click="@(() => Actions.AskDeleteFolder(folder.Path))" />
                             }
                         </div>
-                        <DragArea Press="PressRow" Move="DragRows">
+                        <DragArea Press="PressRow" Move="DragRows" Release="DropRows" Cancel="CancelDrag">
                             <DataGrid Ref="@_grid"
                                       ItemsSource="@Vault.View"
                                       Columns="@Columns"
@@ -275,6 +275,10 @@
     </div>
 
     <!-- Outside the padded page: what lies over the page would otherwise make the window scroll. -->
+    @if (_drag.Value is { } drag)
+    {
+        <DragGhost @key="drag" Drag="@drag" T="@T" />
+    }
     <Presence @key="@("toast")" Content="@ToastNode" Still="@App.ReduceMotion" />
     <Presence @key="@("editor")" Content="@EditorNode" Still="@App.ReduceMotion" />
     <Presence @key="@("composer")" Content="@ComposerNode" Still="@App.ReduceMotion" />
@@ -315,7 +319,7 @@
         ? new SendEditorView { Key = composer, App = App, Actions = Actions, Editor = composer, T = T }
         : null;
 
-    Node? TransferNode => TransferLayer.Show(Actions, T);
+    Node? TransferNode => TransferLayer.Show(App, Actions, T);
 
     Node? DialogNode => Actions.Dialog is { } dialog
         ? new DialogView { Key = dialog, App = App, Actions = Actions, Vault = Vault, Dialog = dialog, T = T }
@@ -357,9 +361,10 @@
 
     ObservableStateAdapter<int>? _changes;
     readonly Ref<Element> _grid = new();
-    Point? _pressed;
-    IReadOnlyList<VaultItem> _before = [];
-    IReadOnlyList<VaultItem>? _dragging;
+    (Point At, VaultItem Item)? _pressed;
+    readonly Ref<Element> _sidebar = new();
+    readonly DropTargets _targets = new();
+    readonly State<RowDrag?> _drag = new(null);
 
     IReadOnlyList<Grouping> Organizations => [.. App.Sources.SelectMany(source => source.Organizations)];
 
@@ -580,8 +585,15 @@
 
     void OnKey(KeyEvent e)
     {
+        if (_drag.Peek() is not null && e.Key == "Escape")
+        {
+            e.PreventDefault();
+            CancelDrag();
+            return;
+        }
+
         if (e.DefaultPrevented || Actions.Editor is not null || Actions.Composer is not null || Actions.Dialog is not null
-            || Actions.Importer is not null || Actions.Exporter is not null) return;
+            || Actions.Importer is not null || Actions.CodeImporter is not null || Actions.Exporter is not null) return;
         if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control && SearchInput(e.CurrentTarget) is { } search)
         {
             e.PreventDefault();
@@ -644,42 +656,70 @@
         Locked = Actions.Blocked() is not null,
         AddInside = AddFolderInside,
         Delete = Actions.AskDeleteFolder,
-        Accepts = () => _dragging is not null,
-        Drop = () => _ = Actions.MoveAsync(_dragging ?? [], path),
+        Targets = _targets,
+        Drop = items => _ = Actions.MoveAsync(items, path),
     };
 
     void AddFolderInside(string path) => Actions.Ask(new VaultDialog.NewFolder(path));
 
-    // Before the grid takes the press: a press on one of several selected rows drags them all.
+    // The grid selects a row when the button is let go, so the row under the press is looked up here.
     void PressRow(PointerEvent e)
     {
-        _pressed = e.Button == PointerButtons.Left ? e.Position : null;
-        _before = Vault.Selection;
+        // The head of the list and its scroll bar are dragged for other reasons.
+        _pressed = e.Button == PointerButtons.Left && RowAt(e.Target) is { } item ? (e.Position, item) : null;
+    }
+
+    static VaultItem? RowAt(Element? element)
+    {
+        while (element is not null && !element.HasClass("aw-datagrid-row")) element = element.Parent;
+        return (element?.Owner as DataGridRow)?.Item as VaultItem;
     }
 
     void DragRows(PointerEvent e)
     {
-        if (_pressed is not { } start || !e.Buttons.HasFlag(PointerButtons.Left)) return;
+        if (_drag.Peek() is { } drag)
+        {
+            if (e.PointerId != drag.Pointer) return;
+            drag.MoveTo(e.Position);
+            _targets.Hold(e.Position, _sidebar.Current?.GetBoundingClientRect() ?? default);
+            return;
+        }
+
+        if (_pressed is not var (start, item) || !e.Buttons.HasFlag(PointerButtons.Left)) return;
         if (Math.Abs(e.Position.X - start.X) < DragDistance && Math.Abs(e.Position.Y - start.Y) < DragDistance) return;
         _pressed = null;
-        var pressed = Vault.Selection;
-        if (pressed.Count == 0) return;
-        var items = pressed.Count == 1 && _before.Contains(pressed[0]) ? _before : pressed;
-        _ = StartDragAsync(e.CurrentTarget, items);
+        // One of several selected rows takes them all along.
+        var selected = Vault.Selection;
+        IReadOnlyList<VaultItem> items = selected.Any(other => other.Id == item.Id && other.AccountId == item.AccountId) ? selected : [item];
+        if (e.CurrentTarget is not { } source || Actions.Blocked(items) is not null) return;
+        // Within the window and not through the system: AwAUI gives a system drag no picture.
+        source.SetPointerCapture(e.PointerId);
+        _drag.Value = new RowDrag(items, source, e.PointerId, e.Position);
     }
 
-    async Task StartDragAsync(Element? source, IReadOnlyList<VaultItem> items)
+    void DropRows(PointerEvent e)
     {
-        if (source is null || Actions.Blocked(items) is not null) return;
-        _dragging = items;
-        try
-        {
-            await source.StartDragAsync(new DataTransfer { Text = "veylo-items" }, DragDropEffects.Move);
-        }
-        finally
-        {
-            _dragging = null;
-        }
+        _pressed = null;
+        if (_drag.Peek() is not { } drag || e.PointerId != drag.Pointer) return;
+        var folder = _targets.Release();
+        EndDrag(drag);
+        folder?.Drop(drag.Items);
+    }
+
+    void CancelDrag(PointerEvent e) => CancelDrag();
+
+    void CancelDrag()
+    {
+        _pressed = null;
+        if (_drag.Peek() is not { } drag) return;
+        _targets.Release();
+        EndDrag(drag);
+    }
+
+    void EndDrag(RowDrag drag)
+    {
+        _drag.Value = null;
+        if (drag.Source.IsAttached) drag.Source.ReleasePointerCapture(drag.Pointer);
     }
 
     Node? ClearSearchButton => Vault.SearchText.Length == 0
@@ -781,7 +821,7 @@
     .list-path { flex: 0 1000 auto; min-width: 24px; padding-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--aw-text-muted); }
     .list-head > .hint { flex-shrink: 0; padding-top: 4px; }
     /* Its height is what the panel has left: without one, the grid would draw every row. */
-    .grid-area { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+    .grid-area { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; user-select: none; }
     .list-empty { position: absolute; top: 88px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; }
     .main .aw-datagrid-cell { overflow: hidden; }
     .main .aw-datagrid-cell > text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

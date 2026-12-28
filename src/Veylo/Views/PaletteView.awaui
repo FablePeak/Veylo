@@ -115,6 +115,7 @@
         "new-folder" => IconName.FolderPlus,
         "new-send" => IconName.Send,
         "import" => IconName.Upload,
+        "import-codes" => IconName.QrCode,
         "export" => IconName.Download,
         "sync" => IconName.RefreshCw,
         "unlock" => IconName.KeyRound,

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Veylo.Crypto;
 
@@ -21,6 +22,8 @@ public sealed class Totp
         ["SHA256"] = TotpAlgorithm.Sha256,
         ["SHA512"] = TotpAlgorithm.Sha512,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
     private readonly byte[] _secret;
 
@@ -125,9 +128,33 @@ public sealed class Totp
             ? value
             : null;
 
+    /// <summary>A secret as an <c>otpauth://</c> link writes it: base32 without padding.</summary>
+    public static string Base32(ReadOnlySpan<byte> secret)
+    {
+        var text = new StringBuilder((secret.Length * 8 + 4) / 5);
+        var bits = 0;
+        var value = 0;
+        foreach (var b in secret)
+        {
+            value = ((value << 8) | b) & 0xfff; // at most 4 bits wait for the next byte
+            bits += 8;
+            while (bits >= 5)
+            {
+                bits -= 5;
+                text.Append(Alphabet[(value >> bits) & 31]);
+            }
+        }
+
+        if (bits > 0)
+        {
+            text.Append(Alphabet[(value << (5 - bits)) & 31]);
+        }
+
+        return text.ToString();
+    }
+
     private static byte[]? Base32Decode(string text)
     {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var bits = 0;
         var value = 0;
         var output = new List<byte>(text.Length * 5 / 8);
@@ -138,7 +165,7 @@ public sealed class Totp
                 continue;
             }
 
-            var index = alphabet.IndexOf(char.ToUpperInvariant(c));
+            var index = Alphabet.IndexOf(char.ToUpperInvariant(c));
             if (index < 0)
             {
                 return null;

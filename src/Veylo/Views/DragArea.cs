@@ -13,11 +13,18 @@ public sealed partial class DragArea : Component
 
     public Action<PointerEvent> Move { get; set; } = null!;
 
+    public Action<PointerEvent> Release { get; set; } = null!;
+
+    /// <summary>The system took the pointer away.</summary>
+    public Action<PointerEvent> Cancel { get; set; } = null!;
+
     protected override Node Build() => new Div
     {
         Class = "grid-area",
         OnPointerDownCapture = Press,
         OnPointerMove = Move,
+        OnPointerUp = Release,
+        OnPointerCancel = Cancel,
         Children = Children ?? [],
     };
 }

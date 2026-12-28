@@ -1,6 +1,7 @@
-@using AwAUI.Platform
+@using AwAUI
+@using AwAUI.UI
 
-<div class="@ClassName" @ondragover="Over" @ondragleave="Left" @ondrop="Dropped"><SidebarLabel Icon="@(Open ? IconName.FolderOpen : IconName.Folder)" Tinted="true" Text="@Header" Count="Count" Tip="@FullName" />@if (Path is { } path)
+<div @ref="_box" class="@ClassName"><SidebarLabel Icon="@(Open ? IconName.FolderOpen : IconName.Folder)" Tinted="true" Text="@Header" Count="Count" Tip="@FullName" />@if (Path is { } path)
 {
     <div class="folder-actions" @onclick="Keep">
         <IconButton Icon="IconName.Plus" Label="@T.NewFolderInside(Header)" IsDisabled="Locked" Click="@(() => AddInside(path))" />
@@ -10,6 +11,8 @@
 
 @code {
     [State] bool _held;
+
+    readonly Ref<Element> _box = new();
 
     string ClassName => (Path is null ? "drop-row" : "drop-row folder") + (Held ? " over" : "");
 
@@ -38,31 +41,22 @@
 
     public Action<string> Delete { get; set; } = null!;
 
-    /// <summary>Whether items are being dragged that could go here.</summary>
-    public Func<bool> Accepts { get; set; } = null!;
+    public DropTargets Targets { get; set; } = null!;
 
-    public Action Drop { get; set; } = null!;
+    /// <summary>Takes the items that were let go over this folder.</summary>
+    public Action<IReadOnlyList<VaultItem>> Drop { get; set; } = null!;
+
+    protected override void OnMount() => Targets.Add(this);
+
+    protected override void OnUnmount() => Targets.Remove(this);
+
+    // The row of the tree, two levels up: it is as wide as the sidebar and higher than this content.
+    public bool Covers(Point at) => _box.Current is { IsAttached: true, Parent.Parent: { } row } && row.GetBoundingClientRect().Contains(at);
+
+    public void Mark(bool held) => Held = held;
 
     // A click on a button is not one on the row, which would open the folder.
     static void Keep(PointerEvent e) => e.StopPropagation();
-
-    void Over(DragEvent e)
-    {
-        if (!Accepts()) return;
-        e.Effect = DragDropEffects.Move;
-        e.PreventDefault();
-        Held = true;
-    }
-
-    void Left(DragEvent e) => Held = false;
-
-    void Dropped(DragEvent e)
-    {
-        Held = false;
-        if (!Accepts()) return;
-        e.PreventDefault();
-        Drop();
-    }
 }
 
 <style>

@@ -1,4 +1,4 @@
-using AwAUI.Headless;
+using AwAUI.Platform;
 using AwAUI.UI;
 using Veylo.State;
 using Veylo.Vault;
@@ -282,11 +282,14 @@ public sealed class EditingPageTests : IDisposable
         page.Click("dialog-ok");
         Assert.Contains("create-folder Home", _source.Calls);
 
+        DesignPageTests.Unfold(page, "Work");
+        Assert.NotNull(Folder(page, "Servers"));
         page.Click(page.Entry("Work"));
         page.Click("rename-folder");
         page.Type("dialog-name", "s");
         page.Click("dialog-ok");
         Assert.Contains("rename-folders s=Works/Servers,w=Works", _source.Calls);
+        Assert.NotNull(Folder(page, "Servers")); // still open under its new name
 
         page.Click("delete-folder");
         Assert.Contains("Only this level is deleted", page.Text);
@@ -325,12 +328,98 @@ public sealed class EditingPageTests : IDisposable
         var page = Page();
         page.Select("Mail", "Shop");
 
-        var drags = (HeadlessDragSource)page.Window.DragSource!;
-        drags.Handler = (data, _) => page.Drop(page.All().Single(e => e.HasClass("drop-row") && e.TextContent.StartsWith("Work", StringComparison.Ordinal)), data);
-        page.Drag(page.Cell("Mail"));
+        page.Drag(page.Cell("Mail"), Folder(page, "Work"));
 
-        Assert.Equal(1, drags.StartCount);
+        Assert.Contains("2 selected", page.ById("drag-ghost").TextContent);
+        Assert.Equal("Work", Marked(page));
+        Assert.Empty(_source.Calls);
+
+        page.LetGo(Folder(page, "Work"));
+
         Assert.Equal(["move w mail,shop"], _source.Calls);
         Assert.Contains("Moved 2 items", page.Text);
+        Assert.False(page.Has("drag-ghost"));
+        Assert.Null(Marked(page));
+    }
+
+    static Element Folder(PageHost page, string name) =>
+        page.All().Single(e => e.HasClass("drop-row") && e.TextContent.StartsWith(name, StringComparison.Ordinal));
+
+    /// <summary>The folder that shows it would take the rows.</summary>
+    static string? Marked(PageHost page) =>
+        page.All().SingleOrDefault(e => e.HasClass("over"))?.TextContent.TrimEnd('0', '1', ' ');
+
+    [Fact]
+    public void The_mark_and_the_name_follow_the_pointer_and_Escape_ends_the_drag()
+    {
+        _source.Folders = [new Grouping("w", "Work") { AccountId = "one" }, new Grouping("h", "Home") { AccountId = "one" }];
+        Login("Mail", "mail");
+        Login("Shop", "shop");
+        var page = Page();
+
+        page.Drag(page.Cell("Mail"), Folder(page, "Work"));
+        Assert.Contains("Mail", page.ById("drag-ghost").TextContent);
+        Assert.Equal("Work", Marked(page));
+        var before = page.ById("drag-ghost").VisualOverride;
+        page.MoveTo(Folder(page, "Home"));
+        Assert.Equal("Home", Marked(page));
+        Assert.NotEqual(before.TranslateY, page.ById("drag-ghost").VisualOverride.TranslateY);
+        page.MoveTo(page.Cell("Shop"));
+        Assert.Null(Marked(page));
+
+        page.MoveTo(Folder(page, "Home"));
+        page.Window.TypeKey(PhysicalKey.Escape);
+        page.Settle();
+        Assert.False(page.Has("drag-ghost"));
+        Assert.Null(Marked(page));
+        page.LetGo(Folder(page, "Home"));
+        Assert.Empty(_source.Calls);
+    }
+
+    [Fact]
+    public void The_pressed_row_is_dragged_and_not_another_one_that_is_selected()
+    {
+        _source.Folders = [new Grouping("w", "Work") { AccountId = "one" }];
+        Login("Mail", "mail");
+        Login("Shop", "shop");
+        var page = Page();
+        page.Select("Mail");
+
+        page.Drag(page.Cell("Shop"), Folder(page, "Work"));
+        Assert.Contains("Shop", page.ById("drag-ghost").TextContent);
+        page.LetGo(Folder(page, "Work"));
+
+        Assert.Equal(["move w shop"], _source.Calls);
+    }
+
+    [Fact]
+    public void Rows_let_go_beside_the_folders_stay_where_they_are()
+    {
+        _source.Folders = [new Grouping("w", "Work") { AccountId = "one" }];
+        Login("Mail", "mail");
+        Login("Shop", "shop");
+        var page = Page();
+
+        page.Drag(page.Cell("Mail"), page.Cell("Shop"));
+        Assert.True(page.Has("drag-ghost"));
+        page.LetGo(page.Cell("Shop"));
+
+        Assert.False(page.Has("drag-ghost"));
+        Assert.Empty(_source.Calls);
+    }
+
+    [Fact]
+    public void The_head_of_the_list_does_not_drag_the_selected_row()
+    {
+        _source.Folders = [new Grouping("w", "Work") { AccountId = "one" }];
+        Login("Mail", "mail");
+        var page = Page();
+        page.Select("Mail");
+
+        page.Drag(page.All().First(e => e.HasClass("aw-datagrid-column-header")), Folder(page, "Work"));
+
+        Assert.False(page.Has("drag-ghost"));
+        page.LetGo(Folder(page, "Work"));
+        Assert.Empty(_source.Calls);
     }
 }

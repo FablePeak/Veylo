@@ -6,7 +6,7 @@
     @if (Settings is { } section)
     {
         <SettingsView App="@App" T="@App.Text" Section="@section" SectionChanged="OpenSettings" OnDone="CloseSettings"
-                      OnImport="Actions.OpenImport" OnExport="Actions.OpenExport" ImportBlocked="@ImportBlocked" />
+                      OnImport="Actions.OpenImport" OnImportCodes="Actions.OpenCodeImport" OnExport="Actions.OpenExport" ImportBlocked="@ImportBlocked" />
         @if (App.Phase is AppPhase.Vault)
         {
             <TransferLayer App="@App" Actions="@Actions" T="@App.Text" />

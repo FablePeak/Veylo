@@ -249,6 +249,8 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
             Name = edit.Name ?? item.Name,
             Favorite = edit.Favorite ?? item.Favorite,
             Password = edit.Password ?? item.Password,
+            Totp = edit.Totp is null ? item.Totp : Veylo.Crypto.Totp.Parse(edit.Totp),
+            TotpSecret = edit.Totp ?? item.TotpSecret,
         });
     }
 

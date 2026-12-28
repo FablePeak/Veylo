@@ -1,0 +1,55 @@
+@* One account of an authenticator export, and the login its codes go to. *@
+
+<div class="code-row" id="@($"codes-row-{Index}")">
+    <div class="code-names">
+        <text class="code-title">@Code.Account.Title</text>
+        @if (Code.Account.Name.Length > 0 && Code.Account.Name != Code.Account.Title)
+        {
+            <text class="hint">@Code.Account.Name</text>
+        }
+    </div>
+    <ComboBox Id="@($"codes-target-{Index}")" Class="code-target" AriaLabel="@T.CodeGoesTo(FullName)" ItemsSource="@Places"
+              SelectedIndex="@Selected" SelectedIndexChanged="ChoosePlace" />
+</div>
+
+@code {
+    public int Index { get; set; }
+    public ImportedCode Code { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public Action<ImportedCode, CodeTarget> Choose { get; set; } = null!;
+
+    string FullName => Code.Account.Name.Length > 0 && Code.Account.Name != Code.Account.Title
+        ? $"{Code.Account.Title}, {Code.Account.Name}"
+        : Code.Account.Title;
+
+    // A new login first, then the logins that may be meant, then nowhere.
+    IReadOnlyList<string> Places => [T.AsNewLogin, .. Code.Candidates.Select(Describe), T.DoNotImport];
+
+    int Selected => Code.Target switch
+    {
+        CodeTarget.NewLogin => 0,
+        CodeTarget.Existing existing => Position(existing.Item),
+        CodeTarget.Nowhere => Code.Candidates.Count + 1,
+    };
+
+    int Position(VaultItem item)
+    {
+        for (var i = 0; i < Code.Candidates.Count; i++)
+        {
+            if (Code.Candidates[i].Id == item.Id) return i + 1;
+        }
+
+        return -1;
+    }
+
+    static string Describe(VaultItem item) =>
+        string.IsNullOrEmpty(item.Username) ? item.Name : $"{item.Name} · {item.Username}";
+
+    void ChoosePlace(int index)
+    {
+        if (index < 0 || index > Code.Candidates.Count + 1 || index == Selected) return;
+        Choose(Code, index == 0 ? new CodeTarget.NewLogin()
+            : index <= Code.Candidates.Count ? new CodeTarget.Existing(Code.Candidates[index - 1])
+            : new CodeTarget.Nowhere());
+    }
+}

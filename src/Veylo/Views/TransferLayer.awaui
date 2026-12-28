@@ -16,11 +16,12 @@
 
     Node? ToastNode => Actions.Toast is { } toast ? new ToastView { Key = toast, Toast = toast, T = T, Undo = Undo } : null;
 
-    Node? TransferNode => Show(Actions, T);
+    Node? TransferNode => Show(App, Actions, T);
 
-    /// <summary>The dialog that is open, if any. Only one of the two ever is.</summary>
-    public static Node? Show(VaultActions actions, AppText text) =>
+    /// <summary>The dialog that is open, if any. Only one of them ever is.</summary>
+    public static Node? Show(AppModel app, VaultActions actions, AppText text) =>
         actions.Importer is { } importer ? new ImportView { Key = importer, Actions = actions, Importer = importer, T = text }
+        : actions.CodeImporter is { } codes ? new CodeImportView { Key = codes, App = app, Actions = actions, Importer = codes, T = text }
         : actions.Exporter is { } exporter ? new ExportView { Key = exporter, Actions = actions, Exporter = exporter, T = text }
         : null;
 

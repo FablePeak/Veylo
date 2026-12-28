@@ -66,13 +66,19 @@ sealed class PageHost : IDisposable
         Pointer(RawPointerEventType.Up, at, PointerButtons.Left, PointerButtons.None, modifiers);
     }
 
-    /// <summary>Presses on one element and moves far enough to start a drag.</summary>
-    public void Drag(Element from)
+    /// <summary>Presses on one element and moves to another without letting go.</summary>
+    public void Drag(Element from, Element to)
     {
         var at = Center(from);
         Pointer(RawPointerEventType.Down, at, PointerButtons.Left, PointerButtons.Left);
         Pointer(RawPointerEventType.Move, new Point(at.X + 30, at.Y + 12), PointerButtons.None, PointerButtons.Left);
+        MoveTo(to);
     }
+
+    /// <summary>Moves the held pointer over an element.</summary>
+    public void MoveTo(Element to) => Pointer(RawPointerEventType.Move, Center(to), PointerButtons.None, PointerButtons.Left);
+
+    public void LetGo(Element over) => Pointer(RawPointerEventType.Up, Center(over), PointerButtons.Left, PointerButtons.None);
 
     /// <summary>Holds the dragged data over an element, then lets it go there.</summary>
     public DragDropEffects Drop(Element target, DataTransfer data)

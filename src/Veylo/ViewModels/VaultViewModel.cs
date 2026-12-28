@@ -219,6 +219,14 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         Unfolded = keys;
     }
 
+    /// <summary>Keeps the folder and the ones below it as open as they were: their keys hold the path.</summary>
+    public void FolderMoved(string path, string renamed) => Unfolded = _unfolded
+        .Select(key => key is VaultFilter.InFolder folder
+            && (folder.Path == path || folder.Path.StartsWith(path + "/", StringComparison.Ordinal))
+                ? new VaultFilter.InFolder(renamed + folder.Path[path.Length..])
+                : key)
+        .ToHashSet();
+
     public void Select(IReadOnlyList<VaultItem> items)
     {
         if (_selection.SequenceEqual(items, ReferenceEqualityComparer.Instance)) return;

@@ -1,0 +1,37 @@
+@* What follows the pointer while rows are dragged: the name of the item, or how many there are. *@
+
+@using AwAUI.UI
+
+<div @ref="_box" class="drag-ghost" id="drag-ghost" aria-hidden="true">
+    <AppIcon Icon="IconName.Folder" />
+    <text class="drag-name">@(Drag.Items.Count == 1 ? Drag.Items[0].Name : T.SelectedCount(Drag.Items.Count))</text>
+</div>
+
+@code {
+    readonly Ref<Element> _box = new();
+
+    public RowDrag Drag { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    protected override void OnMount()
+    {
+        Drag.Moved += Follow;
+        Follow();
+    }
+
+    protected override void OnUnmount() => Drag.Moved -= Follow;
+
+    // Moved without drawing the page again. Beside the pointer, so that the folder under it can be read.
+    void Follow() => _box.Current?.SetVisualOverride(new VisualProps { TranslateX = Drag.At.X + 14, TranslateY = Drag.At.Y + 12, ScaleX = 1, ScaleY = 1, Opacity = 1 });
+}
+
+<style>
+    .drag-ghost {
+        position: absolute; top: 0; left: 0; z-index: 30; pointer-events: none;
+        display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 8px 14px 8px 10px;
+        border: 1px solid var(--aw-accent); border-radius: 10px; background-color: var(--aw-surface); color: var(--aw-text);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+    .drag-ghost > .app-icon { flex-shrink: 0; width: 16px; height: 16px; color: var(--aw-accent); }
+    .drag-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+</style>

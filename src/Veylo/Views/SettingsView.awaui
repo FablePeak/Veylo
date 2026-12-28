@@ -109,6 +109,10 @@ else
                     <AppIcon Icon="IconName.Upload" />
                     <text>@T.ImportTitle</text>
                 </Button>
+                <Button Id="settings-import-codes" Class="with-icon" IsEnabled="@(ImportBlocked is null)" @onclick="OnImportCodes">
+                    <AppIcon Icon="IconName.QrCode" />
+                    <text>@T.CodeImportTitle</text>
+                </Button>
                 <Button Id="settings-export" Class="with-icon" @onclick="OnExport">
                     <AppIcon Icon="IconName.Download" />
                     <text>@T.ExportTitle</text>
@@ -419,6 +423,7 @@ else
 
     /// <summary>Open their dialogs over this page.</summary>
     public Action OnImport { get; set; } = null!;
+    public Action OnImportCodes { get; set; } = null!;
     public Action OnExport { get; set; } = null!;
 
     /// <summary>Why nothing can be imported now, or null.</summary>

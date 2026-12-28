@@ -673,6 +673,11 @@
     .drop-area { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 8px; padding: 24px; border: 1px dashed var(--aw-input-edge); border-radius: 14px; text-align: center; }
     .drop-area > .app-icon { width: 24px; height: 24px; color: var(--aw-text-muted); }
     .count-row { padding: 6px 0; border-bottom: 1px solid var(--aw-border); }
+    .scan-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .code-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--aw-border); }
+    .code-names { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .code-row .code-title, .code-names > .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .code-target { width: 270px; flex-shrink: 0; }
     .property-grid { display: flex; flex-wrap: wrap; gap: 18px 12px; }
     .property-grid > .group { flex: 1 1 100%; }
     .property-grid > .group.short { flex: 1 1 40%; min-width: 0; }

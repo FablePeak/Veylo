@@ -87,6 +87,9 @@ public sealed class VaultActions : ObservableObject, IDisposable
 
     public ImportViewModel? Importer { get; private set; }
 
+    /// <summary>The import of a Google Authenticator export, while its dialog is open.</summary>
+    public CodeImportViewModel? CodeImporter { get; private set; }
+
     public ExportViewModel? Exporter { get; private set; }
 
     public VaultDialog? Dialog { get; private set; }
@@ -412,6 +415,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
             if (names.Count > 0) all &= await TryAsync(() => source.RenameFoldersAsync(names), keepError: !all);
         }
 
+        if (all) _vault.FolderMoved(path, renamed);
         if (_vault.Filter is VaultFilter.InFolder folder && folder.Path == path) _vault.Filter = new VaultFilter.InFolder(renamed);
         if (all) Say(Text.FolderRenamed);
     }
@@ -535,6 +539,20 @@ public sealed class VaultActions : ObservableObject, IDisposable
         ClearError();
     }
 
+    public void OpenCodeImport()
+    {
+        if (Blocked() is { } reason)
+        {
+            Fail(reason);
+            return;
+        }
+
+        CloseTransfer();
+        CodeImporter = new CodeImportViewModel(_app, _vault.AccountId);
+        CodeImporter.PropertyChanged += OnEditorChanged;
+        ClearError();
+    }
+
     public void OpenExport()
     {
         CloseTransfer();
@@ -546,7 +564,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
     /// <summary>Closes the import or export dialog. An import that is under way cannot be closed.</summary>
     public void CancelTransfer()
     {
-        if (Importer is { Stage: ImportStage.Importing }) return;
+        if (Importer is { Stage: ImportStage.Importing } || CodeImporter is { Stage: CodeImportStage.Importing }) return;
         CloseTransfer();
         Touch();
     }
@@ -567,6 +585,12 @@ public sealed class VaultActions : ObservableObject, IDisposable
             importer.Close();
         }
 
+        if (CodeImporter is { } codes)
+        {
+            codes.PropertyChanged -= OnEditorChanged;
+            codes.Close();
+        }
+
         if (Exporter is { } exporter)
         {
             exporter.PropertyChanged -= OnEditorChanged;
@@ -574,6 +598,7 @@ public sealed class VaultActions : ObservableObject, IDisposable
         }
 
         Importer = null;
+        CodeImporter = null;
         Exporter = null;
     }
 

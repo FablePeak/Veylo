@@ -54,6 +54,6 @@ public sealed partial class VietnameseText
     public override string NoImageCopied => "Clipboard không có ảnh.";
     public override string NoQrCode => "Không thấy mã QR. Phóng to mã rồi thử lại.";
     public override string NotTwoStepCode => "Mã QR này không phải mã đăng nhập hai bước.";
-    public override string MigrationCode => "Đây là bản xuất của Google Authenticator. Hãy hiện mã QR của chính trang web.";
+    public override string MigrationCode => "Đây là bản xuất của Google Authenticator. Hãy nhập nó trong Cài đặt, mục Nhập và xuất.";
     public override string CouldNotReadPicture => "Không đọc được ảnh này.";
 }

@@ -44,7 +44,7 @@ public sealed class DesignPageTests : IDisposable
         Favorite = favorite,
     });
 
-    static void Unfold(PageHost page, string folder) =>
+    internal static void Unfold(PageHost page, string folder) =>
         page.Click(PageHost.Descendants(page.Entry(folder)).First(e => e.GetAttribute("part") == "indicator"));
 
     [Fact]

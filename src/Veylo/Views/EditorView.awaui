@@ -1,5 +1,3 @@
-@using AwAUI.Imaging
-@using AwAUI.Graphics
 @using System.Globalization
 @using AwAUI.Platform
 
@@ -554,11 +552,6 @@
 
     void CreateFolder() => _ = Editor.CreateFolderAsync();
 
-    /// <summary>The largest picture that is looked at: about twice a 4K screen.</summary>
-    const long MaxScanPixels = 20_000_000;
-
-    const long MaxScanBytes = 20L * 1024 * 1024;
-
     [State] bool _scanning;
 
     void Scan(Func<Task<QrResult?>> read) => _ = ScanAsync(read);
@@ -597,34 +590,26 @@
 
     async Task<QrResult?> ScanCopiedAsync()
     {
-        if (await Platform.Clipboard.GetImageAsync() is not { } image)
-        {
-            Editor.Fail(T.NoImageCopied);
-            return null;
-        }
-
-        using (image) return await DecodeAsync(image);
+        if (await QrPicture.CopiedAsync(Platform.Clipboard) is { } payloads) return QrScanner.Read(payloads);
+        Editor.Fail(T.NoImageCopied);
+        return null;
     }
 
     async Task<QrResult?> ScanScreenAsync()
     {
-        if (await App.Services.Screen!.CaptureAsync() is not { } screen)
-        {
-            Editor.Fail(T.CouldNotReadPicture);
-            return null;
-        }
-
-        return await Task.Run(() => QrScanner.Read(screen.Rgba, screen.Width, screen.Height));
+        if (await QrPicture.ScreenAsync(App.Services.Screen!) is { } payloads) return QrScanner.Read(payloads);
+        Editor.Fail(T.CouldNotReadPicture);
+        return null;
     }
 
     async Task<QrResult?> ScanFileAsync()
     {
-        switch (await PickedFile.OneAsync(Platform.Files, T.FromImageFile, MaxScanBytes))
+        switch (await PickedFile.OneAsync(Platform.Files, T.FromImageFile, QrPicture.MaxBytes))
         {
             case null:
                 return null;
             case PickedFile.Read file:
-                using (var image = ImageDecoder.Decode(file.Contents, MaxScanPixels)) return await DecodeAsync(image);
+                return QrScanner.Read(await QrPicture.FileAsync(file.Contents));
             case PickedFile.Staged staged:
                 staged.File.Dispose();
                 Editor.Fail(T.CouldNotReadPicture);
@@ -633,12 +618,6 @@
                 Editor.Fail(T.CouldNotReadPicture);
                 return null;
         }
-    }
-
-    static Task<QrResult> DecodeAsync(Bitmap image)
-    {
-        var (rgba, width, height) = (image.ToRgbaUnpremultiplied(), image.Width, image.Height);
-        return Task.Run(() => QrScanner.Read(rgba, width, height));
     }
 
     static readonly IReadOnlyList<GeneratorMode> PasswordModes =
