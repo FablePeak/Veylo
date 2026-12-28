@@ -25,7 +25,7 @@
 **Veylo is an unofficial, open-source desktop client for Bitwarden and self-hosted Vaultwarden servers on Windows 10 and 11.** This native password manager shows your vault as a dense, sortable list, with search, editing, one-time codes, a generator, Send and password health checks around it. It is written in C# with [AwAUI](https://awaui.com) and published as a single Native AOT program: no web view, and no .NET runtime to install.
 
 > [!WARNING]
-> Veylo is in development and not ready for production. Do not keep real passwords in it yet. The [verification checklist](docs/plans/triwarden-port-progress.md) says what has been tested against Bitwarden and Vaultwarden, and what has not.
+> Veylo is in development and not ready for production. Do not keep real passwords in it yet. The [list of open work](docs/plans/README.md) says what is missing and what has not been tested yet.
 
 ## Features
 

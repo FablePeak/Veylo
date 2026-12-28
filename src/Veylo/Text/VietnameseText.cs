@@ -4,7 +4,7 @@ using Veylo.Vault;
 namespace Veylo.Text;
 
 /// <summary>
-/// Vietnamese. Terms as approved in the glossary of Phase 6: see docs/plans/triwarden-port-progress.md.
+/// Vietnamese. The terms are approved by the user: use the ones that are already here.
 /// Master password, passkey, Send and Watchtower are not translated.
 /// </summary>
 public sealed partial class VietnameseText : AppText
