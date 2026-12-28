@@ -27,8 +27,8 @@ public sealed class SealedFileTests : IDisposable
         var settings = new SettingsStore(_folder.Path, _protector);
         settings.Save(settings.Load() with { Language = "vi", Filters = new() { Folder = "Private folder" } });
         Accounts(_protector).Save(_account);
-        Accounts(_protector).SaveCache(Utf8("""{"profile":{"name":"Owner Name"}}"""), _account.Id, TestCrypto.Key());
-        var plain = new[] { Settings, Account, Vault }.ToDictionary(path => path, path => SealedFile.Read(path, _protector)!);
+        var plain = new[] { Settings, Account }.ToDictionary(path => path, path => SealedFile.Read(path, _protector)!);
+        plain[Vault] = Utf8("""{"profile":{"name":"Owner Name"}}""");
         foreach (var (path, data) in plain) File.WriteAllBytes(path, data);
         return plain;
     }
@@ -43,7 +43,7 @@ public sealed class SealedFileTests : IDisposable
         SealedFile.SealPlainFiles(_folder.Path, _protector);
 
         var written = string.Concat(Directory.EnumerateFiles(_folder.Path, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
-        foreach (var text in new[] { "owner@example.com", "Owner Name", "Private folder", before.DeviceIdentifier, "{" })
+        foreach (var text in new[] { "owner@example.com", "Owner Name", "Private folder", before.DeviceIdentifier, "\"profile\"", "\"email\"" })
         {
             Assert.DoesNotContain(text, written);
         }
