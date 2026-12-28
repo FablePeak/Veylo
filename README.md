@@ -1,36 +1,104 @@
-# Veylo
+<div align="center">
 
-> **Veylo is in development and not ready for production.** Do not keep real passwords in it yet. A limited Bitwarden US test covered sign-in, sync, a secure note and a text Send. Local Vaultwarden 1.30.5 and 1.37.5 tests also covered attachments and file Sends. Paid Bitwarden cloud uploads remain unverified. See the [verification checklist](docs/plans/triwarden-port-progress.md) for details.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/veylo-horizontal-dark.svg">
+  <img src="docs/brand/veylo-horizontal.svg" alt="Veylo" height="96">
+</picture>
 
-A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.27, its DataGrid and its MVVM package.
+*A fast, native Windows desktop client for Bitwarden and Vaultwarden*
+
+[![CI](https://img.shields.io/github/actions/workflow/status/FablePeak/Veylo/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/FablePeak/Veylo/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/FablePeak/Veylo?style=flat-square)](https://github.com/FablePeak/Veylo/releases)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512bd4?style=flat-square)](https://dotnet.microsoft.com)
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE)
+
+[Features](#features) • [Install](#install) • [Browser extension](#browser-extension) • [Privacy and security](#privacy-and-security) • [Development](#development)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark.png">
+  <img src="docs/images/vault-light.png" alt="The Veylo vault: categories and folders on the left, the item list in the middle, and a login with its one-time code on the right" width="900">
+</picture>
+
+</div>
+
+Veylo shows your vault as a dense, sortable list, with search, editing, one-time codes, a generator, Send and password health checks around it. It is written in C# with [AwAUI](https://awaui.com) and published as a single Native AOT program: no web view, and no .NET runtime to install.
+
+> [!WARNING]
+> Veylo is in development and not ready for production. Do not keep real passwords in it yet. The [verification checklist](docs/plans/triwarden-port-progress.md) says what has been tested against Bitwarden and Vaultwarden, and what has not.
+
+## Features
+
+- **Your whole vault.** Logins, cards, identities, notes, SSH keys, bank accounts, driver's licences and passports, with folders, favorites, Archive, Trash and the shared vaults of your organizations. Several accounts can be open at once.
+- **Quick search.** Filter the list with terms such as `type:card`, `#Work`, `has:otp` or `is:weak`, or open search and commands with <kbd>Ctrl</kbd>+<kbd>K</kbd> in Veylo and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> from any program.
+- **One-time codes.** All codes on one page, with the seconds left. Add one from a QR code on the screen, in a picture or on the clipboard.
+- **Generator.** Passwords, passphrases, usernames, PINs and SSH keys.
+- **Watchtower.** Finds weak, reused, breached and old passwords, `http://` sites, duplicate logins, expiring cards, and sites that offer two-step login.
+- **Send.** Share a text or a file through an encrypted link that expires.
+- **Unlock your way.** Master password, PIN or Windows Hello. Veylo locks after a time without use, and when Windows locks or sleeps.
+- **Import and export.** Import from Bitwarden, 1Password, LastPass, Proton Pass, Dashlane, Apple Passwords and browsers. Export as Bitwarden JSON, with or without a password, or CSV.
+- **At home on Windows.** Light and dark themes, a tray panel, system-wide shortcuts, and an interface in English and Vietnamese.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/palette.png" alt="Search and commands, with suggested items and commands"><br><div align="center">Search and commands</div></td>
+    <td width="50%"><img src="docs/images/codes.png" alt="The list of one-time codes with their countdowns"><br><div align="center">One-time codes</div></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/generator.png" alt="The password generator with its options"><br><div align="center">Generator</div></td>
+    <td width="50%"><img src="docs/images/watchtower.png" alt="Watchtower with its score and a list of duplicate logins"><br><div align="center">Watchtower</div></td>
+  </tr>
+</table>
+
+*The screenshots show the made-up sample data of the demo.*
 
 ## Install
 
-Each [release](https://github.com/FablePeak/Veylo/releases) has the app for 64-bit Windows 10 and 11 in three forms:
+Download Veylo for 64-bit Windows 10 or 11 from the [releases](https://github.com/FablePeak/Veylo/releases):
 
 | File | For |
 | --- | --- |
-| `Veylo-…-win-x64-setup.exe` | Installs Veylo for your Windows user, without administrator rights, with an entry in the Start menu. Remove it in Windows Settings › Apps; you are asked whether the vault copy, the settings and the saved sign-ins go too |
-| `Veylo-…-win-x64.exe` | The program itself. Nothing is installed: put it in a folder of your own and start it |
+| `Veylo-…-win-x64-setup.exe` | Installs Veylo for your Windows user, without administrator rights |
+| `Veylo-…-win-x64.exe` | The program itself. Put it in a folder of your own and start it |
 | `Veylo-…-win-x64.zip` | The same program with the license and the notices |
 
-The files are not signed, so Windows SmartScreen warns when a downloaded one is started. Each has its SHA-256 beside it.
+> [!NOTE]
+> The files are not signed, so Windows SmartScreen warns when you start one. Each has its SHA-256 beside it.
 
-**Updates.** Settings › About looks for a newer version, and Veylo looks once a day by itself unless you turn that off there. A new version is installed only when you press "Update and restart".
+Then sign in with your account on `bitwarden.com`, `bitwarden.eu` or your own server.
 
-## Data, files and network
+**Try it without an account.** Start the program with `--demo` to look around in sample data. The demo makes no network call and writes no vault file.
 
-Veylo signs in to your account, keeps a copy of your vault on this computer, still encrypted, and sends your changes to the server. With `--demo` it shows made-up sample data instead.
+**Unlock with Windows Hello.** Turn it on for an account in Settings › Accounts. Keep your master password: you need it again if your Windows sign-in options change.
 
-Veylo is a port of Triwarden. The [progress notes](docs/plans/triwarden-port-progress.md) track implementation and testing against the [port plan](docs/plans/triwarden-port.md). See [docs/SECURITY.md](docs/SECURITY.md) for the limits of Veylo's protection.
+**Updates.** Veylo looks for a new version once a day, which you can turn off in Settings › About. It installs one only when you press "Update and restart".
 
-After signing in, open **Settings → Accounts → Unlock with Windows Hello** for the account you want to unlock on this PC. Confirm your master password and follow the Windows prompts. The option stays on after a restart. Keep your master password available in case you change your Windows sign-in options or need to set up Hello again.
+**Uninstall.** Remove Veylo in Windows Settings › Apps. You are asked whether the vault copy, the settings and the saved sign-ins go too.
 
-Every shortcut is listed in Veylo itself: Ctrl+Shift+/ shows the list, F1 the help.
+> [!TIP]
+> Press <kbd>F1</kbd> for help and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> for every keyboard shortcut.
 
-The lists below are everything the finished port is allowed to do. Anything else needs approval first.
+## Browser extension
 
-### Network connections
+The [extension](extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It is not in any browser's store, so you load it yourself:
+
+1. Download `veylo-extension-…-chrome.zip` or `veylo-extension-…-firefox.zip` from the [releases](https://github.com/FablePeak/Veylo/releases), and load it as [its README](extension/README.md#install-it) says.
+2. In Veylo, open Settings › Browser and turn on "Allow the browser extension".
+3. Press **Connect** next to your browser.
+
+The extension talks to Veylo on your computer only, through a pipe that only your Windows user can open. It suggests names and usernames; Veylo asks you before it fills or copies a secret, and can remember your answer for a time you set. Another program that runs as your Windows user can use the same connection: see [its limits](docs/SECURITY.md#programs-running-as-your-user).
+
+## Privacy and security
+
+Veylo keeps a copy of your vault on this computer, still encrypted, and sends your changes to your server. The master password, keys, tokens, passwords and one-time codes are never logged, and are never written to disk in the clear except in an export you ask for or an attachment you open or save.
+
+No outside party has audited Veylo. [docs/SECURITY.md](docs/SECURITY.md) says how the vault is protected and where that protection ends.
+
+The two lists below are everything Veylo is allowed to do. Anything else needs approval first.
+
+<details>
+<summary><b>Network connections</b></summary>
+<br>
 
 | Connects to | What for | When |
 | --- | --- | --- |
@@ -43,7 +111,11 @@ The lists below are everything the finished port is allowed to do. Anything else
 
 Sign-in pages (SSO), websites and Send links open in your browser; the browser makes those connections. An `ssh://` link starts your SSH program. Plain HTTP is allowed on the local network only.
 
-### What is written on this computer
+</details>
+
+<details>
+<summary><b>What is written on this computer</b></summary>
+<br>
 
 | Where | What |
 | --- | --- |
@@ -55,29 +127,17 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 | `HKCU` registry | `Software\Classes\bitwarden` during single sign-on only, then restored. The browser extension's host, when you click Connect next to a browser, removed by Remove. An entry under `Software\Microsoft\Windows\CurrentVersion\Run`, when you turn on "Open Veylo when you sign in to Windows" |
 | Beside the program | For the browser extension, after Connect: `Veylo.BrowserHost.exe`, which the app carries inside itself, and a small file that names it and the one extension allowed to start it. They hold nothing about the vault, and Remove deletes them. During an update, the old program until the new one has started |
 
-The master password, keys, tokens, passwords and one-time codes are never logged, and are never written to disk in the clear except in an export you ask for.
+</details>
 
-`--demo` and the tests use made-up data, make no network call and write no vault file.
+## Development
 
-## Browser extension
+You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). Clone the repository, then start Veylo with sample data:
 
-The extension in [extension/](extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It talks to Veylo through `Veylo.BrowserHost.exe`, which Veylo puts beside itself when you press Connect, and through a pipe that only your Windows user can open. Nothing goes over the network.
+```powershell
+dotnet run --project src/Veylo.Desktop -- --demo
+```
 
-It is not in any browser's store. Each release carries it as `veylo-extension-…-chrome.zip` (Chrome, Edge and other Chromium browsers) and `veylo-extension-…-firefox.zip`, and you load it yourself, as [its README](extension/README.md) says. Then turn on "Allow the browser extension" in Settings and press Connect next to the browser.
-
-The connection is off until you turn it on. Suggestions show names and usernames only. Filling and copying are asked about in Veylo, in a question that names the browser, the item and the site, and nothing is saved without your answer. A program that runs under your own Windows user can start the host too: without asking you it can see the names and usernames of logins, and for anything secret you are asked, with that program's name.
-
-## Languages
-
-The app is in English and Vietnamese. All documentation is in English.
-
-## Requirements
-
-- .NET 11 SDK
-- For the browser extension: Node.js 24 and pnpm
-- For a NativeAOT publish on Windows: PowerShell 7 and the Visual C++ build tools with their CMake. The first publish downloads the source of [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp), checks its SHA-256 and builds it into `artifacts/native`
-
-## Commands
+Leave out `-- --demo` to sign in to an account. Build and test everything with:
 
 ```powershell
 dotnet build
@@ -87,46 +147,41 @@ dotnet build
 dotnet test
 ```
 
-```powershell
-dotnet run --project src/Veylo.Desktop
-```
+[extension/README.md](extension/README.md#build) says how to build the browser extension, which needs Node.js 24 and pnpm.
+
+### Publish
+
+A Native AOT publish also needs PowerShell 7 and the Visual C++ build tools with their CMake:
 
 ```powershell
 dotnet publish src/Veylo.Desktop -c Release -r win-x64
 ```
 
-Release publishes optimize for size and embed a compressed browser host. To retain managed stack traces for diagnosis, add `-p:StackTraceSupport=true` to the publish command. Keep the corresponding PDB for native debugging.
+The first publish downloads the source of [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp), checks its SHA-256 and builds it into `artifacts/native`. Add `-p:StackTraceSupport=true` to keep managed stack traces for diagnosis.
 
-## Continuous integration
-
-GitHub Actions runs two workflows on Windows:
-
-| Workflow | Runs on | Does |
-| --- | --- | --- |
-| `ci.yml` | Every pull request and push to `main` that changes more than documentation | Builds, checks the markup, runs all tests, publishes with Native AOT, starts the published program with `--demo`, installs, updates and uninstalls it, and keeps it as a download for 14 days. Tests, type-checks and packs the browser extension, kept as a download too |
-| `release.yml` | A tag such as `v1.2.3` or `v1.2.3-beta.1` on a commit of `main` | The same checks, then a **draft** release with the installer, the program and the zip file of the app and the zip files of the browser extension, each with its SHA-256. The version comes from the tag; raise the one in `Directory.Build.props` with it. Readers of the repository see it only after it is published on GitHub |
-
-To make the same files on your machine (the installer only with [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+To make the same files as a release (the installer only with [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
 ```powershell
 ./eng/publish.ps1 -Version 0.0.0-dev
 ```
 
-## Layout
+### Project layout
 
 | Folder | Contents |
-|---|---|
+| --- | --- |
 | `src/Veylo` | The app: pages, view models, sessions, search, tray, texts and sample data |
-| `src/Veylo.Desktop` | Desktop executable, and what needs Windows: the registry, DPAPI, screen capture, SSH |
-| `src/Veylo.Crypto` | Cryptography: keys, encrypted values, one-time codes, the generators |
+| `src/Veylo.Desktop` | The executable, and what needs Windows: the registry, DPAPI, Windows Hello, screen capture, SSH |
+| `src/Veylo.Crypto` | Keys, encrypted values, one-time codes and the generators |
 | `src/Veylo.Vault` | Server API, vault data, saved accounts and settings, Watchtower |
-| `src/Veylo.Bridge` | Messages between the app and the browser host, the pipe, and the registration with browsers |
-| `src/Veylo.BrowserHost` | Native-messaging host for the browser extension |
+| `src/Veylo.Bridge`, `src/Veylo.BrowserHost` | The connection to the browser extension and its native-messaging host |
 | `extension` | The browser extension (TypeScript, WXT and Solid) |
-| `tests/Veylo.Tests` | View model tests and headless UI tests |
-| `tests/Veylo.Crypto.Tests`, `tests/Veylo.Vault.Tests` | Tests of the two libraries |
-| `tests/Veylo.AotCheck` | A small Native AOT program that reads QR codes with the linked library; `eng/publish.ps1` runs it |
+| `tests` | Tests of the app, its headless UI and the libraries, and a Native AOT check |
+| `eng` | Publishing, the installer and measuring tools |
 
-## License
+### Continuous integration
 
-[GNU General Public License v3.0](LICENSE).
+[`ci.yml`](.github/workflows/ci.yml) builds, tests and publishes every change to more than documentation, and tries the installer. [`release.yml`](.github/workflows/release.yml) runs the same checks for a tag such as `v1.2.3` on `main` and prepares a **draft** release. The version comes from the tag; raise the one in `Directory.Build.props` with it.
+
+## Acknowledgements
+
+Veylo is a port to C# of [Triwarden](https://github.com/sinhong2011/triwarden). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the other work it builds on.
