@@ -26,6 +26,10 @@
                 <Button Id="tray-codes" Class="@(Tray.Tab == TrayTab.Codes ? "on" : "")" @onclick="() => Tray.Show(TrayTab.Codes)">@T.OneTimeCodes</Button>
                 <Button Id="tray-recent" Class="@(Tray.Tab == TrayTab.Recent ? "on" : "")" @onclick="() => Tray.Show(TrayTab.Recent)">@T.Recent</Button>
             </div>
+            @if (Tray.Tab == TrayTab.Codes && Tray.Items.Count > 0)
+            {
+                <ClockNotice App="@App" T="@T" Compact="true" />
+            }
             <div class="tray-items">
                 @{ var items = Tray.Items; }
                 @foreach (var item in items)

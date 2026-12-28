@@ -16,7 +16,8 @@ internal sealed record Received(string Method, Uri Url, IReadOnlyDictionary<stri
         parts => Uri.UnescapeDataString(parts[0]), parts => Uri.UnescapeDataString(parts[1].Replace("+", "%20")));
 }
 
-internal sealed record Reply(int Status, string Body = "", string? Location = null);
+/// <param name="Date">The header as sent, which need not be a date.</param>
+internal sealed record Reply(int Status, string Body = "", string? Location = null, string? Date = null, int? Age = null);
 
 /// <summary>Stands in for the network: nothing leaves the process.</summary>
 internal sealed class FakeServer(Func<Received, Reply> answer) : HttpMessageHandler
@@ -46,6 +47,9 @@ internal sealed class FakeServer(Func<Received, Reply> answer) : HttpMessageHand
         {
             response.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute);
         }
+
+        if (reply.Date is { } date) response.Headers.TryAddWithoutValidation("Date", date);
+        if (reply.Age is { } age) response.Headers.Age = TimeSpan.FromSeconds(age);
 
         return response;
     }

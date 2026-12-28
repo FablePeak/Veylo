@@ -32,6 +32,8 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
 
     public IReadOnlyList<VaultItem> Items => Entries;
 
+    public ServerClock? Clock { get; set; }
+
     public IReadOnlyList<Grouping> Folders { get; set; } = [];
 
     public IReadOnlyList<Grouping> Organizations { get; set; } = [];

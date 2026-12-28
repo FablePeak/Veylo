@@ -80,7 +80,16 @@ sealed class VeyloApplication : Application
 
     AppServices DemoServices(TempAttachments attachments) => new()
     {
-        DemoSources = [new SampleVaultSource(TimeProvider.System)],
+        DemoSources =
+        [
+            new SampleVaultSource(TimeProvider.System)
+            {
+                // To look at the notice about a wrong clock; there is no server to compare with.
+                Clock = System.Environment.GetCommandLineArgs().Contains("--slow-clock")
+                    ? ServerClock.Read(DateTimeOffset.UtcNow.AddSeconds(51), TimeSpan.Zero, TimeProvider.System)
+                    : null,
+            },
+        ],
         Attachments = attachments,
         Ssh = new SshLauncher(),
         Screen = Screen(),

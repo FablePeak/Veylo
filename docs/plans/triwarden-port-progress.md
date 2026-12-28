@@ -553,10 +553,12 @@ The user approved these terms on 2026-12-26.
 - [x] Edit a synthetic secure note on Bitwarden US and sync after cleanup.
 - [x] Use Veylo's SSH argument builder and launcher to start Windows OpenSSH on loopback. The local listener received the SSH client banner and closed before authentication.
 - [x] Pick a PNG in a native Open dialog, see its preview in Send and remove it. Save the demo attachment `visitor-map.txt` through the Windows Save dialog in Native AOT and verify its contents.
-- [ ] Connect from the item action to an authenticated SSH test server.
+- [x] Start SSH from the item action (2026-12-28): the right user, host and port reached a local port, and the window stays open with the reason when it cannot connect.
+- [ ] Sign in to an SSH test server from the item action.
 - [x] Upload, download, compare and delete an attachment on Vaultwarden 1.37.5 and 1.30.5.
 - [x] Write to test organizations by importing shared items on both versions. See Phase 13.
-- [ ] Open an attachment in its associated program and drag rows with a physical mouse.
+- [x] Open an attachment in its associated program (demo data, Notepad, 2026-12-28). The copy was deleted on closing.
+- [ ] Drag rows with a physical mouse.
 
 ## Phase 8: Local protection
 
@@ -759,13 +761,15 @@ The user approved these terms on 2026-12-26.
 - [x] Import an independently generated QR image from the clipboard and save the login.
 - [x] Copy the sample username through the palette in Native AOT and compare it with the clipboard.
 - [x] Exercise the tray countdown with a controlled clock and no synchronization context in the headless UI.
-- [ ] Read a QR issued by a real service, including screen capture.
+- [x] Read a QR issued by a real service (2026-12-28): a Google Authenticator export, from a picture file. The codes matched the phone.
+- [ ] Read one of a real service from the screen.
 - [x] With page matching enabled, press Ctrl+Shift+Space over Edge on a local test page. The palette put the matching site section first.
 - [x] Copy a demo username from the tray panel. Observe the tray countdown roll from 1 to 30 seconds and verify the copied code matches the new value.
 - [x] Open the tray context menu with Shift+F10 and verify Search, Open Veylo, Copy a new password and Quit Veylo.
 - [ ] Open the same menu with a physical right-click.
 - [ ] Check open-page detection on Brave and Vivaldi. Firefox is unsupported for this feature.
-- [ ] Open the palette over an elevated or full-screen window and on another virtual desktop. Check another monitor or scale.
+- [x] Open the palette over a full-screen window and on a second monitor of the same scale (2026-12-28). It opens on the screen in use.
+- [ ] Open the palette over an elevated window, on another virtual desktop and on a monitor of another scale.
 
 ### For later phases
 
@@ -845,7 +849,7 @@ The user approved these terms on 2026-12-26.
 - [x] Upload a file Send on each Vaultwarden version. Download through both the recipient flow and a separate anonymous API client. Compare the decrypted bytes to the source.
 - [x] Open the copied file link in a fresh anonymous Edge session with the 1.37.5 web vault over HTTPS. The downloaded name and bytes matched. Initially the server advertised an HTTP download URL. Setting its public domain to the HTTPS proxy fixed the download.
 - [x] On the desktop Send page, compare copied text and both copied links against the synthetic content and displayed links. The anonymous web vault also showed the edited text.
-- [ ] Verify that the Open link button launches the default browser.
+- [x] The Open link button launches the default browser (2026-12-28, Edge).
 
 ### For later phases
 

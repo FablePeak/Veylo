@@ -34,4 +34,15 @@ public static class SshCommand
         arguments.Add(user.Length == 0 ? host : $"{user}@{host}");
         return arguments;
     }
+
+    /// <summary>
+    /// What <c>cmd.exe</c> gets to run <c>ssh</c> and wait for a key when it could not connect: it ends with 255 then,
+    /// and its window would take the reason with it. Null when a part could mean more to <c>cmd.exe</c> than itself.
+    /// </summary>
+    public static string? KeepingErrors(string program, IReadOnlyList<string> arguments)
+    {
+        if (program.AsSpan().IndexOfAny('"', '%') >= 0) return null;
+        if (!arguments.All(argument => argument.All(c => char.IsAsciiLetterOrDigit(c) || ".-_:@".Contains(c)))) return null;
+        return $"/d /s /c \"\"{program}\" {string.Join(' ', arguments)} & if errorlevel 255 pause\"";
+    }
 }

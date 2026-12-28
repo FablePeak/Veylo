@@ -48,6 +48,31 @@ sealed partial class ForegroundWindow : IForegroundWindow
 
     public void Activate(nint window) => SetForegroundWindow(window);
 
+    public unsafe string? ScreenName(nint window)
+    {
+        const uint Nearest = 2;
+        var info = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
+        return GetMonitorInfo(MonitorFromWindow(window, Nearest), ref info) ? new string(info.Device) : null;
+    }
+
+    /// <summary><c>MONITORINFOEXW</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    unsafe struct MonitorInfo
+    {
+        public uint Size;
+        public fixed int Bounds[4];
+        public fixed int WorkingArea[4];
+        public uint Flags;
+        public fixed char Device[32];
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial nint MonitorFromWindow(nint window, uint otherwise);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
 

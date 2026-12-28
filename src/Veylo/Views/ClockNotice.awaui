@@ -1,0 +1,58 @@
+@{ Measure(); }
+@if (_seconds is { } seconds)
+{
+    <InfoBar Id="clock-notice" Class="@(Compact ? "clock-notice compact" : "clock-notice")" Severity="InfoBarSeverity.Warning"
+             Title="@T.ClockWrong(seconds)" Message="@(Compact ? T.ClockWrongShort : T.ClockWrongMessage)"
+             IsOpen="true" IsClosable="false" />
+}
+
+@code {
+    AppModel? _watched;
+    int? _seconds;
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+
+    /// <summary>A shorter text, for the small windows.</summary>
+    public bool Compact { get; set; }
+
+    /// <summary>Takes the error of the moment and says whether the notice has to change.</summary>
+    bool Measure()
+    {
+        var before = _seconds;
+        if (App.ClockError is not { } error)
+        {
+            _seconds = null;
+        }
+        // Each measurement differs a little: a change below a second would only make the text flicker.
+        else if (before is not { } shown || Math.Abs(error.TotalSeconds - shown) >= 1)
+        {
+            _seconds = (int)Math.Clamp(Math.Round(error.TotalSeconds), int.MinValue, int.MaxValue);
+        }
+
+        return _seconds != before;
+    }
+
+    void Check()
+    {
+        if (Measure()) Invalidate();
+    }
+
+    protected override void OnMount()
+    {
+        if (Root?.Host?.Dispatcher is not { } dispatcher) return;
+        _watched = App;
+        _watched.WatchCodes(dispatcher, Check);
+    }
+
+    protected override void OnUnmount()
+    {
+        _watched?.UnwatchCodes(Check);
+    }
+}
+
+<style global>
+    .aw-infobar.clock-notice { flex-shrink: 0; }
+    .codes > .clock-notice { margin: 12px 12px 4px; }
+    .clock-notice.compact { font-size: 12px; line-height: 16px; }
+</style>

@@ -24,6 +24,9 @@ public interface IForegroundWindow
     nint LastOtherProgram();
 
     void Activate(nint window);
+
+    /// <returns>The name Windows gives the screen that shows most of the window, or null.</returns>
+    string? ScreenName(nint window);
 }
 
 /// <summary>
@@ -267,6 +270,8 @@ public sealed class QuickAccess : IDisposable
         var palette = new PaletteViewModel(_app, fromOtherApp: previous != 0);
         var window = MakePopup(
             new PaletteView { App = _app, Palette = palette, T = _app.Text }, PaletteSize, _app.Text.SearchAndCommands,
+            PaletteScreen(
+                _application.Platform.Screens, previous == 0 ? _main.CurrentScreen?.Name : _foreground?.ScreenName(previous)),
             screen => new Point(
                 screen.X + (screen.Width - PaletteSize.Width) / 2, screen.Y + (screen.Height - PaletteSize.Height) / 4));
         palette.Closed += returnFocus =>
@@ -295,6 +300,10 @@ public sealed class QuickAccess : IDisposable
         if (await Task.Run(() => reader.Read(browser)) is { } page) show(page);
     }
 
+    /// <summary>The screen in use, so that the palette opens where the user looks. The main one when that is unknown.</summary>
+    internal static Screen? PaletteScreen(Screens screens, string? inUse) =>
+        screens.IsSupported ? screens.All.FirstOrDefault(screen => screen.Name == inUse) ?? screens.Primary : null;
+
     void ClosePalette() => _palette?.Close();
 
     void TogglePanel()
@@ -310,6 +319,7 @@ public sealed class QuickAccess : IDisposable
         var model = new TrayViewModel(_app);
         var window = MakePopup(
             new TrayPanelView { App = _app, Tray = model, T = _app.Text, OpenPalette = OpenPalette }, TraySize, "Veylo",
+            _application.Platform.Screens is { IsSupported: true } screens ? screens.Primary : null,
             screen => new Point(
                 screen.X + screen.Width - TraySize.Width - 12, screen.Y + screen.Height - TraySize.Height - 12));
         model.Closed += () => window.Close();
@@ -328,7 +338,7 @@ public sealed class QuickAccess : IDisposable
 
     void ClosePanel() => _panel?.Close();
 
-    Window MakePopup(Node content, Size size, string title, Func<Rect, Point> place)
+    Window MakePopup(Node content, Size size, string title, Screen? screen, Func<Rect, Point> place)
     {
         var options = new WindowOptions
         {
@@ -339,7 +349,7 @@ public sealed class QuickAccess : IDisposable
             Topmost = true,
             ShowInTaskbar = false,
         };
-        if (_application.Platform.Screens is { IsSupported: true, Primary: { } screen })
+        if (screen is not null)
         {
             options.StartupLocation = WindowStartupLocation.Manual;
             options.Position = place(screen.WorkingArea);

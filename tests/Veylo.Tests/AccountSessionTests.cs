@@ -17,6 +17,7 @@ public sealed class AccountSessionTests : IDisposable
     private readonly SavedAccount _account = TestAccounts.Saved();
 
     private string _revision = "1";
+    private string? _date;
 
     /// <summary>Returns the status to fail a request with, or null to answer it.</summary>
     private Func<Received, int?> _refuse = static _ => null;
@@ -47,7 +48,7 @@ public sealed class AccountSessionTests : IDisposable
 
         if (path.EndsWith("/accounts/revision-date", StringComparison.Ordinal))
         {
-            return new Reply(200, _revision);
+            return new Reply(200, _revision, Date: _date);
         }
 
         if (path.EndsWith("/sync", StringComparison.Ordinal))
@@ -71,7 +72,7 @@ public sealed class AccountSessionTests : IDisposable
         {
             Store = _store,
             MakeClient = (environment, headers) =>
-                new VaultClient(environment, "device", headers.ToDictionary(header => header.Name, header => header.Value), server),
+                new VaultClient(environment, "device", headers.ToDictionary(header => header.Name, header => header.Value), server, time: _time),
             MakeSocket = socket is null ? null : (_, _, _) => socket,
             Time = _time,
         };
@@ -99,6 +100,22 @@ public sealed class AccountSessionTests : IDisposable
 
         Assert.Equal("Mail", Assert.Single(session.Items).Name);
         Assert.Empty(server.Requests);
+        await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void The_session_tells_how_its_server_clock_differs_until_a_later_check_agrees() => UiThread.Run(async () =>
+    {
+        var (session, _) = await Resumed();
+        Assert.Null(session.Clock);
+
+        _date = _time.GetUtcNow().AddSeconds(52).ToString("R");
+        await session.RefreshAsync();
+        Assert.True(session.Clock!.IsOff);
+
+        _date = _time.GetUtcNow().ToString("R");
+        await session.RefreshAsync();
+        Assert.False(session.Clock!.IsOff);
         await session.DisposeAsync();
     });
 

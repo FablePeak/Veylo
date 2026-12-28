@@ -30,6 +30,8 @@ public sealed partial class VaultClient : IDisposable
     private readonly IReadOnlyDictionary<string, string> _extraHeaders;
     private volatile string? _accessToken;
     private volatile string? _refreshToken;
+    private readonly TimeProvider _time;
+    private volatile ServerClock? _clock;
 
     /// <param name="extraHeaders">Sent on every request to the account's server, such as Cloudflare Access tokens.</param>
     /// <param name="handler">
@@ -37,12 +39,14 @@ public sealed partial class VaultClient : IDisposable
     /// extra headers would follow them to another host. The caller keeps owning it.
     /// </param>
     /// <param name="trust">Added CA certificates, for the default handler.</param>
+    /// <param name="time">The computer's clock, which <see cref="Clock"/> compares with the server's.</param>
     public VaultClient(
         ServerEnvironment environment,
         string deviceIdentifier,
         IReadOnlyDictionary<string, string>? extraHeaders = null,
         HttpMessageHandler? handler = null,
-        ServerTrust? trust = null)
+        ServerTrust? trust = null,
+        TimeProvider? time = null)
     {
         if (handler is not null && trust is not null)
         {
@@ -67,6 +71,7 @@ public sealed partial class VaultClient : IDisposable
         Environment = environment;
         _deviceIdentifier = deviceIdentifier;
         _extraHeaders = extraHeaders;
+        _time = time ?? TimeProvider.System;
         // Each request has its own time limit (VaultRequest.Timeout): a file transfer needs more than a sync.
         _http = new HttpClient(handler ?? CreateHandler(trust), disposeHandler: handler is null) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
@@ -75,6 +80,9 @@ public sealed partial class VaultClient : IDisposable
 
     /// <summary>The current bearer token, for the live-update hub.</summary>
     public string? CurrentAccessToken => _accessToken;
+
+    /// <summary>The server's time, from its latest answer that told it; null before that.</summary>
+    public ServerClock? Clock => _clock;
 
     /// <summary>A handler for this client: no automatic redirects, and the added CA certificates.</summary>
     public static SocketsHttpHandler CreateHandler(ServerTrust? trust = null)
@@ -231,7 +239,9 @@ public sealed partial class VaultClient : IDisposable
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 limit.CancelAfter(request.Timeout);
                 var completion = request.FileDownload ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead;
+                var sent = _time.GetTimestamp();
                 using var response = await _http.SendAsync(message, completion, limit.Token);
+                ReadClock(url, response, sent);
                 var status = (int)response.StatusCode;
                 if (redirects < MaxRedirects && status is 301 or 302 or 303 or 307 or 308
                     && response.Headers.Location is { } location)
@@ -282,6 +292,15 @@ public sealed partial class VaultClient : IDisposable
                 throw new ApiException(new ApiError.Http(-1, reason), error);
             }
         }
+    }
+
+    /// <summary>Notes the server's time. An answer that does not tell it leaves the last one standing.</summary>
+    private void ReadClock(Uri url, HttpResponseMessage response, long sent)
+    {
+        // File storage and redirects can be on other servers, and a stored answer has the date it was stored.
+        if (!SameOrigin(Environment.ApiUrl, url) && !SameOrigin(Environment.IdentityUrl, url)) return;
+        if (response.Headers.Age > TimeSpan.Zero) return;
+        if (ServerClock.Read(response.Headers.Date, _time.GetElapsedTime(sent), _time) is { } clock) _clock = clock;
     }
 
     private static async Task DownloadAsync(HttpContent content, Stream destination, CancellationToken cancel)

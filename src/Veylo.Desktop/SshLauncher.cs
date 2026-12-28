@@ -10,8 +10,7 @@ sealed class SshLauncher : ISshLauncher
     public bool Start(IReadOnlyList<string> arguments)
     {
         if (Find() is not { } program) return false;
-        var start = new ProcessStartInfo(program) { UseShellExecute = false };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        var start = StartInfo(program, arguments);
         try
         {
             using var process = Process.Start(start);
@@ -21,6 +20,20 @@ sealed class SshLauncher : ISshLauncher
         {
             return false;
         }
+    }
+
+    static ProcessStartInfo StartInfo(string program, IReadOnlyList<string> arguments)
+    {
+        if (OperatingSystem.IsWindows() && SshCommand.KeepingErrors(program, arguments) is { } line)
+        {
+            var shell = Path.Combine(
+                System.Environment.GetFolderPath(System.Environment.SpecialFolder.System), "cmd.exe");
+            return new ProcessStartInfo(shell, line) { UseShellExecute = false };
+        }
+
+        var start = new ProcessStartInfo(program) { UseShellExecute = false };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        return start;
     }
 
     // A full path, so that a program of this name beside Veylo or in the working folder is never run instead.

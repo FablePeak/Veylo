@@ -121,6 +121,8 @@ public sealed partial class AccountSession : IVaultSource
 
     public DateTimeOffset? LastSynced { get; private set; }
 
+    public ServerClock? Clock => _client?.Clock;
+
     public bool IsSyncing { get; private set; }
 
     public SyncProblem Problem { get; private set; }

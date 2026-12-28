@@ -96,6 +96,21 @@ public sealed class EditingServiceTests : IDisposable
     public void Anything_more_than_a_user_host_and_port_is_not_run(string address) =>
         Assert.Null(SshCommand.Arguments(address));
 
+    [Fact]
+    public void The_window_of_ssh_waits_for_a_key_when_it_could_not_connect() =>
+        Assert.Equal(
+            "/d /s /c \"\"C:\\Windows\\ssh.exe\" -p 22 -- root@fe80::1 & if errorlevel 255 pause\"",
+            SshCommand.KeepingErrors("C:\\Windows\\ssh.exe", SshCommand.Arguments("ssh://root@[fe80::1]:22")!));
+
+    [Theory]
+    [InlineData("C:\\ssh.exe", "host&calc")]
+    [InlineData("C:\\ssh.exe", "%PATH%")]
+    [InlineData("C:\\ssh.exe", "a b")]
+    [InlineData("C:\\ssh.exe", "host\"")]
+    [InlineData("C:\\%TEMP%\\ssh.exe", "host")]
+    public void Nothing_the_command_line_could_read_as_more_is_put_on_it(string program, string argument) =>
+        Assert.Null(SshCommand.KeepingErrors(program, [argument]));
+
     [Theory]
     [InlineData("notes.txt", "notes.txt")]
     [InlineData("..\\..\\evil.exe", "attachment.._.._evil.exe")]

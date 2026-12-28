@@ -67,6 +67,10 @@
                 }
             </div>
         }
+        @if (Palette.ActionsFor is { Totp: not null })
+        {
+            <ClockNotice App="@App" T="@T" Compact="true" />
+        }
         <div class="p-keys">
             @foreach (var (key, what) in Hints)
             {

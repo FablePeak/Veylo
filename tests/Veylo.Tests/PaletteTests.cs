@@ -1,7 +1,10 @@
+using AwAUI;
+using AwAUI.Headless;
 using AwAUI.Platform;
 using AwAUI.Render;
 using AwAUI.UI;
 using Veylo.State;
+using Veylo.Tray;
 using Veylo.Vault;
 using Veylo.Vault.Tests;
 using Veylo.ViewModels;
@@ -496,6 +499,21 @@ public sealed class PaletteTests : IDisposable
         Assert.Contains("GitHub", page.ById("codes").TextContent);
         Assert.DoesNotContain("Gitea", page.ById("codes").TextContent);
         Assert.Matches("[0-9]{3} [0-9]{3}", page.ById("codes").TextContent);
+    }
+
+    [Fact]
+    public void The_palette_opens_on_the_screen_in_use()
+    {
+        var screens = new HeadlessScreens();
+        screens.SetScreens(
+            new Screen("LEFT", new Rect(-1920, 0, 1920, 1080), new Rect(-1920, 0, 1920, 1040), 1, false),
+            new Screen("MAIN", new Rect(0, 0, 1920, 1080), new Rect(0, 0, 1920, 1040), 1, true));
+
+        Assert.Equal("LEFT", QuickAccess.PaletteScreen(screens, "LEFT")?.Name);
+        Assert.Equal("MAIN", QuickAccess.PaletteScreen(screens, "MAIN")?.Name);
+        // Unplugged since, or not known.
+        Assert.Equal("MAIN", QuickAccess.PaletteScreen(screens, "GONE")?.Name);
+        Assert.Equal("MAIN", QuickAccess.PaletteScreen(screens, null)?.Name);
     }
 
     [Fact]

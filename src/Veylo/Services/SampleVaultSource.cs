@@ -110,6 +110,9 @@ public sealed class SampleVaultSource : IVaultSource
 
     public DateTimeOffset? LastSynced { get; private set; }
 
+    /// <summary>For the demo of a wrong clock; a sync clears it.</summary>
+    public ServerClock? Clock { get; set; }
+
     public bool IsSyncing => false;
 
     public SyncProblem Problem => SyncProblem.None;
@@ -121,6 +124,7 @@ public sealed class SampleVaultSource : IVaultSource
     public Task RefreshAsync()
     {
         LastSynced = _time.GetUtcNow();
+        Clock = null;
         Changed?.Invoke();
         return Task.CompletedTask;
     }

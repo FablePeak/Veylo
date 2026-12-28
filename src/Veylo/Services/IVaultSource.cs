@@ -23,6 +23,9 @@ public interface IVaultSource : IAsyncDisposable
 
     DateTimeOffset? LastSynced { get; }
 
+    /// <summary>The time at the account's server, once an answer told it.</summary>
+    ServerClock? Clock => null;
+
     bool IsSyncing { get; }
 
     SyncProblem Problem { get; }

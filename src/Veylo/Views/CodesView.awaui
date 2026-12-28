@@ -5,6 +5,7 @@
     }
     else
     {
+        <ClockNotice App="@App" T="@T" />
         <ItemsRepeater ItemsSource="@Rows" ItemHeight="52" ItemKey="KeyOf" ItemTemplate="Row" Plain="true"
                        Style="flex: 1; min-height: 0;" />
     }

@@ -89,6 +89,7 @@
                         <div class="spacer"></div>
                         <IconButton Id="copy-code" Icon="@CopyIcon("code")" Class="@CopyClass("code")" Label="@T.CopyNamed(T.OneTimeCode)" Click="@(() => CopyCode(item))" />
                     </div>
+                    <ClockNotice App="@App" T="@T" />
                 </div>
             }
 

@@ -6,7 +6,7 @@ You need Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dot
 dotnet run --project src/Veylo.Desktop -- --demo
 ```
 
-Leave out `-- --demo` to sign in to an account. Build and test everything with:
+Add `--slow-clock` after `--demo` to see the notice about a wrong clock. Leave out `-- --demo` to sign in to an account. Build and test everything with:
 
 ```powershell
 dotnet build
