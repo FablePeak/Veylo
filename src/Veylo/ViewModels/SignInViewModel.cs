@@ -37,21 +37,48 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
     const string AuthenticatorProvider = "0";
     static readonly TimeSpan CheckDelay = TimeSpan.FromMilliseconds(450);
     static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
-    static readonly TimeSpan ApprovalTime = TimeSpan.FromMinutes(5);
+    /// <summary>As long as Bitwarden keeps a request.</summary>
+    static readonly TimeSpan ApprovalTime = TimeSpan.FromMinutes(15);
 
     readonly AppModel _app;
     VaultClient? _client;
+    IReadOnlyList<byte[]> _clientCertificates = [];
     ServerEnvironment? _clientEnvironment;
     IReadOnlyList<CustomHeader> _clientHeaders = [];
     IReadOnlyList<CustomHeader> _savedHeaders = [];
     ServerEnvironment? _savedFor;
     SsoSession? _ssoSession;
     (Uri Callback, SsoStart Start)? _ssoExchange;
+    Approval? _approval;
     CancellationTokenSource? _check;
     CancellationTokenSource? _waiting;
     ServerKind _kind;
+    int _begun;
 
-    public SignInViewModel(AppModel app) => _app = app;
+    /// <summary>What another device approved. It stays while the two-step code is asked for.</summary>
+    sealed record Approval(string Email, string RequestId, string AccessCode, SymmetricKeyPair UserKey);
+
+    public SignInViewModel(AppModel app)
+    {
+        _app = app;
+        app.SignInLeft += OnLeft;
+    }
+
+    /// <summary>What is still under way began before the user cancelled or Veylo locked: it may open or show nothing.</summary>
+    bool WasLeft => _begun != _app.SignInsLeft;
+
+    void OnLeft()
+    {
+        CancelWaiting();
+        // A lock with no vault open leaves the page where it is, such as on the code that is being fetched.
+        if (_app.Phase is AppPhase.Locked or AppPhase.Vault)
+        {
+            ForgetAttempt();
+            Error = "";
+        }
+
+        Touch();
+    }
 
     AppText Text => _app.Text;
 
@@ -70,25 +97,25 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string ServerUrl { get; set; } = "";
+    public string ServerUrl { get; set => Type(ref field, value); } = "";
 
-    public string WebVaultUrl { get; set; } = "";
+    public string WebVaultUrl { get; set => Type(ref field, value); } = "";
 
-    public string ApiUrl { get; set; } = "";
+    public string ApiUrl { get; set => Type(ref field, value); } = "";
 
-    public string IdentityUrl { get; set; } = "";
+    public string IdentityUrl { get; set => Type(ref field, value); } = "";
 
-    public string IconsUrl { get; set; } = "";
+    public string IconsUrl { get; set => Type(ref field, value); } = "";
 
-    public string NotificationsUrl { get; set; } = "";
+    public string NotificationsUrl { get; set => Type(ref field, value); } = "";
 
-    public string Email { get; set; } = "";
+    public string Email { get; set => Type(ref field, value); } = "";
 
-    public string Password { get; set; } = "";
+    public string Password { get; set => Type(ref field, value); } = "";
 
-    public string Code { get; set; } = "";
+    public string Code { get; set => Type(ref field, value); } = "";
 
-    public string SsoIdentifier { get; set; } = "";
+    public string SsoIdentifier { get; set => Type(ref field, value); } = "";
 
     /// <summary>Extra headers this server needs, such as those of an access proxy. Kept with the account.</summary>
     public IReadOnlyList<CustomHeader> Headers { get; private set; } = [];
@@ -163,6 +190,7 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
     public Task SubmitAsync() => RunAsync(() => _app.Phase switch
     {
         AppPhase.SsoPassword => FinishSsoAsync(),
+        AppPhase.TwoFactor or AppPhase.DeviceVerification when Code.Trim().Length == 0 => Tell(Text.EnterCode),
         AppPhase.TwoFactor => SignInAsync(Code.Trim(), newDeviceCode: null),
         AppPhase.DeviceVerification => SignInAsync(twoStepCode: null, Code.Trim()),
         AppPhase.Login or AppPhase.Locked or AppPhase.Vault => SignInAsync(null, null),
@@ -190,8 +218,7 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
 
     public Task SignInWithDeviceAsync() => RunAsync(async () =>
     {
-        var email = Email.Trim();
-        if (email.Length == 0 || Client() is not { } client || _clientEnvironment is not { } environment) return;
+        if (EmailOrTell() is not { } email || Client() is not { } client) return;
 
         var cancel = NewWait();
         using var key = RsaPrivateKey.Generate();
@@ -200,7 +227,18 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         var time = _app.Services.Time;
         try
         {
-            var id = await client.RequestSignInAsync(email, publicKey, accessCode, cancel);
+            string id;
+            try
+            {
+                id = await client.RequestSignInAsync(email, publicKey, accessCode, cancel);
+            }
+            catch (ApiException refused) when (refused.Error is ApiError.Http { Status: 400 or 404 })
+            {
+                // Nobody was asked: the server takes requests only from a device that signed in to the account before.
+                Error = Text.DeviceNotKnown;
+                return;
+            }
+
             DevicePhrase = Fingerprint.Phrase(publicKey, Kdf.NormalizedEmail(email));
             Touch();
 
@@ -223,16 +261,14 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
                 }
             }
 
-            var userKey = SymmetricKeyPair.FromCombined(key.Decrypt(wrappedKey));
-            var login = await client.LoginWithApprovedRequestAsync(email, id, accessCode, cancel);
-            await FinishAsync(
-                new SignIn(environment, email, login.Kdf, login.Salt, login.ProtectedUserKey, userKey, login.RefreshToken));
+            ForgetApproval();
+            _approval = new Approval(email, id, accessCode, SymmetricKeyPair.FromCombined(key.Decrypt(wrappedKey)));
+            await UseApprovalAsync(client, _approval, twoFactor: null, cancel);
         }
         catch (ApiException failure) when (failure.Error is ApiError.Http http)
         {
-            Error = http.Message?.Contains("doesn't exist", StringComparison.OrdinalIgnoreCase) == true
-                ? Text.DeviceNotKnown
-                : http.Status is 400 or 404 ? Text.SignInNotApproved : Text.Error(http);
+            // A request that was turned down or has run out is gone from some servers.
+            Error = http.Status is 400 or 404 ? Text.SignInNotApproved : Text.Error(http);
         }
         finally
         {
@@ -240,9 +276,20 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         }
     });
 
+    async Task UseApprovalAsync(VaultClient client, Approval approval, TwoFactorCode? twoFactor, CancellationToken cancel = default)
+    {
+        if (_clientEnvironment is not { } environment) return;
+        var login = await client.LoginWithApprovedRequestAsync(
+            approval.Email, approval.RequestId, approval.AccessCode, twoFactor, cancel);
+        // The session owns the key from here on.
+        _approval = null;
+        await FinishAsync(new SignIn(
+            environment, approval.Email, login.Kdf, login.Salt, login.ProtectedUserKey, approval.UserKey, login.RefreshToken));
+    }
+
     public Task RequestHintAsync() => RunAsync(async () =>
     {
-        if (Email.Trim() is not { Length: > 0 } email || Client() is not { } client) return;
+        if (EmailOrTell() is not { } email || Client() is not { } client) return;
         await client.RequestPasswordHintAsync(email);
         Notice = Text.HintSent;
     });
@@ -294,8 +341,10 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _app.SignInLeft -= OnLeft;
         _check?.Cancel();
         CancelWaiting();
+        ForgetApproval();
         _client?.Dispose();
         _client = null;
     }
@@ -312,12 +361,16 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         }
 
         var headers = HeadersFor(environment);
-        if (_client is null || _clientEnvironment != environment || !headers.SequenceEqual(_clientHeaders))
+        // A client trusts what was trusted when it was made. The list is a new one after each change.
+        var certificates = _app.TrustedCertificates;
+        if (_client is null || _clientEnvironment != environment || !headers.SequenceEqual(_clientHeaders)
+            || _clientCertificates != certificates)
         {
             _client?.Dispose();
             _client = _app.MakeClient(environment, headers);
             _clientEnvironment = environment;
             _clientHeaders = headers;
+            _clientCertificates = certificates;
         }
 
         return _client;
@@ -341,6 +394,20 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         _savedFor = environment;
     }
 
+    /// <summary>The typed address. Without one the button that needs it says so.</summary>
+    string? EmailOrTell()
+    {
+        if (Email.Trim() is { Length: > 0 } email) return email;
+        Error = Text.EnterEmailFirst;
+        return null;
+    }
+
+    Task Tell(string error)
+    {
+        Error = error;
+        return Task.CompletedTask;
+    }
+
     CancellationToken NewWait()
     {
         _waiting?.Cancel();
@@ -350,8 +417,7 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
 
     async Task SignInAsync(string? twoStepCode, string? newDeviceCode)
     {
-        var email = Email.Trim();
-        if (email.Length == 0) return;
+        if (EmailOrTell() is not { } email) return;
 
         if (_ssoExchange is { } exchange && twoStepCode is not null && _client is { } waiting)
         {
@@ -360,7 +426,19 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Password.Length == 0) return;
+        if (_approval is { } approval && twoStepCode is not null && _client is { } approved)
+        {
+            await UseApprovalAsync(approved, approval, new TwoFactorCode(AuthenticatorProvider, twoStepCode));
+            return;
+        }
+
+        if (Password.Length == 0)
+        {
+            Error = Text.EnterMasterPassword;
+            return;
+        }
+
+        ForgetApproval();
         await LoadSavedHeadersAsync(email);
         if (Client() is not { } client || _clientEnvironment is not { } environment) return;
 
@@ -385,6 +463,12 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
             throw;
         }
 
+        if (WasLeft)
+        {
+            _ssoSession = null;
+            throw new OperationCanceledException();
+        }
+
         _ssoExchange = null;
         Email = _ssoSession.Email;
         Code = "";
@@ -398,6 +482,12 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (Password.Length == 0)
+        {
+            Error = Text.EnterMasterPassword;
+            return;
+        }
+
         var userKey = VaultClient.UnlockSso(session, Password);
         await FinishAsync(new SignIn(
             environment, session.Email, session.Kdf, session.Salt, session.ProtectedUserKey, userKey,
@@ -406,6 +496,12 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
 
     async Task FinishAsync(SignIn signIn)
     {
+        if (WasLeft)
+        {
+            signIn.UserKey.Dispose();
+            throw new OperationCanceledException();
+        }
+
         // The session owns the client from here on.
         var client = _client!;
         _client = null;
@@ -423,12 +519,20 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         Notice = "";
         _ssoSession = null;
         _ssoExchange = null;
+        ForgetApproval();
+    }
+
+    void ForgetApproval()
+    {
+        _approval?.UserKey.Dispose();
+        _approval = null;
     }
 
     async Task RunAsync(Func<Task> work)
     {
         if (IsBusy) return;
         IsBusy = true;
+        _begun = _app.SignInsLeft;
         Error = "";
         Notice = "";
         Touch();
@@ -454,6 +558,7 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            if (WasLeft) Error = "";
             IsBusy = false;
             Touch();
         }
@@ -461,6 +566,7 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
 
     void Handle(ApiError error)
     {
+        if (WasLeft) return;
         switch (error)
         {
             case ApiError.TwoFactorRequired twoFactor:
@@ -471,9 +577,12 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
                 Code = "";
                 _app.Show(new AppPhase.DeviceVerification());
                 break;
+            // The words of the protocol, which come alone or beside a sentence in English.
             case ApiError.Http { Message: { } message } when
-                message.Trim().Equals("invalid_username_or_password", StringComparison.OrdinalIgnoreCase):
-                Error = Kind == ServerKind.SelfHosted ? Text.WrongEmailOrPassword : Text.CheckEmailPasswordAndRegion;
+                message.Trim().ToLowerInvariant() is "invalid_username_or_password" or "invalid_grant":
+                // Bitwarden's server says the same about a wrong code, which it only looks at after the password.
+                Error = _app.Phase is AppPhase.TwoFactor ? Text.WrongCode
+                    : Kind == ServerKind.SelfHosted ? Text.WrongEmailOrPassword : Text.CheckEmailPasswordAndRegion;
                 break;
             case ApiError.Http { Status: >= 0, Message: { Length: > 0 } message }:
                 Error = message;
@@ -485,6 +594,15 @@ public sealed class SignInViewModel : ObservableObject, IDisposable
                 Error = Text.Error(error);
                 break;
         }
+    }
+
+    // The page is drawn again on every change: a box says nothing when its text is back at what was drawn last, so a
+    // text that was typed and cleared would otherwise stay here.
+    void Type(ref string text, string value)
+    {
+        if (text == value) return;
+        text = value;
+        Touch();
     }
 
     void Touch()

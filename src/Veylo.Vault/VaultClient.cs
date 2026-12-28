@@ -87,12 +87,9 @@ public sealed partial class VaultClient : IDisposable
     /// <summary>A handler for this client: no automatic redirects, and the added CA certificates.</summary>
     public static SocketsHttpHandler CreateHandler(ServerTrust? trust = null)
     {
+        trust ??= new ServerTrust([]);
         var handler = new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All };
-        if (trust?.ValidationCallback is { } check)
-        {
-            handler.SslOptions.RemoteCertificateValidationCallback = check;
-        }
-
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => trust.Require(certificate, chain, errors);
         return handler;
     }
 
@@ -289,7 +286,8 @@ public sealed partial class VaultClient : IDisposable
             {
                 // No answer at all: the system's own reason, which names the host but nothing that was sent.
                 var reason = error is OperationCanceledException ? "The request timed out." : (error.InnerException ?? error).Message;
-                throw new ApiException(new ApiError.Http(-1, reason), error);
+                throw new ApiException(
+                    new ApiError.Http(-1, reason) { Certificate = (error.InnerException as CertificateRefusedException)?.Problem }, error);
             }
         }
     }

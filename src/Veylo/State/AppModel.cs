@@ -163,6 +163,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
             ProtectedUserKey = signIn.ProtectedUserKey,
             AddedAt = _services.Time.GetUtcNow(),
         };
+        var left = SignInsLeft;
         await CloseAsync(account.Id);
 
         var verifyFirst = signIn.UserKey.IsV2;
@@ -178,6 +179,8 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
                 }
             }
 
+            // Cancelled or locked while the server was asked.
+            if (left != SignInsLeft) throw new OperationCanceledException();
             sessions.Store.Save(account);
             await sessions.Store.SetRefreshTokenAsync(signIn.RefreshToken, account.Id, signIn.UserKey);
             // Signing in again without them keeps the ones saved before.
@@ -251,6 +254,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         ClearWatchtower();
         if (_sources.Count == 0)
         {
+            if (accountId is null) LeaveSignIn();
             await ClearClipboardAsync();
             return;
         }
@@ -267,8 +271,16 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _services.Icons?.ClearMemory();
         // Copies of attachments that were opened are not encrypted.
         _services.Attachments?.Clear();
-        if (_sources.Count == 0) Show(new AppPhase.Locked());
-        else Touch();
+        if (_sources.Count == 0)
+        {
+            Show(new AppPhase.Locked());
+            LeaveSignIn();
+        }
+        else
+        {
+            Touch();
+        }
+
         SourcesChanged?.Invoke();
         Locked?.Invoke();
         closing.Add(ClearClipboardAsync());
@@ -304,6 +316,19 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     {
         if (_sources.Count > 0) Show(new AppPhase.Vault());
         else if (Accounts.Count > 0) Show(new AppPhase.Locked());
+        LeaveSignIn();
+    }
+
+    /// <summary>How many times a sign-in was left: one that began before the last time may open nothing.</summary>
+    public int SignInsLeft { get; private set; }
+
+    /// <summary>The user cancelled signing in, or Veylo locked meanwhile.</summary>
+    public event Action? SignInLeft;
+
+    void LeaveSignIn()
+    {
+        SignInsLeft++;
+        SignInLeft?.Invoke();
     }
 
     public async ValueTask DisposeAsync()

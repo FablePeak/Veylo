@@ -15,7 +15,7 @@ Then sign in with your account on `bitwarden.com`, `bitwarden.eu` or your own se
 
 **Try it without an account.** Start the program with `--demo` to look around in sample data. The demo makes no network call and writes no vault file.
 
-**Your own server.** In Settings › Server, add the certificate authority of a server that uses a private one, and the extra headers an access proxy asks for. They are used from the next connection on; you do not have to sign in again.
+**Your own server.** In Settings › Server, add the certificate authority of a server that uses a private one, and the extra headers an access proxy asks for. They are used from the next connection on; you do not have to sign in again. When Veylo says at sign-in that the certificate is not trusted, open the settings with the gear on that page, add the authority, go back and log in again.
 
 **Unlock with Windows Hello.** Turn it on for an account in Settings › Accounts. Windows Hello itself has to be set up first: in Windows, Settings › Accounts › Sign-in options, add a Windows Hello PIN. Keep your master password: you need it again if your Windows sign-in options change.
 

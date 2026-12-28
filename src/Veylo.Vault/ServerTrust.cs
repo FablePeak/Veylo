@@ -1,9 +1,27 @@
 using System.Net.Security;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace Veylo.Vault;
+
+/// <summary>Why the certificate of a server was refused.</summary>
+public enum CertificateProblem
+{
+    /// <summary>It is for another address, or the server sent none.</summary>
+    OtherServer,
+
+    /// <summary>No trusted authority stands behind it, or it is not valid now.</summary>
+    NotTrusted,
+}
+
+/// <summary>Ends a connection to a server whose certificate was refused, before anything is sent to it.</summary>
+internal sealed class CertificateRefusedException(CertificateProblem problem)
+    : AuthenticationException($"The certificate of the server was refused: {problem}.")
+{
+    public CertificateProblem Problem => problem;
+}
 
 /// <summary>
 /// Trusts the system roots plus extra CA certificates, for self-hosted servers behind a private CA. A certificate
@@ -26,6 +44,10 @@ public sealed class ServerTrust
 
     public int CertificateCount => _anchors.Count;
 
+    /// <summary>Whether this trusts every certificate of the other, which has at least one.</summary>
+    public bool Includes(ServerTrust other) => other._anchors.Count > 0
+        && other._anchors.All(theirs => _anchors.Any(mine => mine.RawDataMemory.Span.SequenceEqual(theirs.RawDataMemory.Span)));
+
     /// <summary>Who each certificate names, for the list the user sees.</summary>
     public IReadOnlyList<string> Subjects => [.. _anchors.Select(certificate => certificate.Subject)];
 
@@ -33,6 +55,12 @@ public sealed class ServerTrust
     public RemoteCertificateValidationCallback? ValidationCallback => _anchors.Count == 0
         ? null
         : (_, certificate, chain, errors) => Accepts(certificate as X509Certificate2, chain, errors);
+
+    /// <summary>As <see cref="ValidationCallback"/>, for a caller that wants to say why a certificate was refused.</summary>
+    /// <exception cref="CertificateRefusedException">The certificate is not accepted.</exception>
+    internal bool Require(X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors) =>
+        Accepts(certificate as X509Certificate2, chain, errors) ? true : throw new CertificateRefusedException(
+            errors == SslPolicyErrors.RemoteCertificateChainErrors ? CertificateProblem.NotTrusted : CertificateProblem.OtherServer);
 
     /// <summary>
     /// Accepts what the system accepts. When the only objection is the chain, builds a second one that ends at an

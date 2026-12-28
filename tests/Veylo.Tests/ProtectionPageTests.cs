@@ -640,6 +640,26 @@ public sealed class ProtectionPageTests : IDisposable
     }
 
     [Fact]
+    public void A_wrong_password_is_no_longer_told_while_Windows_asks()
+    {
+        var page = Unlocked();
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        page.Type("hello-password", "incorrect");
+        page.Click("hello-enable");
+        page.WaitFor(() => page.Has("hello-error") && !page.App.HelloBusy);
+
+        _hello.Pending = new TaskCompletionSource();
+        page.Type("hello-password", SampleVault.Password);
+        page.Click("hello-enable");
+        page.WaitFor(() => _hello.Name is not null);
+        Assert.False(page.Has("hello-error"));
+
+        _hello.Pending.SetResult();
+        page.WaitFor(() => page.App.IsHelloEnabled(_account.Id) && !page.App.HelloBusy);
+    }
+
+    [Fact]
     public void A_lock_during_Hello_setup_discards_the_new_credential()
     {
         var page = Unlocked();

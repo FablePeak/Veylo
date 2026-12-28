@@ -101,6 +101,19 @@ public sealed class AccountRequestTests
         Expect("GET", "/api/users/u%201/public-key");
     }
 
+    /// <summary>Bitwarden says "not approved" from the start; only the date of the answer tells that there was one.</summary>
+    [Theory]
+    [InlineData("""{"id":"r1","requestApproved":false,"responseDate":null,"key":null}""", null, null)]
+    [InlineData("""{"id":"r1","requestApproved":null}""", null, null)]
+    [InlineData("""{"id":"r1","requestApproved":false,"responseDate":"2026-12-28T09:54:00Z"}""", false, null)]
+    [InlineData("""{"id":"r1","requestApproved":true,"responseDate":"2026-12-28T09:54:00Z","key":"4.wrapped"}""", true, "4.wrapped")]
+    [InlineData("""{"id":"r1","requestApproved":true,"key":"4.wrapped"}""", true, "4.wrapped")]
+    public async Task A_request_waits_until_it_was_answered(string answer, bool? approved, string? key)
+    {
+        Answer(answer);
+        Assert.Equal((approved, key), await _client.SignInResponseAsync("r1", "code"));
+    }
+
     [Fact]
     public async Task Sign_in_requests()
     {

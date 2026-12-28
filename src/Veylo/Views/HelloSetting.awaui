@@ -68,7 +68,8 @@
     async Task ChangeAsync(bool enable)
     {
         var pending = App.SetHelloAsync(AccountId, enable, Reactive.Untrack(() => Password));
-        Password = "";
+        // What the last try said does not stay while Windows asks.
+        Password = Problem = "";
         switch (await pending)
         {
             case HelloChange.Done or HelloChange.Cancelled: Cancel(); break;

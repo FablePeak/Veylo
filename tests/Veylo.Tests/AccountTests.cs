@@ -32,6 +32,7 @@ public sealed class AccountTests : IDisposable
     readonly RSA _mine = RSA.Create(2048);
     readonly List<(string Name, string Value)> _headersSeen = [];
     PageHost? _page;
+    int _clientsMade;
 
     /// <summary>What a test answers itself; null leaves it to the usual answers.</summary>
     Func<Received, Reply?> _answer = _ => null;
@@ -110,8 +111,12 @@ public sealed class AccountTests : IDisposable
         Sessions = new SessionServices
         {
             Store = _store,
-            MakeClient = (environment, headers) => new VaultClient(
-                environment, "device", headers.ToDictionary(header => header.Name, header => header.Value), _server),
+            MakeClient = (environment, headers) =>
+            {
+                _clientsMade++;
+                return new VaultClient(
+                    environment, "device", headers.ToDictionary(header => header.Name, header => header.Value), _server);
+            },
             Time = _time,
         },
         Time = _time,
@@ -839,6 +844,10 @@ public sealed class AccountTests : IDisposable
         Assert.False(page.Has("certificate-problem"));
         PickCertificate(page, certificate);
         Assert.Contains(page.App.Text.CertificateKnown, page.Text);
+        // The same one in the other format.
+        using var same = X509Certificate2.CreateFromPem(Encoding.ASCII.GetString(certificate));
+        PickCertificate(page, same.RawData);
+        Assert.Contains(page.App.Text.CertificateKnown, page.Text);
         Assert.Single(page.App.TrustedCertificates);
 
         answered.SetResult();
@@ -908,6 +917,41 @@ public sealed class AccountTests : IDisposable
 
         Assert.Contains(_server.Requests, request => request.Url.Host == "vault.example.test" && request.Headers.ContainsKey("X-Proxy"));
         signIn.Dispose();
+    }
+
+    [Fact]
+    public void A_certificate_added_after_a_refused_sign_in_counts_for_the_next_try()
+    {
+        var app = Model();
+        app.Start();
+        var signIn = new SignInViewModel(app)
+        {
+            Kind = ServerKind.SelfHosted, ServerUrl = "https://vault.example.test/", Email = "new@example.com", Password = SampleVault.Password,
+        };
+        var page = _page = new PageHost(app);
+        _answer = request => request.Url.AbsolutePath.Contains("/prelogin", StringComparison.Ordinal) ? new Reply(500, "{}") : null;
+        _clientsMade = 0;
+
+        Finish(page, signIn.SubmitAsync());
+        Finish(page, signIn.SubmitAsync());
+        Assert.Equal(1, _clientsMade);
+
+        Assert.True(app.AddCertificate(Certificate()));
+        Finish(page, signIn.SubmitAsync());
+        Assert.Equal(2, _clientsMade);
+        app.RemoveCertificate(0);
+        Finish(page, signIn.SubmitAsync());
+        Assert.Equal(3, _clientsMade);
+        signIn.Dispose();
+    }
+
+    [Fact]
+    public void A_refused_certificate_is_told_in_words()
+    {
+        var text = Model().Text;
+        Assert.Equal(text.CertificateNotTrusted, text.Error(new ApiError.Http(-1, "system") { Certificate = CertificateProblem.NotTrusted }));
+        Assert.Equal(text.CertificateForOther, text.Error(new ApiError.Http(-1, "system") { Certificate = CertificateProblem.OtherServer }));
+        Assert.Equal("system", text.Error(new ApiError.Http(-1, "system")));
     }
 
     [Fact]

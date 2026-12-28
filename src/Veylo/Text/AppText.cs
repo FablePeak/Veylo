@@ -65,6 +65,10 @@ public abstract partial class AppText
     public abstract string InvalidUrl(string url);
     public abstract string PlainHttpNotAllowed { get; }
     public abstract string EnterValidServer { get; }
+    public abstract string EnterEmailFirst { get; }
+    public abstract string EnterMasterPassword { get; }
+    public abstract string EnterCode { get; }
+    public abstract string EnterPin { get; }
     public abstract string Email { get; }
     public abstract string MasterPassword { get; }
     public abstract string ForgotPassword { get; }
@@ -98,6 +102,8 @@ public abstract partial class AppText
 
     // Errors
     public abstract string WrongEmailOrPassword { get; }
+
+    public abstract string WrongCode { get; }
     public abstract string CheckEmailPasswordAndRegion { get; }
     public abstract string CaptchaRequired { get; }
     public abstract string ServerError(int status);
@@ -196,6 +202,7 @@ public abstract partial class AppText
     {
         ApiError.InvalidServerUrl => InvalidServerAddress,
         ApiError.InsecureServerUrl => InsecureServerAddress,
+        ApiError.Http { Certificate: { } problem } => problem == CertificateProblem.OtherServer ? CertificateForOther : CertificateNotTrusted,
         ApiError.Http http => HttpError(http.Status, http.Message?.Trim() ?? ""),
         ApiError.TwoFactorRequired => TwoStepRequired,
         ApiError.NewDeviceVerificationRequired => NewDeviceRequired,

@@ -137,12 +137,14 @@ public sealed partial class VaultClient
     /// Finishes "log in with device": once another device approved the request, sign in with its access code. The
     /// answer carries the master-password-wrapped copy of the user key for later unlocks.
     /// </summary>
+    /// <param name="twoFactor">After <see cref="ApiError.TwoFactorRequired"/>; the approval still counts then.</param>
     public async Task<ApprovedLogin> LoginWithApprovedRequestAsync(
-        string email, string requestId, string accessCode, CancellationToken cancel = default)
+        string email, string requestId, string accessCode, TwoFactorCode? twoFactor = null, CancellationToken cancel = default)
     {
         var (config, salt) = await KeySettingsAsync(email, cancel);
         var form = PasswordForm(email, accessCode);
         form["authRequest"] = requestId;
+        if (twoFactor is not null) AddTwoFactor(form, twoFactor);
         var token = await PasswordGrantAsync(form, cancel);
         _accessToken = token.AccessToken;
         _refreshToken = token.RefreshToken;

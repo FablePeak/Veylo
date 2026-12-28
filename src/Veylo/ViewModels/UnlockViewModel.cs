@@ -21,9 +21,9 @@ public sealed class UnlockViewModel : ObservableObject
     public SavedAccount? Account =>
         Accounts.FirstOrDefault(account => account.Id == _accountId) ?? Accounts.FirstOrDefault();
 
-    public string Password { get; set; } = "";
+    public string Password { get; set => Type(ref field, value); } = "";
 
-    public string Pin { get; set; } = "";
+    public string Pin { get; set => Type(ref field, value); } = "";
 
     /// <summary>True when the account has a PIN.</summary>
     public bool HasPin => _app.CanUsePin && Account is { } account && _app.IsPinEnabled(account.Id);
@@ -85,7 +85,14 @@ public sealed class UnlockViewModel : ObservableObject
     public async Task UnlockAsync()
     {
         var pin = UsesPin;
-        if (IsBusy || (pin ? Pin : Password).Length == 0 || Account is not { } account) return;
+        if (IsBusy || Account is not { } account) return;
+        if ((pin ? Pin : Password).Length == 0)
+        {
+            Error = pin ? _app.Text.EnterPin : _app.Text.EnterMasterPassword;
+            Touch();
+            return;
+        }
+
         IsBusy = true;
         Error = "";
         Touch();
@@ -140,6 +147,15 @@ public sealed class UnlockViewModel : ObservableObject
         }
 
         IsConfirmingLogOut = false;
+        Touch();
+    }
+
+    // The page is drawn again on every change: a box says nothing when its text is back at what was drawn last, so a
+    // text that was typed and cleared would otherwise stay here.
+    void Type(ref string text, string value)
+    {
+        if (text == value) return;
+        text = value;
         Touch();
     }
 

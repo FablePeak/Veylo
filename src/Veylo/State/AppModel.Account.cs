@@ -106,6 +106,9 @@ public sealed partial class AppModel
 
     public IReadOnlyList<byte[]> TrustedCertificates => _settings.TrustedCertificates;
 
+    /// <summary>Whether everything in the file is trusted already, whichever format it was added in.</summary>
+    public bool KnowsCertificate(byte[] data) => new ServerTrust(_settings.TrustedCertificates).Includes(new ServerTrust([data]));
+
     /// <returns>False when the data holds no certificate.</returns>
     public bool AddCertificate(byte[] data)
     {

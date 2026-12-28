@@ -60,6 +60,10 @@ public sealed partial class VietnameseText : AppText
     public override string PlainHttpNotAllowed =>
         "Máy chủ trên Internet phải dùng https://. Chỉ trong mạng nội bộ mới được dùng http://.";
     public override string EnterValidServer => "Nhập địa chỉ máy chủ hợp lệ.";
+    public override string EnterEmailFirst => "Hãy nhập email trước.";
+    public override string EnterMasterPassword => "Hãy nhập Master password.";
+    public override string EnterCode => "Hãy nhập mã xác minh.";
+    public override string EnterPin => "Hãy nhập mã PIN.";
     public override string Email => "Email";
     public override string MasterPassword => "Master password";
     public override string ForgotPassword => "Quên mật khẩu?";
@@ -85,7 +89,7 @@ public sealed partial class VietnameseText : AppText
     public override string CheckPhrase => "Hãy chắc rằng thiết bị đó hiện đúng cụm từ này:";
     public override string SignInNotApproved => "Yêu cầu đăng nhập chưa được phê duyệt.";
     public override string DeviceNotKnown =>
-        "Máy chủ chưa biết máy tính này. Hãy đăng nhập bằng Master password một lần trước.";
+        "Chưa gửi được yêu cầu: tài khoản này chưa từng đăng nhập trên máy này. Hãy kiểm tra email và máy chủ, rồi đăng nhập bằng Master password một lần trước.";
 
     public override string LockedTitle => "Veylo đang khoá";
     public override string Account => "Tài khoản";
@@ -95,6 +99,8 @@ public sealed partial class VietnameseText : AppText
     public override string LogOutExplanation => "Kho đã lưu và phiên đăng nhập trên máy tính này sẽ bị xoá.";
 
     public override string WrongEmailOrPassword => "Sai email hoặc Master password.";
+
+    public override string WrongCode => "Sai mã xác minh. Hãy kiểm tra rồi thử lại.";
     public override string CheckEmailPasswordAndRegion =>
         "Kiểm tra lại email, Master password và máy chủ. Với Bitwarden, hãy chọn đúng khu vực của kho trên web (bitwarden.com hoặc bitwarden.eu).";
     public override string CaptchaRequired =>

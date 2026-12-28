@@ -56,6 +56,10 @@ public sealed partial class EnglishText : AppText
     public override string PlainHttpNotAllowed =>
         "Use https:// for servers on the internet. http:// is only allowed on your local network.";
     public override string EnterValidServer => "Enter a valid server URL.";
+    public override string EnterEmailFirst => "Enter your email address first.";
+    public override string EnterMasterPassword => "Enter your master password.";
+    public override string EnterCode => "Enter the verification code.";
+    public override string EnterPin => "Enter your PIN.";
     public override string Email => "Email";
     public override string MasterPassword => "Master password";
     public override string ForgotPassword => "Forgot password?";
@@ -80,7 +84,7 @@ public sealed partial class EnglishText : AppText
     public override string CheckPhrase => "Make sure it shows this phrase:";
     public override string SignInNotApproved => "The sign-in wasn't approved.";
     public override string DeviceNotKnown =>
-        "This computer isn't known to the server yet. Log in with your master password once first.";
+        "No request was sent: this account hasn't logged in on this computer yet. Check the email and the server, then log in with your master password once first.";
 
     public override string LockedTitle => "Veylo is locked";
     public override string Account => "Account";
@@ -90,6 +94,8 @@ public sealed partial class EnglishText : AppText
     public override string LogOutExplanation => "The saved vault and sign-in on this computer are removed.";
 
     public override string WrongEmailOrPassword => "Wrong email or master password.";
+
+    public override string WrongCode => "Wrong verification code. Check it and try again.";
     public override string CheckEmailPasswordAndRegion =>
         "Check your email, master password, and server. For Bitwarden, choose the same region as your web vault (bitwarden.com or bitwarden.eu).";
     public override string CaptchaRequired =>

@@ -203,6 +203,12 @@
         ServerStatus.Unreachable => T.CantReachServer,
     };
 
+    // Back from the settings, where the certificate that was missing may have been added.
+    protected override void OnMount()
+    {
+        if (SignIn.Status is ServerStatus.Unreachable) _ = SignIn.CheckServerAsync();
+    }
+
     protected override void OnUnmount() => _revision?.Dispose();
 
     void ChooseServer(int index)

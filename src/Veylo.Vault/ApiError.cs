@@ -18,7 +18,11 @@ public closed record ApiError
     /// The server answered with an error, or with <paramref name="Status"/> -1 there was no answer at all and
     /// <paramref name="Message"/> is the system's reason.
     /// </summary>
-    public sealed record Http(int Status, string? Message) : ApiError;
+    public sealed record Http(int Status, string? Message) : ApiError
+    {
+        /// <summary>Set when there was no answer because the server's certificate was refused.</summary>
+        public CertificateProblem? Certificate { get; init; }
+    }
 
     /// <summary>A two-step login code is needed. The providers are Bitwarden's ids ("0" is the authenticator app).</summary>
     public sealed record TwoFactorRequired(IReadOnlyList<string> Providers) : ApiError

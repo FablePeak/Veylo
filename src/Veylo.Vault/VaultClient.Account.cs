@@ -120,13 +120,18 @@ public sealed partial class VaultClient
         return answer["id"].Text() ?? throw new ApiException(new ApiError.UnexpectedResponse(200, "missing request id"));
     }
 
-    /// <summary>As the device asking: the answer so far. The wrapped user key comes once approved.</summary>
+    /// <summary>
+    /// As the device asking: the answer so far, null while there is none. The wrapped user key comes once approved.
+    /// </summary>
     public async Task<(bool? Approved, string? Key)> SignInResponseAsync(
         string id, string accessCode, CancellationToken cancel = default)
     {
         var answer = await CallJsonAsync(
             HttpMethod.Get, $"auth-requests/{Segment(id)}/response?code={Segment(accessCode)}", null, cancel);
-        return (answer["requestApproved"].Boolean(), answer["key"].Text());
+        var approved = answer["requestApproved"].Boolean();
+        // Bitwarden says false from the start: only with the date of the answer does it mean that someone said no.
+        if (approved == false && answer["responseDate"].Text() is null) approved = null;
+        return (approved, answer["key"].Text());
     }
 
     // Emergency access

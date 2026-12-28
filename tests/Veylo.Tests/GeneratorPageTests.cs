@@ -71,7 +71,7 @@ public sealed class GeneratorPageTests : IDisposable
         page.Click(page.ById("gen-mode-Passphrase"));
 
         Assert.Equal(GeneratorMode.Passphrase, page.App.Generator.Mode);
-        Assert.Equal(6, Value(page).Split('-').Length);
+        Assert.True(Value(page).Split('-').Length >= 6); // EFF has a few hyphenated words
         page.Click("gen-capitalize");
         Assert.True(page.App.Generator.Passphrase.Capitalize);
         Assert.True(char.IsUpper(Value(page)[0]));

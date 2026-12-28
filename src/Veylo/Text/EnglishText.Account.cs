@@ -172,6 +172,8 @@ public sealed partial class EnglishText
     public override string AddCertificate => "Add certificate";
     public override string NotACertificate => "That file is not a certificate.";
     public override string CertificateKnown => "That certificate is already trusted.";
+    public override string CertificateNotTrusted => "The server's certificate isn't trusted or has expired, so nothing was sent. If your server uses its own certificate authority, add it in Settings › Server and try again.";
+    public override string CertificateForOther => "The server's certificate is for another address, so nothing was sent. Check the server address.";
     public override string RemoveCertificateMessage(string subject) => $"Stop trusting {subject}? Servers that depend on it can no longer be reached.";
     public override string ExtraHeaders => "Extra headers";
     public override string HeadersFor(string email) => $"Extra headers for {email}";

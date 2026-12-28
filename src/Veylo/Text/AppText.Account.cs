@@ -172,6 +172,8 @@ public abstract partial class AppText
     public abstract string AddCertificate { get; }
     public abstract string NotACertificate { get; }
     public abstract string CertificateKnown { get; }
+    public abstract string CertificateNotTrusted { get; }
+    public abstract string CertificateForOther { get; }
     public abstract string RemoveCertificateMessage(string subject);
     public abstract string ExtraHeaders { get; }
     public abstract string HeadersFor(string email);

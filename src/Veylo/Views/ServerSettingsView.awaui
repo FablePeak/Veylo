@@ -114,7 +114,7 @@
         try
         {
             Problem = file is not PickedFile.Read { Contents: var data } ? T.NotACertificate
-                : App.TrustedCertificates.Any(known => known.AsSpan().SequenceEqual(data)) ? T.CertificateKnown
+                : App.KnowsCertificate(data) ? T.CertificateKnown
                 : App.AddCertificate(data) ? "" : T.NotACertificate;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
