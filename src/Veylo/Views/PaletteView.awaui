@@ -1,7 +1,7 @@
 @using AwAUI.Platform
 @using Veylo.Tray
 <FocusScope Trapped="true" Loop="true">
-    <div class="palette" id="palette" role="dialog" aria-label="@T.SearchAndCommands" tabindex="-1" @onkeydown="OnKey" @onwheel="Wheel.Turn">
+    <div class="palette" id="palette" role="dialog" aria-label="@T.SearchAndCommands" tabindex="-1" @onkeydown="OnKey">
         <SharedStyles />
         @{ _ = Revision.State.Value; }
         <TextBox Id="palette-search" Class="palette-search" AriaLabel="@T.PalettePlaceholder" Watermark="@T.PalettePlaceholder"
@@ -145,10 +145,6 @@
         PaletteEntry.Generated generated => generated.Value,
     };
 
-    SmoothWheel? _wheel;
-
-    SmoothWheel Wheel => _wheel ??= new SmoothWheel(() => PageSetup.IsStill(Platform, App));
-
     protected override void OnMount()
     {
         if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
@@ -158,7 +154,6 @@
     protected override void OnUnmount()
     {
         _pageSetup?.Dispose();
-        _wheel?.Dispose();
         Palette.Launch = null;
         _revision?.Dispose();
     }

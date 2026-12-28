@@ -5,14 +5,11 @@ using Veylo.Services;
 using Veylo.State;
 using Veylo.Vault;
 using Veylo.Vault.Tests;
-using Veylo.Views;
 
 namespace Veylo.Tests;
 
-public sealed class SmoothWheelTests
+public sealed class WheelTests
 {
-    static readonly TimeSpan Frame = TimeSpan.FromSeconds(1 / 60.0);
-
     static PageHost Open(bool motion = true)
     {
         var app = new AppModel(new AppServices
@@ -26,47 +23,43 @@ public sealed class SmoothWheelTests
         return new PageHost(app, motion: motion);
     }
 
-    [Fact]
-    public void A_fine_turn_is_spread_over_many_frames()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_fine_turn_glides_unless_there_should_be_less_motion(bool motion)
     {
-        var glide = new Glide(0) { Target = 43 };
-        var (last, longest, frames) = (0.0, 0.0, 0);
-        while (!glide.Done)
+        var page = Open(motion);
+        var (form, at) = Form(page);
+        var clock = new ManualUIClock();
+        page.Host.Root.Clock = clock;
+        List<double> steps = [];
+
+        // As from a wheel with a high resolution, or over a remote connection.
+        page.Window.TrackpadScroll(at, 43, 0, ScrollPhase.None);
+        for (var frame = 0; frame < 30; frame++)
         {
-            glide.Advance(Frame);
-            Assert.InRange(glide.Position, last, 43);
-            (longest, last) = (Math.Max(longest, glide.Position - last), glide.Position);
-            frames++;
+            var before = form.ScrollController!.OffsetY;
+            clock.Advance(TimeSpan.FromSeconds(1 / 60.0));
+            page.Platform.RunFrame();
+            steps.Add(form.ScrollController.OffsetY - before);
         }
 
-        // AwAUI alone takes the 43 points in one frame.
-        Assert.InRange(longest, 1, 10);
-        Assert.InRange(frames, 8, 20);
+        Assert.Equal(43, form.ScrollController!.OffsetY, 0.01);
+        Assert.All(steps, step => Assert.True(step >= 0));
+        if (motion) Assert.InRange(steps.Max(), 1, 12);
+        else Assert.InRange(steps.Max(), 20, 43);
     }
 
     [Fact]
-    public void Steady_turns_move_evenly_and_the_length_of_a_frame_does_not_matter()
+    public void Less_motion_chosen_later_counts_at_once()
     {
-        var (glide, fine) = (new Glide(0), new Glide(0));
-        List<double> steps = [];
-        for (var frame = 0; frame < 40; frame++)
-        {
-            // 40 points in every second frame.
-            if (frame % 2 == 0)
-            {
-                glide.Target += 40;
-                fine.Target += 40;
-            }
+        var page = Open();
+        Assert.NotNull(page.Host.Pipeline.PreciseWheelAnimation);
 
-            var before = glide.Position;
-            glide.Advance(Frame);
-            fine.Advance(Frame / 2);
-            fine.Advance(Frame / 2);
-            Assert.Equal(glide.Position, fine.Position, 0.001);
-            steps.Add(glide.Position - before);
-        }
-
-        Assert.All(steps.Skip(20), step => Assert.InRange(step, 15, 25));
+        page.Platform.ReducedMotionPreference.PrefersReducedMotion = true;
+        page.Settle();
+        Assert.Null(page.Host.Pipeline.PreciseWheelAnimation);
+        Assert.Null(page.Host.Pipeline.WheelAnimation);
     }
 
     [Theory]

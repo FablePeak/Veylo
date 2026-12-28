@@ -1,6 +1,6 @@
 # Veylo agent guide
 
-A dense desktop view of vault entries, written in **C# 15 / .NET 11** on **AwAUI 0.3.25** (Fluent theme, DataGrid, MVVM), published as one **Native AOT** program.
+A dense desktop view of vault entries, written in **C# 15 / .NET 11** on **AwAUI 0.3.27** (Fluent theme, DataGrid, MVVM), published as one **Native AOT** program.
 
 | Folder | Contents |
 | --- | --- |

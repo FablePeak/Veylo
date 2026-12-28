@@ -1,6 +1,6 @@
 @using Veylo.Tray
 <FocusScope Trapped="true" Loop="true">
-    <div class="tray-panel" id="tray-panel" role="dialog" aria-label="@T.AppName" tabindex="-1" @onkeydown="OnKey" @onwheel="Wheel.Turn">
+    <div class="tray-panel" id="tray-panel" role="dialog" aria-label="@T.AppName" tabindex="-1" @onkeydown="OnKey">
         <SharedStyles />
         @{ _ = Revision.State.Value; }
         @if (!Tray.Unlocked)
@@ -98,10 +98,6 @@
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Tray, nameof(Tray.Revision), t => t.Revision);
 
-    SmoothWheel? _wheel;
-
-    SmoothWheel Wheel => _wheel ??= new SmoothWheel(() => PageSetup.IsStill(Platform, App));
-
     protected override void OnMount()
     {
         if (Root is { } root) _pageSetup = PageSetup.Apply(root, Platform, App);
@@ -110,7 +106,6 @@
     protected override void OnUnmount()
     {
         _pageSetup?.Dispose();
-        _wheel?.Dispose();
         _revision?.Dispose();
     }
 

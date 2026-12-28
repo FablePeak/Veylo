@@ -5,7 +5,7 @@ namespace Veylo.Views;
 /// <summary>
 /// A box that hears a press before what is inside it does. Markup has no capture events, so this one is in C#.
 /// </summary>
-public sealed class DragArea : Component
+public sealed partial class DragArea : Component
 {
     public NodeList? Children { get; set; }
 

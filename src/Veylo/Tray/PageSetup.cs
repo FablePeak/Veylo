@@ -8,9 +8,12 @@ using Veylo.Vault;
 
 namespace Veylo.Tray;
 
-/// <summary>What the page of every window of the app needs: the compact theme and the clipboard that conceals.</summary>
+/// <summary>What the page of every window of the app needs: the compact theme, a wheel that glides and the clipboard that conceals.</summary>
 public static class PageSetup
 {
+    // AwAUI alone ends a fine turn of the wheel within 16 to 50 ms, which can be the whole way in one frame.
+    static readonly ScrollAnimation Glide = new(TimeSpan.FromMilliseconds(240), ScrollEasing.EaseOut);
+
     /// <summary>Dispose what is returned when the page goes away.</summary>
     public static IDisposable Apply(UIRoot root, PlatformServices platform, AppModel app)
     {
@@ -24,8 +27,8 @@ public static class PageSetup
         return new Look(root, platform, app);
     }
 
-    /// <summary>Whether Windows or the app's own setting asks for less movement.</summary>
-    public static bool IsStill(PlatformServices platform, AppModel app) =>
+    // Whether Windows or the app's own setting asks for less movement.
+    static bool IsStill(PlatformServices platform, AppModel app) =>
         app.ReduceMotion || platform.Get<IReducedMotionPreference>() is { PrefersReducedMotion: true };
 
     /// <summary>
@@ -79,7 +82,13 @@ public static class PageSetup
 
         void Set()
         {
-            _root.Host?.Pipeline.SetPrefersReducedMotion(IsStill(_platform, _app));
+            if (_root.Host?.Pipeline is { } pipeline)
+            {
+                var still = IsStill(_platform, _app);
+                pipeline.SetPrefersReducedMotion(still);
+                pipeline.WheelAnimation = pipeline.PreciseWheelAnimation = still ? null : Glide;
+            }
+
             FluentTheme.SetVariant(_root, _platform.Settings?.HighContrast == true ? FluentThemeVariant.System : _app.Theme switch
             {
                 ColorTheme.Light => FluentThemeVariant.Light,

@@ -2,7 +2,7 @@
 
 > **Veylo is in development and not ready for production.** Do not keep real passwords in it yet. A limited Bitwarden US test covered sign-in, sync, a secure note and a text Send. Local Vaultwarden 1.30.5 and 1.37.5 tests also covered attachments and file Sends. Paid Bitwarden cloud uploads remain unverified. See the [verification checklist](docs/plans/triwarden-port-progress.md) for details.
 
-A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.25, its DataGrid and its MVVM package.
+A desktop client for Bitwarden and Vaultwarden on Windows: a dense view of your vault with search, editing, one-time codes, a generator, Send, password health checks and account settings. Built with [AwAUI](https://awaui.com) 0.3.27, its DataGrid and its MVVM package.
 
 ## Install
 

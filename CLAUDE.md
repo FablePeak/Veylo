@@ -22,7 +22,7 @@ For the tray, windows, notifications and the clipboard, add single pages of the 
 curl.exe -fsSL https://awaui.com/docs/concepts/multi-window.md
 ```
 
-Order of trust: the installed package 0.3.25, then `AGENTS.md`, then these files. For Veylo this overrides three things in them:
+Order of trust: the installed package 0.3.27, then `AGENTS.md`, then these files. For Veylo this overrides three things in them:
 
 - Veylo uses the Fluent stack. Ignore the Shadcn blueprints and the Shadcn and Charts components.
 - No `@using AwAUI.UI` in `.awaui` files, although the `_Imports.awaui` blueprint has it.

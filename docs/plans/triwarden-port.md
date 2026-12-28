@@ -3,7 +3,7 @@
 Written for Claude Sonnet 5.6 (high effort), one phase per session. The user reads it to approve the work.
 
 - **Source**: <https://github.com/sinhong2011/triwarden>, commit `cbe3750ac4b1b4ee2fb28f27f56993a8fe053a61` (Swift 6, SwiftUI, macOS 26, GPL-3.0).
-- **Target**: this repository, C# 15 / .NET 11 / AwAUI 0.3.25, Native AOT, on Windows.
+- **Target**: this repository, C# 15 / .NET 11 / AwAUI 0.3.27, Native AOT, on Windows.
 - **Goal**: Veylo becomes a real Vaultwarden/Bitwarden client with every Triwarden feature except those dropped in section 1.
 - **A correct port means**: the same bytes in the cryptography, the same requests to the server, and the same decisions in the logic (locking, site matching, saving, searching). The UI is rebuilt in Fluent, not copied from SwiftUI line by line.
 
