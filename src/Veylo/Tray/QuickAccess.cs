@@ -32,7 +32,8 @@ public interface IForegroundWindow
 /// </summary>
 public sealed class QuickAccess : IDisposable
 {
-    static readonly Size PaletteSize = new(620, 440);
+    // As it opens, the palette lists up to five items and five commands under three headings. All of them fit.
+    static readonly Size PaletteSize = new(620, 560);
     static readonly Size TraySize = new(360, 500);
 
     readonly AppModel _app;
