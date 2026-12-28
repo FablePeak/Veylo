@@ -44,6 +44,9 @@ public sealed class IconStore(
 
     public int Count => _images.Count;
 
+    // Rows still waiting to subscribe must also abandon work when the vault locks.
+    internal CancellationToken Generation => _generation.Token;
+
     /// <summary>The icon in memory, or null.</summary>
     public byte[]? Get(string host)
     {

@@ -3,7 +3,7 @@
 @if (Path.Length > 0)
 {
     <div class="folder-cell">
-        <AppIcon Icon="IconName.Folder" Tinted="true" />
+        <Svg Document="@(Icons.Tinted(IconName.Folder))" class="app-icon" />
         <text>@Name</text>
     </div>
 }

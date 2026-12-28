@@ -18,6 +18,7 @@ else
 @code {
     IconStore? _watched;
     IDisposable? _delay;
+    CancellationToken _generation;
     CancellationTokenSource? _waiting;
 
     /// <summary>The item: its tile stands there until the website's icon is known.</summary>
@@ -39,20 +40,39 @@ else
 
     protected override void OnMount()
     {
+        // A passing row need not add and remove a delegate from the store's
+        // invocation list. Already loaded or pending icons need updates immediately.
+        var needsRequest = Store.NeedsRequest(Host);
+        if (needsRequest && InGrid && Root?.Clock is { } clock)
+        {
+            _generation = Store.Generation;
+            _delay = clock.Schedule(TimeSpan.FromMilliseconds(180), AfterDelay);
+            return;
+        }
+
+        Watch();
+        if (needsRequest) Request();
+    }
+
+    void AfterDelay()
+    {
+        _delay = null;
+        var cancelled = _generation.IsCancellationRequested;
+        _generation = default;
+        Watch();
+        // A different row or the details pane may have loaded it during the delay.
+        if (Store.Get(Host) is not null) Invalidate();
+        else if (!cancelled && Store.NeedsRequest(Host)) Request();
+    }
+
+    void Watch()
+    {
         _watched = Store;
         _watched.Changed += OnIcon;
-        if (!Store.NeedsRequest(Host)) return;
-
-        // A grid row can pass through the entire viewport during a fast turn of the wheel.
-        // Keep the letter tile until it has stayed long enough to be read.
-        if (InGrid && Root?.Clock is { } clock)
-            _delay = clock.Schedule(TimeSpan.FromMilliseconds(180), Request);
-        else Request();
     }
 
     void Request()
     {
-        _delay = null;
         if (Root?.Host?.Dispatcher is not { } dispatcher) return;
         // A Win32 paint can mount us without a synchronization context. The cache and
         // its Changed handlers must still run on the UI thread after every await.

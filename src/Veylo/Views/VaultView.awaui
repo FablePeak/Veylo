@@ -6,7 +6,9 @@
 <div class="vault-shell" @onkeydown="OnKey">
     @{ _ = Revision.State.Value; _ = Changes.State.Value; }
     @{ var chips = Vault.Chips; }
-    <div class="vault-page page-in">
+    @* A page-in animation leaves the grid marked as animated in AwAUI 0.3.27.
+       Newly visible cells then bypass the style cache even after the fade ends. *@
+    <div class="vault-page">
         <div class="side">
             @if (App.Sources.Count > 1)
             {
@@ -235,6 +237,7 @@
                                       Columns="@Columns"
                                       RowKey="RowId"
                                       RowHeight="42"
+                                      Overscan="0"
                                       HeaderHeight="32"
                                       GridLines="DataGridGridLines.None"
                                       SelectionMode="GridSelectionMode.Extended"
@@ -295,6 +298,7 @@
     BulkObservableCollection<DataGridColumn>? _columns;
     int _columnCount = 5;
     UIRoot? _laidOut;
+    GridScrollLatency? _scrollLatency;
 
     public AppModel App { get; set; } = null!;
     public VaultViewModel Vault { get; set; } = null!;
@@ -443,7 +447,13 @@
     // After every layout, so that the columns follow the width of the list, whatever changed it.
     void FitColumns(UIRoot root)
     {
-        if (_grid.Current is not { IsAttached: true, ScrollController.ViewportSize.Width: > 0 and var width }) return;
+        var scroll = _grid.Current is { IsAttached: true } grid ? grid.ScrollController : null;
+        if (_scrollLatency?.Scroll != scroll)
+        {
+            _scrollLatency?.Dispose();
+            _scrollLatency = scroll is not null && root.Clock is { } clock ? new GridScrollLatency(scroll, clock) : null;
+        }
+        if (scroll is not { ViewportSize.Width: > 0 and var width }) return;
         var count = VaultColumns.CountFor(width);
         // The grid draws itself again for a new list, so this page is not drawn for any size of the window.
         if (count != _columnCount) _columns?.ReplaceAll(VaultColumns.Fit(_allColumns!, _columnCount = count));
@@ -451,6 +461,7 @@
 
     protected override void OnUnmount()
     {
+        _scrollLatency?.Dispose();
         if (_laidOut is { } root) root.LayoutCompleted -= FitColumns;
         _revision?.Dispose();
         _changes?.Dispose();

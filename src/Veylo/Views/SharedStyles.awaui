@@ -330,7 +330,7 @@
     .root.opaque { background-image: none; --v-panel: var(--aw-surface); --v-list: var(--aw-surface); --v-panel-edge: var(--aw-border); }
     .row { display: flex; align-items: center; gap: 8px; }
     /* Whatever a click acts on shows the hand. Text boxes keep their own cursor, and what is off shows the arrow. */
-    button:not(:disabled), .aw-combobox-item, .aw-datagrid-row, [role="treeitem"] > div:first-child { cursor: pointer; }
+    button:not(:disabled), .aw-combobox-item, [role="treeitem"] > div:first-child { cursor: pointer; }
     button:disabled, input:disabled, textarea:disabled { cursor: default; }
     .spacer { flex: 1; }
     .grow { flex: 1; min-width: 0; }
@@ -561,12 +561,16 @@
     .aw-infobar [part="message"] { color: var(--aw-text); }
 
     /* ---- the list of items ---- */
-    .aw-datagrid { border: 0; background-color: transparent; overflow: hidden; }
+    .aw-datagrid { border: 0; background-color: transparent; overflow: hidden; container-type: inline-size; }
     /* The columns always fit the list. The grid sizes them without its scroll bar, so it would still scroll
        sideways by the width of that. */
     .aw-datagrid { overflow-x: hidden !important; }
-    /* Solid, as the panel of the list is: the rows scroll away under it. */
-    .aw-datagrid-header { background-color: var(--v-list); }
+    /* Match Fluent compact cells on their common parent. Rows then share the
+       inherited font, text and cursor groups as the grid scrolls. */
+    .aw-datagrid > [part="extent"] { font-size: 13px; color: var(--aw-text-muted); white-space: nowrap; cursor: pointer; }
+    /* Keep the header solid as rows scroll underneath it. */
+    .aw-datagrid-header { background-color: var(--v-list); cursor: default; }
+    .aw-datagrid-row { color: inherit; }
     .aw-datagrid-column-header { padding-inline: 10px; border: 0; color: var(--aw-text-muted); font-size: 12px; font-weight: 400; }
     .aw-datagrid-column-header[data-sorted], .aw-datagrid-column-header[data-sorted] .aw-datagrid-sort-indicator { color: var(--aw-text); }
     /* A long heading of a narrow column is cut, not wrapped. */
@@ -574,10 +578,13 @@
     .aw-datagrid-column-header > text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .aw-datagrid-column-header[data-sortable="true"] { border-radius: 8px; transition: background-color 120ms ease-out; }
     .aw-datagrid-column-header[data-sortable="true"]:hover { background-color: var(--v-hover); }
-    .aw-datagrid-cell { padding-inline: 10px; color: var(--aw-text-muted); }
+    .aw-datagrid-cell { padding-inline: 10px; }
     .aw-datagrid-cell.strong { color: var(--aw-text); }
-    /* No transition: while the list scrolls, the rows that pass the pointer would each fade in and out. */
-    .aw-datagrid-row, .aw-datagrid-row:nth-child(even) { border-radius: 10px; background-color: transparent; transition: none; }
+    /* Each virtual row has a unique inline top. AwAUI 0.3.27 skips its matched-style
+       cache for container-dependent rows, leaving the reusable cell styles cached. */
+    @container (width > 0px) {
+        .aw-datagrid-row, .aw-datagrid-row:nth-child(even) { border-radius: 10px; background-color: transparent; transition: none; }
+    }
     .aw-datagrid-row:hover { background-color: var(--v-hover); }
     .aw-datagrid-row[data-selected="true"] { background-color: var(--v-selected); }
     .aw-datagrid-cell[data-current="true"] { outline: none; }

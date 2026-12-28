@@ -1,12 +1,10 @@
 <div class="name-cell">
     @Tiles.Item(Kind, Name, false, Store, Host, Environment)
-    <text class="name">@Name</text>
-    <div class="name-mark">
-        @if (Favorite)
-        {
-            <AppIcon Icon="IconName.Star" Filled="true" Class="name-star" />
-        }
-    </div>
+    <text class="@(Favorite ? "name" : "name no-star")">@Name</text>
+    @if (Favorite)
+    {
+        <Svg Document="@(Icons.Document(IconName.Star, true))" class="app-icon name-star" />
+    }
 </div>
 
 @code {
@@ -24,7 +22,7 @@
     .name-cell { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; color: var(--aw-text); }
     /* As wide as the cell, not as its text: a row used again keeps the width it had, which cut a longer name. */
     .name-cell .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
-    /* The place of the star is there in every row, for the same reason. It lies mostly in the space at the end of the cell. */
-    .name-cell .name-mark { display: flex; flex-shrink: 0; width: 12px; margin: 0 -8px 0 -6px; }
-    .name-cell .name-star { width: 12px; height: 12px; color: var(--v-star); }
+    /* Keep the same text width without mounting an empty star slot (10 + 12 - 6 - 8). */
+    .name-cell .no-star { margin-right: 8px; }
+    .name-cell .name-star { width: 12px; height: 12px; margin: 0 -8px 0 -6px; color: var(--v-star); }
 </style>
