@@ -45,7 +45,7 @@ public sealed class ClockNoticeTests : IDisposable
         {
             DemoSources = sources is [] ? [_source] : sources,
             Time = _time,
-            Settings = new SettingsStore(_folder.Path),
+            Settings = new SettingsStore(_folder.Path, new FakeProtector()),
             SystemCulture = CultureInfo.GetCultureInfo(language),
         });
         app.Start();

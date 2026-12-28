@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Veylo.Crypto;
@@ -19,18 +20,27 @@ public sealed class AccountStoreException(Exception? inner = null) : Exception("
 
 /// <summary>
 /// The accounts on this computer: <c>Accounts/&lt;id&gt;/account.json</c> and <c>vault.json</c> under the data folder,
-/// the refresh token and the extra server headers in the secret store. The vault is kept exactly as the server sent
-/// it, with every secret still encrypted.
+/// both sealed for this Windows user, and the refresh token and the extra server headers in the secret store. The vault
+/// and the token are also sealed with the user key: only an unlocked session reads them. Inside, the vault is exactly as
+/// the server sent it, with every secret still encrypted.
 /// </summary>
-public sealed class AccountStore(string dataFolder, ISecretStore secrets)
+public sealed class AccountStore(string dataFolder, ISecretStore secrets, IDataProtector protector)
 {
-    private const string AccountFileName = "account.json";
+    internal const string FolderName = "Accounts";
 
-    private const string VaultFileName = "vault.json";
+    internal const string AccountFileName = "account.json";
 
-    private readonly string _root = Path.Combine(dataFolder, "Accounts");
+    internal const string VaultFileName = "vault.json";
+
+    /// <summary>Starts a refresh token that is sealed with the user key.</summary>
+    private const string TokenMark = "veylo-sealed-1:";
+
+    private readonly string _root = Path.Combine(dataFolder, FolderName);
 
     private readonly Lock _gate = new();
+
+    /// <summary>Starts a vault that is sealed with the user key; without it, an earlier version wrote the plain payload.</summary>
+    private static ReadOnlySpan<byte> VaultMark => "VeyloVault1\n"u8;
 
     /// <summary>Accounts that were logged out. What was still under way for them may not be written any more.</summary>
     private readonly HashSet<string> _erased = [with(StringComparer.Ordinal)];
@@ -225,18 +235,36 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         }
     }
 
-    /// <summary>The cached sync payload, or null when there is none.</summary>
-    public byte[]? LoadCache(string id) => IsId(id) ? Read(Path.Combine(_root, id, VaultFileName)) : null;
+    /// <summary>
+    /// The cached sync payload, or null when there is none for this user key. One that an earlier version left without
+    /// the seal of the user key gets it now.
+    /// </summary>
+    public byte[]? LoadCache(string id, SymmetricKeyPair userKey)
+    {
+        if (!IsId(id) || Read(Path.Combine(_root, id, VaultFileName)) is not { } data)
+        {
+            return null;
+        }
+
+        if (data.AsSpan().StartsWith(VaultMark))
+        {
+            return LocalSeal.Open(data.AsSpan(VaultMark.Length), userKey, "vault/" + id);
+        }
+
+        SaveCache(data, id, userKey);
+        return data;
+    }
 
     /// <summary>
     /// Keeps the sync payload. A failure leaves the previous one in place and is reported, not thrown: the vault in
     /// memory is current either way.
     /// </summary>
-    public bool SaveCache(byte[] payload, string id)
+    public bool SaveCache(byte[] payload, string id, SymmetricKeyPair userKey)
     {
         try
         {
-            AtomicFile.Write(Path.Combine(Folder(id), VaultFileName), payload);
+            byte[] data = [.. VaultMark, .. LocalSeal.Seal(payload, userKey, "vault/" + id)];
+            SealedFile.Write(Path.Combine(Folder(id), VaultFileName), data, protector);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -245,12 +273,49 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         }
     }
 
-    public Task<string?> RefreshTokenAsync(string id, CancellationToken cancel = default) => secrets.GetAsync(TokenKey(id), cancel);
+    /// <summary>
+    /// The refresh token, or null when there is none for this user key. One that an earlier version left readable is
+    /// sealed now.
+    /// </summary>
+    public async Task<string?> RefreshTokenAsync(string id, SymmetricKeyPair userKey, CancellationToken cancel = default)
+    {
+        if (await secrets.GetAsync(TokenKey(id), cancel) is not { } saved)
+        {
+            return null;
+        }
+
+        if (saved.StartsWith(TokenMark, StringComparison.Ordinal))
+        {
+            var data = new byte[saved.Length];
+            return Convert.TryFromBase64Chars(saved.AsSpan(TokenMark.Length), data, out var length)
+                && LocalSeal.Open(data.AsSpan(0, length), userKey, TokenKey(id)) is { } token
+                ? Encoding.UTF8.GetString(token)
+                : null;
+        }
+
+        try
+        {
+            await SetRefreshTokenAsync(saved, id, userKey, cancel);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // The Credential Manager refused. The token still works, and is sealed when it is next renewed.
+        }
+
+        return saved;
+    }
 
     /// <summary>Keeps the token, or with null removes it. Nothing is kept for an account that was logged out.</summary>
-    public Task SetRefreshTokenAsync(string? token, string id, CancellationToken cancel = default) => token is null
-        ? secrets.RemoveAsync(TokenKey(id), cancel)
-        : KeepAsync(TokenKey(id), token, id, cancel);
+    public Task SetRefreshTokenAsync(string? token, string id, SymmetricKeyPair userKey, CancellationToken cancel = default) =>
+        token is null
+            ? RemoveRefreshTokenAsync(id, cancel)
+            : KeepAsync(
+                TokenKey(id),
+                TokenMark + Convert.ToBase64String(LocalSeal.Seal(Encoding.UTF8.GetBytes(token), userKey, TokenKey(id))),
+                id,
+                cancel);
+
+    public Task RemoveRefreshTokenAsync(string id, CancellationToken cancel = default) => secrets.RemoveAsync(TokenKey(id), cancel);
 
     /// <summary>The extra headers of this account's server.</summary>
     public async Task<IReadOnlyList<CustomHeader>> HeadersAsync(string id, CancellationToken cancel = default)
@@ -315,7 +380,7 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         try
         {
             var data = JsonSerializer.SerializeToUtf8Bytes(AccountFile.From(account), StoreJsonContext.Default.AccountFile);
-            AtomicFile.Write(Path.Combine(Folder(account.Id), AccountFileName), data);
+            SealedFile.Write(Path.Combine(Folder(account.Id), AccountFileName), data, protector);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -323,11 +388,11 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets)
         }
     }
 
-    private static byte[]? Read(string path)
+    private byte[]? Read(string path)
     {
         try
         {
-            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            return File.Exists(path) ? SealedFile.Read(path, protector) : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

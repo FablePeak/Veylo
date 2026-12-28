@@ -21,7 +21,7 @@ public enum ColorTheme
     Dark,
 }
 
-/// <summary>Settings of the app as a whole, in <c>settings.json</c>. Nothing secret.</summary>
+/// <summary>Settings of the app as a whole, in <c>settings.json</c>, sealed for this Windows user.</summary>
 public sealed record AppSettings
 {
     /// <summary>The identifier of this computer, created once.</summary>
@@ -156,9 +156,11 @@ public sealed record GeneratorSettings
 }
 
 /// <summary>Reads and writes <see cref="AppSettings"/> in the data folder.</summary>
-public sealed class SettingsStore(string dataFolder)
+public sealed class SettingsStore(string dataFolder, IDataProtector protector)
 {
-    private readonly string _path = Path.Combine(dataFolder, "settings.json");
+    internal const string FileName = "settings.json";
+
+    private readonly string _path = Path.Combine(dataFolder, FileName);
 
     /// <summary>The saved settings. The first call creates the device identifier and saves it.</summary>
     public AppSettings Load()
@@ -166,9 +168,9 @@ public sealed class SettingsStore(string dataFolder)
         SettingsFile? file = null;
         try
         {
-            if (File.Exists(_path))
+            if (File.Exists(_path) && SealedFile.Read(_path, protector) is { } data)
             {
-                file = JsonSerializer.Deserialize(File.ReadAllBytes(_path), StoreJsonContext.Default.SettingsFile);
+                file = JsonSerializer.Deserialize(data, StoreJsonContext.Default.SettingsFile);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
@@ -229,7 +231,7 @@ public sealed class SettingsStore(string dataFolder)
         try
         {
             Directory.CreateDirectory(dataFolder);
-            AtomicFile.Write(_path, JsonSerializer.SerializeToUtf8Bytes(file, StoreJsonContext.Default.SettingsFile));
+            SealedFile.Write(_path, JsonSerializer.SerializeToUtf8Bytes(file, StoreJsonContext.Default.SettingsFile), protector);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

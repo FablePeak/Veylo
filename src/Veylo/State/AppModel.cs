@@ -179,7 +179,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
             }
 
             sessions.Store.Save(account);
-            await sessions.Store.SetRefreshTokenAsync(signIn.RefreshToken, account.Id);
+            await sessions.Store.SetRefreshTokenAsync(signIn.RefreshToken, account.Id, signIn.UserKey);
             // Signing in again without them keeps the ones saved before.
             if (signIn.Headers.Count > 0) await sessions.Store.SetHeadersAsync(signIn.Headers, account.Id);
         }

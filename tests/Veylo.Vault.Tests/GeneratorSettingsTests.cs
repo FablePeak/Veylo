@@ -11,7 +11,7 @@ public sealed class GeneratorSettingsTests : IDisposable
     [Fact]
     public void The_generator_is_kept_as_it_was_last_set()
     {
-        var store = new SettingsStore(_folder.Path);
+        var store = new SettingsStore(_folder.Path, new FakeProtector());
         var generator = new GeneratorSettings
         {
             Mode = GeneratorMode.Username,
@@ -23,16 +23,16 @@ public sealed class GeneratorSettingsTests : IDisposable
 
         Assert.True(store.Save(store.Load() with { Generator = generator }));
 
-        Assert.Equal(generator, new SettingsStore(_folder.Path).Load().Generator);
+        Assert.Equal(generator, new SettingsStore(_folder.Path, new FakeProtector()).Load().Generator);
     }
 
     [Fact]
     public void An_edited_file_cannot_ask_for_absurd_values()
     {
-        var store = new SettingsStore(_folder.Path);
+        var store = new SettingsStore(_folder.Path, new FakeProtector());
         store.Load();
         var path = Path.Combine(_folder.Path, "settings.json");
-        var damaged = File.ReadAllText(path).TrimEnd().TrimEnd('}') + """
+        var damaged = System.Text.Encoding.UTF8.GetString(SealedFile.Read(path, new FakeProtector())!).TrimEnd().TrimEnd('}') + """
             ,"generator":{"mode":"pin",
               "password":{"length":100000,"minNumbers":2000000000,"minSpecial":-5},
               "passphrase":{"words":1000,"separator":"abcdefgh"},
@@ -41,7 +41,7 @@ public sealed class GeneratorSettingsTests : IDisposable
             """;
         File.WriteAllText(path, damaged);
 
-        var read = new SettingsStore(_folder.Path).Load().Generator;
+        var read = new SettingsStore(_folder.Path, new FakeProtector()).Load().Generator;
 
         Assert.Equal(GeneratorMode.Pin, read.Mode);
         Assert.Equal((128, 9, 0), (read.Password.Length, read.Password.MinNumbers, read.Password.MinSpecial));

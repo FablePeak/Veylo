@@ -21,7 +21,7 @@ public sealed class VietnamesePageTests : IDisposable
 
     PageHost Open(IReadOnlyList<IVaultSource>? demo = null, bool saved = false)
     {
-        var store = new AccountStore(_folder.Path, new MemorySecretStore());
+        var store = new AccountStore(_folder.Path, new MemorySecretStore(), new FakeProtector());
         if (saved) store.Save(TestAccounts.Saved());
         var app = new AppModel(new AppServices
         {

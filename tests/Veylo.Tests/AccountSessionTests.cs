@@ -24,7 +24,7 @@ public sealed class AccountSessionTests : IDisposable
 
     public AccountSessionTests()
     {
-        _store = new AccountStore(_folder.Path, _secrets);
+        _store = new AccountStore(_folder.Path, _secrets, new FakeProtector());
         _store.Save(_account);
         _ciphers.Add(SampleVault.Login(TestCrypto.Key(), "c1", "Mail"));
     }
@@ -81,7 +81,7 @@ public sealed class AccountSessionTests : IDisposable
 
     private async Task<(AccountSession Session, FakeServer Server)> Resumed(SocketConnector? socket = null)
     {
-        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
         var (session, server) = Open(socket);
         await session.ResumeAsync();
         return (session, server);
@@ -93,7 +93,7 @@ public sealed class AccountSessionTests : IDisposable
     [Fact]
     public void The_saved_vault_opens_without_a_network() => UiThread.Run(async () =>
     {
-        Assert.True(_store.SaveCache(Payload(), _account.Id));
+        Assert.True(_store.SaveCache(Payload(), _account.Id, TestCrypto.Key()));
         var (session, server) = Open();
 
         session.OpenCache();
@@ -127,16 +127,16 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal("Mail", Assert.Single(session.Items).Name);
         Assert.Equal(SyncProblem.None, session.Problem);
         Assert.Equal(TestCrypto.Now, session.LastSynced);
-        Assert.Equal(Payload(), _store.LoadCache(_account.Id));
-        Assert.Equal("ROTATED", await _store.RefreshTokenAsync(_account.Id));
+        Assert.Equal(Payload(), _store.LoadCache(_account.Id, TestCrypto.Key()));
+        Assert.Equal("ROTATED", await _store.RefreshTokenAsync(_account.Id, TestCrypto.Key()));
         await session.DisposeAsync();
     });
 
     [Fact]
     public void An_expired_sign_in_keeps_the_saved_vault() => UiThread.Run(async () =>
     {
-        _store.SaveCache(Payload(), _account.Id);
-        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
+        _store.SaveCache(Payload(), _account.Id, TestCrypto.Key());
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
         _refuse = static _ => 401;
         var (session, _) = Open();
         session.OpenCache();
@@ -155,7 +155,7 @@ public sealed class AccountSessionTests : IDisposable
         _store.Save(other);
         var (first, _) = await Resumed();
         var (second, secondServer) = Open(account: other);
-        await _store.SetRefreshTokenAsync("REFRESH", other.Id);
+        await _store.SetRefreshTokenAsync("REFRESH", other.Id, TestCrypto.Key());
         await second.ResumeAsync();
         var requests = secondServer.Requests.Count;
         _refuse = request => request.Headers.ContainsKey("Authorization") && request.Url.AbsolutePath.EndsWith("/sync", StringComparison.Ordinal)
@@ -184,7 +184,7 @@ public sealed class AccountSessionTests : IDisposable
         Assert.Equal(kept, session.Items[0]);
         await session.ReloadAsync([], ["c1"]);
         Assert.Equal("c2", Assert.Single(session.Items).Id);
-        Assert.Equal("c2", Assert.Single(VaultDecoder.Decode(_store.LoadCache(_account.Id)!, TestCrypto.Key()).Items).Id);
+        Assert.Equal("c2", Assert.Single(VaultDecoder.Decode(_store.LoadCache(_account.Id, TestCrypto.Key())!, TestCrypto.Key()).Items).Id);
         await session.DisposeAsync();
     });
 
@@ -330,7 +330,7 @@ public sealed class AccountSessionTests : IDisposable
             0xA5, 1, 4, 2, 0x50, .. Enumerable.Repeat((byte)7, 16),
             3, 0x3A, 0, 1, 0x11, 0x79, 4, 0x84, 3, 4, 5, 6, 0x20, 0x58, 32, .. Enumerable.Repeat((byte)9, 32), 1,
         ];
-        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, SymmetricKeyPair.FromCombined(bytes));
         var server = new FakeServer(Answer);
         var session = new AccountSession(_account, SymmetricKeyPair.FromCombined(bytes), new SessionServices
         {
@@ -342,7 +342,7 @@ public sealed class AccountSessionTests : IDisposable
         await session.ResumeAsync();
 
         Assert.Equal(SyncProblem.Failed, session.Problem);
-        Assert.Null(_store.LoadCache(_account.Id));
+        Assert.Null(_store.LoadCache(_account.Id, TestCrypto.Key()));
         Assert.Empty(session.Items);
         await session.DisposeAsync();
     });
@@ -376,7 +376,7 @@ public sealed class AccountSessionTests : IDisposable
     [Fact]
     public void Without_a_connection_nothing_is_written() => UiThread.Run(async () =>
     {
-        _store.SaveCache(Payload(), _account.Id);
+        _store.SaveCache(Payload(), _account.Id, TestCrypto.Key());
         var (session, server) = Open();
         session.OpenCache();
 

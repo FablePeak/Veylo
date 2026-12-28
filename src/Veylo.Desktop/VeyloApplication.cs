@@ -148,13 +148,15 @@ sealed class VeyloApplication : Application
 
     AppServices Services(TempAttachments attachments)
     {
-        var settings = new SettingsStore(DataFolder);
+        var protector = new DpapiProtector();
+        SealedFile.SealPlainFiles(DataFolder, protector);
+        var settings = new SettingsStore(DataFolder, protector);
         var saved = settings.Load();
         // Read each time: certificates can be added while the app runs.
         ServerTrust Trust() => new(settings.Load().TrustedCertificates);
         var sessions = new SessionServices
         {
-            Store = new AccountStore(DataFolder, new PlatformSecretStore(Platform.SecureStorage)),
+            Store = new AccountStore(DataFolder, new PlatformSecretStore(Platform.SecureStorage), protector),
             MakeClient = (environment, headers) =>
                 Connection.MakeClient(environment, saved.DeviceIdentifier, headers, settings.Load().TrustedCertificates),
             MakeSocket = (environment, token, headers) => LiveSync.Connector(
@@ -182,8 +184,8 @@ sealed class VeyloApplication : Application
             BrowserRegistrar = Registrar(),
             ProgramName = ProgramFile.Name,
             StartAtLogin = StartAtLogin(),
-            Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, new DpapiProtector()) : null,
-            Hello = new HelloStore(DataFolder, new DpapiProtector(), new WindowsHello()),
+            Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, protector) : null,
+            Hello = new HelloStore(DataFolder, protector, new WindowsHello()),
         };
     }
 
@@ -193,7 +195,7 @@ sealed class VeyloApplication : Application
         try
         {
             var key = await IconKeyAsync(new PlatformSecretStore(Platform.SecureStorage));
-            var trust = new ServerTrust(new SettingsStore(DataFolder).Load().TrustedCertificates);
+            var trust = new ServerTrust(new SettingsStore(DataFolder, new DpapiProtector()).Load().TrustedCertificates);
             var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
             if (trust.ValidationCallback is { } check) handler.SslOptions.RemoteCertificateValidationCallback = check;
             var http = new HttpClient(handler)

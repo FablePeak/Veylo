@@ -80,7 +80,7 @@ static class CleanUp
             var secrets = new PlatformSecretStore(storage);
             Task.Run(async () =>
             {
-                await new AccountStore(VeyloApplication.DataFolder, secrets).EraseAllAsync();
+                await new AccountStore(VeyloApplication.DataFolder, secrets, new DpapiProtector()).EraseAllAsync();
                 await secrets.RemoveAsync(IconStore.KeyName);
             }).GetAwaiter().GetResult();
         }

@@ -57,7 +57,7 @@ public sealed class PaletteTests : IDisposable
         {
             DemoSources = [_source],
             Time = new ManualTime(),
-            Settings = new SettingsStore(_folder.Path),
+            Settings = new SettingsStore(_folder.Path, new FakeProtector()),
             SystemCulture = System.Globalization.CultureInfo.GetCultureInfo(language),
             Clipboard = _clipboard,
         });
@@ -216,7 +216,8 @@ public sealed class PaletteTests : IDisposable
 
         Assert.Equal(12, app.RecentItems.Count);
         Assert.Equal("id-GitHub", app.RecentItems[0]);
-        var saved = File.ReadAllText(Directory.GetFiles(_folder.Path, "*.json").Single());
+        var file = File.ReadAllBytes(Directory.GetFiles(_folder.Path, "*.json").Single());
+        var saved = System.Text.Encoding.UTF8.GetString(new FakeProtector().Unprotect(file["VeyloSealed1\n".Length..])!);
         Assert.Contains("id-GitHub", saved);
         Assert.DoesNotContain("made-up password", saved);
         Assert.DoesNotContain("alex", saved);
@@ -609,7 +610,7 @@ public sealed class PaletteTests : IDisposable
 
         app.SetMatchOpenPage(true);
 
-        Assert.True(new SettingsStore(_folder.Path).Load().MatchOpenPage);
+        Assert.True(new SettingsStore(_folder.Path, new FakeProtector()).Load().MatchOpenPage);
     }
 
     [Fact]

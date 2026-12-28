@@ -23,7 +23,7 @@ public sealed class SignInPageTests : IDisposable
 
     public SignInPageTests()
     {
-        _store = new AccountStore(_folder.Path, _secrets);
+        _store = new AccountStore(_folder.Path, _secrets, new FakeProtector());
         _server = new FakeServer(Answer);
     }
 
