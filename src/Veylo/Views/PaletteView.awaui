@@ -37,8 +37,9 @@
                                 {
                                     <AppIcon Icon="@Icons.Of(item.Value.Kind)" />
                                 }
-                                <text class="p-name">@item.Value.Name</text>
-                                <text class="p-detail">@(item.Value.Username ?? VaultViewModel.KindName(item.Value.Kind, T))</text>
+                                <AwAUI.UI.Text class="p-name" HighlightSpans="@Spans(Palette.Marks(item.Value, SearchField.Name))">@item.Value.Name</AwAUI.UI.Text>
+                                <!-- The kind stands in for a missing user name. The search did not look there. -->
+                                <AwAUI.UI.Text class="p-detail" HighlightSpans="@Spans(Palette.Marks(item.Value, SearchField.Username))">@(item.Value.Username ?? VaultViewModel.KindName(item.Value.Kind, T))</AwAUI.UI.Text>
                                 <AwAUI.UI.Button class="aw-button icon-button p-actions" aria-label="@($"{T.Actions}: {item.Value.Name}")" @onclick="() => ShowActions(at)">
                                     <AppIcon Icon="IconName.Ellipsis" />
                                 </AwAUI.UI.Button>
@@ -46,7 +47,7 @@
                             else if (entry is PaletteEntry.Command command)
                             {
                                 <AppIcon Icon="@CommandIcon(command.Value.Id)" />
-                                <text class="p-name">@command.Value.Title(T)</text>
+                                <AwAUI.UI.Text class="p-name" HighlightSpans="@Spans(Palette.Marks(command.Value))">@command.Value.Title(T)</AwAUI.UI.Text>
                                 @if (command.Value.Shortcut is { Length: > 0 } shortcut)
                                 {
                                     <text class="keycap">@shortcut</text>
@@ -104,6 +105,8 @@
     IEnumerable<(string Key, string What)> Hints =>
         (Palette.ActionsFor is null ? T.PaletteKeys : T.ActionKeys).Split(" · ").Select(part =>
             part.Split(' ', 2) is [var key, var what] ? (key, what) : (part, ""));
+
+    IReadOnlyList<TextHighlightSpan>? Spans(IReadOnlyList<TextMark> marks) => SearchLook.Spans(marks, App.IsDark);
 
     static IconName CommandIcon(string id) => id switch
     {

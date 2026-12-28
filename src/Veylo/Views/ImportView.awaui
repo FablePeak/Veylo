@@ -59,6 +59,10 @@
                                   IsCheckedChanged="@(v => Importer.SetSkipDuplicates(v == true))">@T.SkipDuplicates(Importer.DuplicateCount)</CheckBox>
                         <text class="hint">@T.DuplicatesExplanation</text>
                     }
+                    @if (Importer.OtherPasswordCount > 0)
+                    {
+                        <text class="warning" id="import-other-passwords">@T.OtherPasswords(Importer.OtherPasswordCount)</text>
+                    }
                     @if (preview.Problems.Count > 0)
                     {
                         <text class="warning" id="import-problems">@T.CannotImport(preview.Problems.Count)</text>

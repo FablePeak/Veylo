@@ -73,7 +73,11 @@ public sealed partial class AccountSession
         var target = organizationId is null
             ? _userKey
             : _keyring?.Key(organizationId, null) ?? throw new SessionException(SessionError.NotAllowed);
-        var bodies = await WithKeyCopyAsync(target, key => VaultImport.Bodies(items, folders, key, organizationId));
+        IReadOnlyList<Grouping> existing = organizationId is null
+            ? Folders
+            : [.. Organizations.Where(group => group.Id == organizationId)
+                .SelectMany(group => group.Children).Where(collection => collection.CanManage)];
+        var bodies = await WithKeyCopyAsync(target, key => VaultImport.Bodies(items, folders, key, organizationId, existing));
         await ImportDelivery.SendAsync(bodies, body => organizationId is null
             ? client.ImportCiphersAsync(body, _closed)
             : client.ImportOrganizationCiphersAsync(body, organizationId, _closed),

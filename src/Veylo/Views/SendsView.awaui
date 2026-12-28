@@ -32,7 +32,7 @@
                             <AppIcon Icon="@(send.Kind == SendKind.File ? IconName.Paperclip : IconName.StickyNote)" />
                         </div>
                         <div class="send-names">
-                            <text class="send-name">@send.Name</text>
+                            <AwAUI.UI.Text class="send-name" HighlightSpans="@SearchLook.Spans(SendList.Marks(send, Search), Dark)">@send.Name</AwAUI.UI.Text>
                             <text class="hint send-status">@($"{Status(send)}{(send.HasPassword ? " · " + T.Label(FieldLabel.Password) : "")}")</text>
                         </div>
                     </Button>
@@ -71,6 +71,9 @@
 
     /// <summary>The vault and actions revisions: the page is made again when either changes.</summary>
     public int Revision { get; set; }
+
+    /// <summary>Whether the window is dark, for the colors of what the search found.</summary>
+    public bool Dark { get; set; }
 
     DateTimeOffset Now => App.Services.Time.GetUtcNow();
 

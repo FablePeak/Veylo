@@ -1,6 +1,6 @@
 <div class="name-cell">
     @Tiles.Item(Kind, Name, false, Store, Host, Environment)
-    <text class="@(Favorite ? "name" : "name no-star")">@Name</text>
+    <FoundText Class="@(Favorite ? "name" : "name no-star")" Item="@Item" Field="SearchField.Name" Look="@Look" />
     @if (Favorite)
     {
         <Svg Document="@(Icons.Document(IconName.Star, true))" class="app-icon name-star" />
@@ -14,6 +14,8 @@
 
     public IconStore? Store { get; set; }
     public string Name { get; set; } = "";
+    public VaultItem? Item { get; set; }
+    public Computed<SearchLook>? Look { get; set; }
     public string Host { get; set; } = "";
     public ServerEnvironment? Environment { get; set; }
 }

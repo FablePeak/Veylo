@@ -1,5 +1,6 @@
 using AwAUI.Controls.DataGrid;
 using AwAUI.UI;
+using Veylo.Search;
 using Veylo.Text;
 using Veylo.Views;
 using Veylo.Vault;
@@ -12,14 +13,15 @@ namespace Veylo;
 /// </summary>
 public static class VaultColumns
 {
-    public static IList<DataGridColumn> Create(AppText text, Func<VaultItem, Node>? cell = null)
+    public static IList<DataGridColumn> Create(
+        AppText text, Func<VaultItem, Node>? cell = null, Computed<SearchLook>? look = null)
     {
         var names = StringComparer.Create(text.Culture, ignoreCase: true);
         return
         [
             Name(text, names, cell),
-            Text(text.ColumnUserName, item => item.Username ?? "", DataGridLength.Star(2.3), 80, names),
-            Text(text.ColumnWebsite, item => item.Host ?? "", DataGridLength.Star(2), 80, names),
+            Found(text.ColumnUserName, SearchField.Username, DataGridLength.Star(2.3), look, names),
+            Found(text.ColumnWebsite, SearchField.Host, DataGridLength.Star(2), look, names),
             Folder(text, names, icon: cell is not null),
             Changed(text),
         ];
@@ -57,6 +59,19 @@ public static class VaultColumns
             Comparer = names,
         };
     }
+
+    /// <summary>A text that searching looks through: the cell marks what was found in it.</summary>
+    static DataGridColumn Found(
+        string header, SearchField field, DataGridLength width, Computed<SearchLook>? look, StringComparer comparer) =>
+        new DataGridTemplateColumn
+        {
+            Header = header,
+            Width = width,
+            MinWidth = 80,
+            CellTemplate = row => new FoundText { Item = row as VaultItem, Field = field, Look = look },
+            ValueGetter = row => row is VaultItem item ? field.Of(item) : "",
+            Comparer = comparer,
+        };
 
     static DataGridColumn Folder(AppText text, StringComparer names, bool icon)
     {

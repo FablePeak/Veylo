@@ -52,7 +52,8 @@ public sealed partial class VietnameseText
     public override string FolderCount(int count) => $"Thư mục: {count}";
     public override string CollectionCount(int count) => $"Bộ sưu tập: {count}";
     public override string SkipDuplicates(int count) => $"Bỏ qua {count} mục có vẻ bị trùng";
-    public override string DuplicatesExplanation => "Cùng loại, tên, tên đăng nhập và trang web với một mục bạn đã có.";
+    public override string DuplicatesExplanation => "Cùng loại, tên, tên đăng nhập, trang web và mật khẩu với một mục bạn đã có, hoặc giống hệt một mục khác trong file.";
+    public override string OtherPasswords(int count) => $"{count} mục đã có trong kho với mật khẩu khác. Chúng được nhập thành mục riêng để bạn giữ lại mục đúng.";
     public override string CannotImport(int count) => $"{count} mục không nhập được";
     public override string ImportProblemText(ImportProblem problem) => problem switch
     {

@@ -285,14 +285,20 @@ public sealed class SampleVaultSource : IVaultSource
     {
         if (organizationId is not null) throw new SessionException(SessionError.NotAllowed);
         var at = _time.GetUtcNow();
-        foreach (var (body, _) in VaultImport.Bodies(items, folders, _key))
+        foreach (var (body, _) in VaultImport.Bodies(items, folders, _key, existing: Folders))
         {
             var request = JsonNode.Parse(body)!.AsObject();
             List<string> ids = [];
             foreach (var folder in request["folders"]!.AsArray())
             {
+                if (folder!["id"]?.GetValue<string>() is { } existing)
+                {
+                    ids.Add(existing);
+                    continue;
+                }
+
                 ids.Add(NewId("folder"));
-                _folders.Add((ids[^1], EncString.Parse(folder!["name"]!.GetValue<string>()).DecryptString(_key)));
+                _folders.Add((ids[^1], EncString.Parse(folder["name"]!.GetValue<string>()).DecryptString(_key)));
             }
 
             var ciphers = request["ciphers"]!.AsArray().Select(cipher => cipher!.DeepClone().AsObject()).ToList();

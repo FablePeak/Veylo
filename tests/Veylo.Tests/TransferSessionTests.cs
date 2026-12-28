@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Veylo.Crypto;
+using Veylo.Services;
 using Veylo.Sessions;
 using Veylo.Vault;
 using Veylo.Vault.Tests;
@@ -89,6 +90,44 @@ public sealed class TransferSessionTests : IDisposable
         await session.DisposeAsync();
     });
 
+    /// <summary>The folder is there already: its id goes along, so that the server makes no second one.</summary>
+    [Fact]
+    public void An_import_uses_the_folder_that_the_vault_has() => UiThread.Run(async () =>
+    {
+        using (var key = TestCrypto.Key())
+        {
+            _sync = Encoding.UTF8.GetString(SampleVault.Payload(
+                key, [], [new JsonObject { ["id"] = "f1", ["name"] = TestCrypto.Enc("Work", key) }]));
+        }
+
+        var (session, server) = await Resumed();
+        var preview = VaultImport.Preview("""
+            {"encrypted":false,"folders":[{"id":"x","name":"Work"},{"id":"y","name":"Home"}],"items":[
+              {"type":2,"name":"One","folderId":"x"},{"type":2,"name":"Two","folderId":"y"}]}
+            """u8.ToArray());
+
+        Assert.True(await session.ImportAsync(preview.Items, preview.Folders));
+
+        var folders = JsonNode.Parse(server.Requests[0].Body)!["folders"]!.AsArray();
+        Assert.Equal(["f1", null], folders.Select(folder => (string?)folder!["id"]));
+        await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void The_demo_uses_the_folder_that_it_has() => UiThread.Run(async () =>
+    {
+        var demo = new SampleVaultSource(new ManualTime());
+        var preview = VaultImport.Preview("""
+            {"encrypted":false,"folders":[{"id":"x","name":"Made-up"}],"items":[{"type":2,"name":"Imported","folderId":"x"}]}
+            """u8.ToArray());
+
+        await demo.ImportAsync(preview.Items, preview.Folders);
+        await demo.ImportAsync(preview.Items, preview.Folders);
+
+        var folder = Assert.Single(demo.Folders, folder => folder.Name == "Made-up");
+        Assert.Equal(2, demo.Items.Count(item => item.Name == "Imported" && item.FolderId == folder.Id));
+    });
+
     [Fact]
     public void A_refused_import_is_not_sent_again() => UiThread.Run(async () =>
     {
@@ -150,6 +189,40 @@ public sealed class TransferSessionTests : IDisposable
         Assert.Equal(SessionError.NotAllowed, export.Error);
         Assert.Equal(SessionError.NotAllowed, import.Error);
         Assert.Empty(server.Requests);
+    });
+
+    /// <summary>A server refuses the whole import when one of its collections is not managed by the user.</summary>
+    [Fact]
+    public void An_organization_import_uses_only_the_collections_that_the_user_manages() => UiThread.Run(async () =>
+    {
+        using var user = TestCrypto.Key();
+        using var team = TestCrypto.OrganizationKey();
+        using var rsa = RSA.Create(2048);
+        var payload = TestCrypto.Json(SampleVault.Payload(user, []));
+        payload["profile"]!["privateKey"] = EncString.EncryptBytes(rsa.ExportPkcs8PrivateKey(), user).ToString();
+        payload["profile"]!["organizations"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "team", ["name"] = "Team", ["type"] = 4,
+            ["permissions"] = new JsonObject { ["accessImportExport"] = true },
+            ["key"] = "4." + Convert.ToBase64String(rsa.Encrypt(team.Combined(), RSAEncryptionPadding.OaepSHA1)),
+        });
+        JsonObject Collection(string id, string name, bool manage) => new()
+        {
+            ["id"] = id, ["organizationId"] = "team", ["name"] = TestCrypto.Enc(name, team), ["readOnly"] = false, ["manage"] = manage,
+        };
+        payload["collections"] = new JsonArray(Collection("k1", "Work", true), Collection("k2", "Home", false));
+        _sync = payload.ToJsonString();
+        var (session, server) = await Resumed();
+        await using var lifetime = session;
+        var preview = VaultImport.Preview("""
+            {"encrypted":false,"folders":[{"id":"x","name":"Work"},{"id":"y","name":"Home"}],"items":[
+              {"type":2,"name":"One","folderId":"x"},{"type":2,"name":"Two","folderId":"y"}]}
+            """u8.ToArray());
+
+        Assert.True(await session.ImportAsync(preview.Items, preview.Folders, "team"));
+
+        var collections = JsonNode.Parse(server.Requests[0].Body)!["collections"]!.AsArray();
+        Assert.Equal(["k1", null], collections.Select(collection => (string?)collection!["id"]));
     });
 
     [Fact]

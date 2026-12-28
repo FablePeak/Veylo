@@ -53,7 +53,10 @@ public sealed partial class EnglishText
     public override string CollectionCount(int count) => $"Collections: {count}";
     public override string SkipDuplicates(int count) =>
         count == 1 ? "Skip 1 likely duplicate" : $"Skip {count} likely duplicates";
-    public override string DuplicatesExplanation => "Same type, name, username and website as an item you already have.";
+    public override string DuplicatesExplanation => "Same type, name, username, website and password as an item you already have, or an exact copy of another item in the file.";
+    public override string OtherPasswords(int count) => count == 1
+        ? "1 login is in your vault with another password. It is imported as a separate item, so that you can keep the right one."
+        : $"{count} logins are in your vault with another password. They are imported as separate items, so that you can keep the right ones.";
     public override string CannotImport(int count) =>
         count == 1 ? "1 entry can't be imported" : $"{count} entries can't be imported";
     public override string ImportProblemText(ImportProblem problem) => problem switch

@@ -23,7 +23,6 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     readonly Func<VaultItem, bool> _hasIssue;
     string _searchText = "";
     PaletteRank.Matcher? _paletteMatcher;
-    string[] _words = [];
     IReadOnlyList<SearchToken>? _suggestions;
     IReadOnlyList<string>? _folderNames;
     IReadOnlyList<Grouping>? _organizations;
@@ -84,6 +83,11 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         if (filters == _app.Filters && _app.SearchVault is null) ApplyFilter();
         else _app.SetFilters(filters, null);
     }
+
+    /// <summary>
+    /// What the list is narrowed to by the text of the search field, or null without one. The list marks what it found.
+    /// </summary>
+    public ISearchMatch? SearchedFor { get; private set; }
 
     void Search(string text, bool finishedOnly)
     {
@@ -397,8 +401,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
         if (!VaultSearch.InVault(item, _app.SearchVault)) return false;
         if (!_app.Filters.Matches(item, _hasIssue)) return false;
 
-        if (_paletteMatcher is not null) return _paletteMatcher.Score(item) is not null;
-        return _words.Length == 0 || SearchableItem.Of(item).HasEvery(_words);
+        return SearchedFor?.Matches(item) != false;
     }
 
     /// <summary>The findings of Watchtower over the accounts in view, worked out when they are first asked for.</summary>
@@ -421,7 +424,7 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     void ApplyFilter(bool reload)
     {
         _suggestions = null;
-        _words = TextFold.Words(SearchText);
+        SearchedFor = _paletteMatcher is { } matcher ? matcher : WordMatch.Of(SearchText);
         // ReplaceAll already refreshes the view through its Reset notification.
         if (reload) ReplaceItems();
         else View.Refresh();

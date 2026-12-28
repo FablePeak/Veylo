@@ -187,7 +187,7 @@
                 }
                 else if (Vault.Filter is VaultFilter.Sends)
                 {
-                    <SendsView App="@App" Actions="@Actions" Vault="@Vault" Revision="@(Vault.Revision + Actions.Revision)" T="@T" />
+                    <SendsView App="@App" Actions="@Actions" Vault="@Vault" Revision="@(Vault.Revision + Actions.Revision)" T="@T" Dark="@Look.Value.Dark" />
                 }
                 else if (Vault.Filter is VaultFilter.Watchtower watch)
                 {
@@ -291,6 +291,8 @@
 
 @code {
     ObservableStateAdapter<int>? _revision;
+    ObservableStateAdapter<int>? _appChanges;
+    Computed<SearchLook>? _look;
     AppText? _columnsText;
     bool _columnsIcons;
     IList<DataGridColumn>? _allColumns;
@@ -331,6 +333,17 @@
 
     ObservableStateAdapter<int> Revision =>
         _revision ??= ObservableStateAdapter.For(Vault, nameof(Vault.Revision), vm => vm.Revision);
+
+    ObservableStateAdapter<int> AppChanges =>
+        _appChanges ??= ObservableStateAdapter.For(App, nameof(App.Revision), app => app.Revision);
+
+    /// <summary>What the cells mark. They change with it alone, not with the page.</summary>
+    Computed<SearchLook> Look => _look ??= new(() =>
+    {
+        _ = Revision.State.Value;
+        _ = AppChanges.State.Value;
+        return new SearchLook(Vault.SearchedFor, App.IsDark);
+    });
 
     ObservableStateAdapter<int> Changes =>
         _changes ??= ObservableStateAdapter.For(Actions, nameof(Actions.Revision), a => a.Revision);
@@ -380,7 +393,7 @@
             if (_columns is null || _columnsText != T || _columnsIcons != ShowIcons)
             {
                 _columnsIcons = ShowIcons;
-                _allColumns = VaultColumns.Create(_columnsText = T, NameOf);
+                _allColumns = VaultColumns.Create(_columnsText = T, NameOf, Look);
                 _columns = [];
                 _columns.ReplaceAll(VaultColumns.Fit(_allColumns, _columnCount));
             }
@@ -411,6 +424,8 @@
             Favorite = item.Favorite,
             Store = store,
             Name = item.Name,
+            Item = item,
+            Look = Look,
             Host = item.Host ?? "",
             Environment = environment,
         };
@@ -464,6 +479,7 @@
         _scrollLatency?.Dispose();
         if (_laidOut is { } root) root.LayoutCompleted -= FitColumns;
         _revision?.Dispose();
+        _appChanges?.Dispose();
         _changes?.Dispose();
     }
 

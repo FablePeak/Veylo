@@ -12,7 +12,7 @@ public static class PaletteRank
     public static int? Score(VaultItem item, string query) => new Matcher(query).Score(item);
 
     /// <summary>Prepare the different forms of the same query once for the whole vault.</summary>
-    internal sealed class Matcher
+    internal sealed class Matcher : ISearchMatch
     {
         readonly string _query;
         readonly string _www;
@@ -45,6 +45,27 @@ public static class PaletteRank
             if (_parts.Length > 1 && text.HasEvery(_parts)) return 300;
             return Subsequence(_needle, name) is { } loose ? 100 + loose : null;
         }
+
+        public bool Matches(VaultItem item) => Score(item) is not null;
+
+        /// <summary>
+        /// What gave the item its score: the query as a whole, else each of its words, else the single letters of the
+        /// name.
+        /// </summary>
+        public IReadOnlyList<TextMark> Marks(VaultItem item, SearchField field) => _query.Length == 0 ? [] : Score(item) switch
+        {
+            null => [],
+            >= 400 => TextMark.Find(field.Of(item), [_query]),
+            >= 300 => TextMark.Find(field.Of(item), _parts),
+            _ => field == SearchField.Name ? TextMark.Find(item.Name, LettersOf) : [],
+        };
+
+        void LettersOf(string name, bool[] found)
+        {
+            List<int> positions = [with(capacity: _needle.Length)];
+            Subsequence(_needle, name, positions);
+            foreach (var position in positions) found[position] = true;
+        }
     }
 
     static bool StartsWord(string text, string query)
@@ -65,7 +86,7 @@ public static class PaletteRank
     }
 
     /// <summary>All the letters, in order: 0 to 99, a tighter match higher. It takes at least two letters.</summary>
-    static int? Subsequence(string needle, string name)
+    static int? Subsequence(string needle, string name, List<int>? positions = null)
     {
         if (needle.Length < 2) return null;
         var (found, last, gaps) = (0, -1, 0);
@@ -75,6 +96,7 @@ public static class PaletteRank
             if (last >= 0) gaps += position - last - 1;
             last = position;
             found++;
+            positions?.Add(position);
         }
 
         return found == needle.Length ? Math.Max(0, 99 - gaps * 6) : null;

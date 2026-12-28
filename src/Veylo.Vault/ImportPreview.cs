@@ -18,6 +18,8 @@ public sealed class ImportedItem
 
     public string? Username => (Json["login"] as JsonObject)?["username"].Text();
 
+    public string? Password => (Json["login"] as JsonObject)?["password"].Text();
+
     /// <summary>The first website, as written.</summary>
     public string? Website => (Json["login"] as JsonObject)?["uris"].Objects() is { Count: > 0 } uris ? uris[0]["uri"].Text() : null;
 
@@ -26,6 +28,18 @@ public sealed class ImportedItem
             .Select(credential => credential["credentialId"].Text()).OfType<string>()];
 
     public override string ToString() => nameof(ImportedItem);
+}
+
+/// <summary>What the target vault holds of an item in a file.</summary>
+public enum ImportMatch
+{
+    New,
+
+    /// <summary>Likely the same item: importing it would make a second one.</summary>
+    Held,
+
+    /// <summary>The same login with another password. Only the user knows which one is right.</summary>
+    OtherPassword,
 }
 
 public enum ImportFormat

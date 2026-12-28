@@ -61,6 +61,9 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
     PaletteGenerate? _generate;
     int _selected;
     Uri? _page;
+    // What the results on show were found by. An item's actions were not searched for.
+    PaletteRank.Matcher? _matcher;
+    string[] _commandWords = [];
 
     public PaletteViewModel(AppModel app, bool fromOtherApp = false)
     {
@@ -90,6 +93,14 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
     /// <summary>A password shown in large type, or null.</summary>
     public string? LargeType { get; private set; }
+
+    /// <summary>The parts of an item's text that the query found.</summary>
+    public IReadOnlyList<TextMark> Marks(VaultItem item, SearchField field) => _matcher?.Marks(item, field) ?? [];
+
+    /// <summary>The parts of a command's title that the query found.</summary>
+    public IReadOnlyList<TextMark> Marks(PaletteCommand command) =>
+        // These two are offered for the query, not found by it.
+        command.Id is "show-all" or "create-typed" ? [] : TextMark.Find(command.Title(_app.Text), _commandWords);
 
     public int Selected => _selected;
 
@@ -347,6 +358,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
     void Build()
     {
+        (_matcher, _commandWords) = (null, []);
         Sections = ActionsFor is { } item ? [new PaletteSection(item.Name, [.. ItemActions(item).Select(Entry)])] : Results();
         Entries = [.. Sections.SelectMany(section => section.Entries)];
         if (_selected >= Entries.Count) _selected = Math.Max(Entries.Count - 1, 0);
@@ -362,6 +374,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         var query = PaletteQuery.Parse(_query, folders,
             _app.Sources.Count > 1 ? [.. _app.Sources.Select(s => (s.Account.Id, s.Account.Email))] : []);
         List<PaletteSection> sections = [];
+        _commandWords = TextFold.Words(query.Text);
 
         var generate = Unlocked ? PaletteGenerate.Parse(query.Text) : null;
         if (generate is not null)
@@ -411,7 +424,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         var text = _app.Text;
         var names = StringComparer.Create(text.Culture, ignoreCase: true);
         var live = Live.Where(query.Admits);
-        var matcher = new PaletteRank.Matcher(query.Text);
+        var matcher = _matcher = new PaletteRank.Matcher(query.Text);
         var recents = _app.RecentItems;
 
         // The logins of the open page come first and are not listed again below.

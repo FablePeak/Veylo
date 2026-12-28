@@ -84,6 +84,7 @@ public sealed class TransferPageTests : IDisposable
             Kind = ItemKind.Login,
             Name = "mail",
             Username = "alex",
+            Password = "made-up-1",
             Uris = ["https://www.example.com/login"],
         });
         var page = Import("passwords.csv", Csv);
@@ -95,6 +96,46 @@ public sealed class TransferPageTests : IDisposable
         page.Click("import-skip-duplicates");
 
         Assert.Contains("Import 2 items", page.ById("import-run").TextContent);
+    }
+
+    [Fact]
+    public void A_login_with_another_password_is_named_and_imported()
+    {
+        _source.Add(new VaultItem
+        {
+            Id = "mail",
+            AccountId = _source.Account.Id,
+            Kind = ItemKind.Login,
+            Name = "mail",
+            Username = "alex",
+            Password = "made-up-old",
+            Uris = ["https://www.example.com/login"],
+        });
+        var page = Import("passwords.csv", Csv);
+        page.WaitFor(() => page.Has("import-run"));
+
+        Assert.DoesNotContain("likely duplicate", page.Text);
+        Assert.False(page.Has("import-skip-duplicates"));
+        Assert.Contains("1 login is in your vault with another password.", page.ById("import-other-passwords").TextContent);
+        Assert.Contains("Import 2 items", page.ById("import-run").TextContent);
+
+        page.Click("import-run");
+
+        page.WaitFor(() => page.Has("import-done"));
+        Assert.Equal(["Mail", "Shop"], Assert.Single(_source.Imports).Items.Select(item => item.Name));
+    }
+
+    [Fact]
+    public void An_exact_copy_in_the_file_is_left_out_until_asked_for()
+    {
+        var page = Import("passwords.csv", Csv + Csv[(Csv.IndexOf('\n') + 1)..]);
+        page.WaitFor(() => page.Has("import-run"));
+
+        Assert.Contains("Skip 2 likely duplicates", page.Text);
+        page.Click("import-run");
+
+        page.WaitFor(() => page.Has("import-done"));
+        Assert.Equal(["Mail", "Shop"], Assert.Single(_source.Imports).Items.Select(item => item.Name));
     }
 
     [Fact]

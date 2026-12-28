@@ -53,6 +53,13 @@ public static class SendList
     public static bool Includes(SendItem send, string search, SendFilter filter, DateTimeOffset now) =>
         Matches(send, filter, now) && HasEvery(send, TextFold.Words(search));
 
+    /// <summary>
+    /// The parts of the name that the search found. The list shows no other text of a Send, so a match in one marks
+    /// nothing.
+    /// </summary>
+    public static IReadOnlyList<TextMark> Marks(SendItem send, string search) =>
+        TextMark.Find(send.Name, TextFold.Words(search));
+
     static bool Matches(SendItem send, SendFilter filter, DateTimeOffset now) => filter switch
     {
         SendFilter.All => true,

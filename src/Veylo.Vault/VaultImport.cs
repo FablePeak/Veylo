@@ -377,35 +377,66 @@ public static partial class VaultImport
     /// that an item that cannot be encrypted leaves nothing half imported.
     /// </summary>
     /// <param name="key">The user key, or the organization's when <paramref name="organizationId"/> is given.</param>
+    /// <param name="existing">
+    /// The folders of the personal vault, or the collections of the organization that the user manages: items go into
+    /// those of the same name.
+    /// </param>
     public static IReadOnlyList<(byte[] Body, int Count)> Bodies(
-        IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders, SymmetricKeyPair key, string? organizationId = null) =>
+        IReadOnlyList<ImportedItem> items,
+        IReadOnlyList<string> folders,
+        SymmetricKeyPair key,
+        string? organizationId = null,
+        IReadOnlyList<Grouping>? existing = null) =>
         [.. Batches(items).Select(batch => (
             organizationId is null
-                ? RequestBody(batch, folders, key)
-                : OrganizationRequestBody(batch, folders, organizationId, key),
+                ? RequestBody(batch, folders, key, existing)
+                : OrganizationRequestBody(batch, folders, organizationId, key, existing),
             batch.Count))];
 
-    /// <summary>The <c>POST /api/ciphers/import</c> body: every item and folder encrypted with the user key.</summary>
-    public static byte[] RequestBody(IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders, SymmetricKeyPair key)
+    /// <summary>
+    /// The <c>POST /api/ciphers/import</c> body: every item and folder encrypted with the user key. A folder that the
+    /// vault has already goes with its id: the server then uses that one, and makes a new one only without it.
+    /// </summary>
+    public static byte[] RequestBody(
+        IReadOnlyList<ImportedItem> items,
+        IReadOnlyList<string> folders,
+        SymmetricKeyPair key,
+        IReadOnlyList<Grouping>? existing = null)
     {
-        var (used, relationships) = Grouped(items);
+        var (used, relationships) = Grouped(items, folders);
+        var ids = Ids(existing);
         var ciphers = new JsonArray([.. items.Select(item => (JsonNode?)Encrypted(item, key))]);
         return WireJson.Bytes(new JsonObject
         {
             ["ciphers"] = ciphers,
-            ["folders"] = new JsonArray([.. used.Select(index => (JsonNode)new JsonObject { ["name"] = Encrypted(folders[index], key) })]),
+            ["folders"] = new JsonArray([.. used.Select(index =>
+            {
+                var folder = new JsonObject { ["name"] = Encrypted(folders[index], key) };
+                if (ids.TryGetValue(folders[index], out var id))
+                {
+                    folder["id"] = id;
+                }
+
+                return (JsonNode)folder;
+            })]),
             ["folderRelationships"] = relationships,
         });
     }
 
     /// <summary>
     /// The <c>POST /api/ciphers/import-organization</c> body: items and collections encrypted with the organization
-    /// key. Folders of the file become collections, as in Bitwarden.
+    /// key. Folders of the file become collections, as in Bitwarden. One that is there already goes with its id. Servers
+    /// refuse the whole import when the user does not manage it, so <paramref name="existing"/> leaves those out.
     /// </summary>
     public static byte[] OrganizationRequestBody(
-        IReadOnlyList<ImportedItem> items, IReadOnlyList<string> collections, string organizationId, SymmetricKeyPair key)
+        IReadOnlyList<ImportedItem> items,
+        IReadOnlyList<string> collections,
+        string organizationId,
+        SymmetricKeyPair key,
+        IReadOnlyList<Grouping>? existing = null)
     {
-        var (used, relationships) = Grouped(items);
+        var (used, relationships) = Grouped(items, collections);
+        var ids = Ids(existing);
         var ciphers = new JsonArray([.. items.Select(item =>
         {
             var cipher = Encrypted(item, key);
@@ -415,13 +446,22 @@ public static partial class VaultImport
         return WireJson.Bytes(new JsonObject
         {
             ["ciphers"] = ciphers,
-            ["collections"] = new JsonArray([.. used.Select(index => (JsonNode)new JsonObject
+            ["collections"] = new JsonArray([.. used.Select(index =>
             {
-                ["name"] = Encrypted(collections[index], key),
-                ["organizationId"] = organizationId,
-                // Vaultwarden 1.30.5 requires both arrays even when no access grants are imported.
-                ["groups"] = new JsonArray(),
-                ["users"] = new JsonArray(),
+                var collection = new JsonObject
+                {
+                    ["name"] = Encrypted(collections[index], key),
+                    ["organizationId"] = organizationId,
+                    // Vaultwarden 1.30.5 requires both arrays even when no access grants are imported.
+                    ["groups"] = new JsonArray(),
+                    ["users"] = new JsonArray(),
+                };
+                if (ids.TryGetValue(collections[index], out var id))
+                {
+                    collection["id"] = id;
+                }
+
+                return (JsonNode)collection;
             })]),
             ["collectionRelationships"] = relationships,
         });
@@ -438,10 +478,31 @@ public static partial class VaultImport
     private static string Encrypted(string text, SymmetricKeyPair key) =>
         EncString.Encrypt(Encoding.UTF8.GetBytes(text), key).ToString();
 
-    /// <summary>The folders that are used, and which item goes into which of them.</summary>
-    private static (IReadOnlyList<int> Used, JsonArray Relationships) Grouped(IReadOnlyList<ImportedItem> items)
+    /// <summary>The ids by name. Of several with one name, the first is used.</summary>
+    private static Dictionary<string, string> Ids(IReadOnlyList<Grouping>? existing)
     {
-        var used = items.Select(item => item.Folder).OfType<int>().Distinct().Order().ToList();
+        Dictionary<string, string> ids = [with(StringComparer.Ordinal)];
+        foreach (var group in existing ?? [])
+        {
+            ids.TryAdd(group.Name, group.Id);
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// The folders that are used, and which item goes into which of them. Folders of the same name in the file are one.
+    /// </summary>
+    private static (IReadOnlyList<int> Used, JsonArray Relationships) Grouped(
+        IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders)
+    {
+        Dictionary<string, int> first = [with(StringComparer.Ordinal)];
+        for (var i = 0; i < folders.Count; i++)
+        {
+            first.TryAdd(folders[i], i);
+        }
+
+        var used = items.Select(item => item.Folder).OfType<int>().Select(folder => first[folders[folder]]).Distinct().Order().ToList();
         var relationships = new JsonArray();
         for (var i = 0; i < items.Count; i++)
         {
@@ -450,7 +511,7 @@ public static partial class VaultImport
                 relationships.Add((JsonNode)new JsonObject
                 {
                     ["key"] = i,
-                    ["value"] = used.IndexOf(folder),
+                    ["value"] = used.IndexOf(first[folders[folder]]),
                 });
             }
         }

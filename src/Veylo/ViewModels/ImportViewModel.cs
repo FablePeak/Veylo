@@ -64,6 +64,9 @@ public sealed class ImportViewModel : ObservableObject
 
     public int DuplicateCount => _duplicates.Count;
 
+    /// <summary>Logins that are there with another password. They are not duplicates: they come in beside the old ones.</summary>
+    public int OtherPasswordCount { get; private set; }
+
     /// <summary>The items that will be sent.</summary>
     public IReadOnlyList<ImportedItem> Included { get; private set; } = [];
 
@@ -257,6 +260,7 @@ public sealed class ImportViewModel : ObservableObject
     {
         Forget();
         _duplicates.Clear();
+        OtherPasswordCount = 0;
         Included = [];
         Preview = null;
         FileName = null;
@@ -276,10 +280,24 @@ public sealed class ImportViewModel : ObservableObject
     void Count()
     {
         _duplicates.Clear();
+        OtherPasswordCount = 0;
         if (Preview is { } preview && Source is { } source)
         {
-            var isDuplicate = VaultImport.DuplicateOf(source.Items.Where(item => item.OrganizationId == OrganizationId));
-            _duplicates.UnionWith(preview.Items.Where(isDuplicate));
+            _duplicates.UnionWith(VaultImport.Repeated(preview.Items, preview.Folders));
+            var match = VaultImport.MatchIn(source.Items.Where(item => item.OrganizationId == OrganizationId));
+            foreach (var item in preview.Items)
+            {
+                switch (match(item))
+                {
+                    case ImportMatch.Held:
+                        _duplicates.Add(item);
+                        break;
+                    case ImportMatch.OtherPassword when !_duplicates.Contains(item):
+                        OtherPasswordCount++;
+                        break;
+                }
+            }
+
             Included = SkipDuplicates ? [.. preview.Items.Where(item => !_duplicates.Contains(item))] : preview.Items;
         }
         else

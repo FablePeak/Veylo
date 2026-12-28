@@ -1,0 +1,18 @@
+<AwAUI.UI.Text class="@Class" HighlightSpans="@Spans">@Content</AwAUI.UI.Text>
+
+@code {
+    /// <summary>A text of an item in the list, with what the search found in it marked.</summary>
+    public VaultItem? Item { get; set; }
+
+    public SearchField Field { get; set; }
+
+    // Read here and not by the page: a row that stays in the list while one types is not built again.
+    public Computed<SearchLook>? Look { get; set; }
+
+    public string? Class { get; set; }
+
+    string Content => Item is { } item ? Field.Of(item) : "";
+
+    IReadOnlyList<TextHighlightSpan>? Spans =>
+        Look?.Value is { For: { } search } look && Item is { } item ? SearchLook.Spans(search.Marks(item, Field), look.Dark) : null;
+}

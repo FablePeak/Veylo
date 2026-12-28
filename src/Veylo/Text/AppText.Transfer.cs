@@ -26,6 +26,7 @@ public abstract partial class AppText
     public abstract string CollectionCount(int count);
     public abstract string SkipDuplicates(int count);
     public abstract string DuplicatesExplanation { get; }
+    public abstract string OtherPasswords(int count);
     public abstract string CannotImport(int count);
     public abstract string ImportProblemText(ImportProblem problem);
     public abstract string EncryptedBeforeSending { get; }
