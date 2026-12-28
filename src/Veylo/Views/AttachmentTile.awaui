@@ -1,7 +1,6 @@
 @* What a chosen file looks like: a picture as itself, any other file as a paper clip, with the button that takes it
    away on its corner. The name stands beside it. *@
 
-@{ _ = Drawn; }
 <div class="@(Large ? "file-tile large-file" : "file-tile")">
     <div class="@(_picture is null ? "tile tile-5 file" : "tile site file")" aria-hidden="true">
         @if (_picture is { } picture)
@@ -19,10 +18,8 @@
 </div>
 
 @code {
-    // A multi-select should not decode every full-resolution image at once.
-    static readonly SemaphoreSlim PreviewSlot = new(1, 1);
+    CancellationTokenSource? _preview;
     ImageSource? _picture;
-    [State] bool _drawn;
 
     int Side => Large ? 112 : 56;
 
@@ -40,30 +37,43 @@
 
     public Action Remove { get; set; } = null!;
 
-    protected override void OnMount() => _ = DrawAsync();
-
-    async Task DrawAsync()
+    protected override void OnMount()
     {
-        if (Contents is not { } file) return;
+        if (Contents is not { } file || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        _preview = new CancellationTokenSource();
         // Twice the size it is shown at, for a screen with small pixels. A photo takes a while to open.
-        var side = Side * 2;
-        await PreviewSlot.WaitAsync();
+        _ = DrawAsync(file, Side * 2, dispatcher, _preview.Token);
+    }
+
+    protected override void OnUnmount()
+    {
+        _preview?.Cancel();
+        _preview?.Dispose();
+        _preview = null;
+        _picture = null;
+    }
+
+    async Task DrawAsync(byte[] file, int side, AwAUI.Threading.IDispatcher dispatcher, CancellationToken cancel)
+    {
         try
         {
-            if (!IsMounted) return;
-            var small = await Task.Run(() => Thumbnails.Make(file, side));
+            var small = await Thumbnails.MakeAsync(file, side, cancel).ConfigureAwait(false);
             if (small is null) return;
-            if (!IsMounted)
+            if (cancel.IsCancellationRequested) small.Dispose();
+            else dispatcher.Post(() =>
             {
-                small.Dispose();
-                return;
-            }
-            _picture = ImageSource.FromBitmap(small);
-            Drawn = true;
+                if (cancel.IsCancellationRequested)
+                {
+                    small.Dispose();
+                    return;
+                }
+                _picture = ImageSource.FromBitmap(small);
+                Invalidate();
+            });
         }
-        finally
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            PreviewSlot.Release();
+            // The tile was removed or replaced before decoding started.
         }
     }
 }

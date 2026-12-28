@@ -419,6 +419,9 @@ public static partial class VaultImport
             {
                 ["name"] = Encrypted(collections[index], key),
                 ["organizationId"] = organizationId,
+                // Vaultwarden 1.30.5 requires both arrays even when no access grants are imported.
+                ["groups"] = new JsonArray(),
+                ["users"] = new JsonArray(),
             })]),
             ["collectionRelationships"] = relationships,
         });

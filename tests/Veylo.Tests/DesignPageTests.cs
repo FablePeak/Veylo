@@ -510,6 +510,29 @@ public sealed class DesignPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Preview_decoding_releases_its_slot_even_when_the_first_window_stops_pumping()
+    {
+        var bytes = Bmp(12, 12, _ => (10, 20, 30));
+        var previous = SynchronizationContext.Current;
+        Task<AwAUI.Graphics.Bitmap?> first;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new PageHost.Queue());
+            first = Thumbnails.MakeAsync(bytes, 8, CancellationToken.None);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        using var picture = await first;
+        Assert.NotNull(picture);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Thumbnails.MakeAsync(bytes, 8, new CancellationToken(true)));
+        using var next = await Thumbnails.MakeAsync(bytes, 8, CancellationToken.None);
+        Assert.NotNull(next);
+    }
+
+    [Fact]
     public void A_picked_picture_shows_small_and_square()
     {
         // 40 by 20: red on the left, blue on the right, with green at both outer ends, which the square leaves out.

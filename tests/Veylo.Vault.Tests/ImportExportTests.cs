@@ -254,6 +254,8 @@ public class ImportExportTests
         Assert.Null(Dec(cipher["name"], key));
         Assert.Equal("Shared", Dec(root["collections"]![0]!["name"], organizationKey));
         Assert.Equal("o1", (string?)root["collections"]![0]!["organizationId"]);
+        Assert.Empty(root["collections"]![0]!["groups"]!.AsArray());
+        Assert.Empty(root["collections"]![0]!["users"]!.AsArray());
         Assert.Equal("""[{"key":0,"value":0}]""", root["collectionRelationships"]!.ToJsonString());
     }
 

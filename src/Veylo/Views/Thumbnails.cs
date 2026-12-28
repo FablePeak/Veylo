@@ -10,6 +10,22 @@ internal static class Thumbnails
     /// <summary>Bound both full-resolution pixel buffers to 16 MiB each, even for a highly compressed file.</summary>
     const long MostPixels = 4 * 1024 * 1024;
 
+    // Release the slot on the worker even when the originating window has stopped processing UI callbacks.
+    static readonly SemaphoreSlim PreviewSlot = new(1, 1);
+
+    public static async Task<Bitmap?> MakeAsync(byte[] file, int side, CancellationToken cancel)
+    {
+        await PreviewSlot.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => Make(file, side), cancel).ConfigureAwait(false);
+        }
+        finally
+        {
+            PreviewSlot.Release();
+        }
+    }
+
     /// <summary>The middle of the picture as a square, or null for a file that is no picture this program can draw.</summary>
     public static Bitmap? Make(byte[] file, int side)
     {

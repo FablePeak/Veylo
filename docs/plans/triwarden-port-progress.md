@@ -2,14 +2,19 @@
 
 Plan: [triwarden-port.md](triwarden-port.md). One section per phase.
 
-## Verification update (2026-12-27)
+## Verification update (2026-12-28)
 
-The dated phase entries below describe earlier builds. These results supersede the corresponding gaps.
+The checklists below track verification separately from implementation. A checked box means the check passed in the named environment. Unchecked boxes still need verification. Older dated measurements describe the builds used at the time.
+
+- [x] **Regression suite**. All 1,504 .NET tests passed (223 crypto, 595 vault, 686 app). The build reported zero warnings and errors. AwAUI checks passed. The four focused countdown and preview tests passed in three consecutive runs. The extension passed 116 tests, type checking and both browser package builds.
+- [x] **Windows desktop**. The OTP list and detail advanced across a period boundary. Copy matched the displayed code in Native AOT. AwAUI reported revision 0 to 1 in the same window after a markup edit. The Windows x64 build passed the startup, host and QR checks. The portable executable was 23.4 MiB and the ZIP was 12 MiB. Inno Setup was unavailable for the installer.
+- [x] **Extension keyboard handling and page changes**. Edge and Chromium each passed nine runs (three cases repeated three times). The built content script ran on a local form with a simulated background worker. Browser input chose the second login and accepted a generated password. Page-generated Enter and Escape neither filled fields nor closed either menu. Replacing the page body in one operation left a single overlay and two working field icons in the accessibility tree. Firefox 162.0.1 also passed the body replacement check with the packaged extension.
 
 - **Bitwarden US** at `76e4b5b`. An isolated Windows test session covered sign-in, refresh, sync, secure note creation, editing, trash, restore and permanent deletion. A text Send was created, edited, read anonymously and deleted. The tester confirmed the expected text in Edge InPrivate. A subsequent sync confirmed removal of the synthetic records. The free account returned HTTP 400 with a Premium requirement for both attachment and file Send uploads. The later streaming changes were tested locally.
-- **Windows demo**. Clipboard history exclusion, timed clearing, an independently generated QR image imported from the clipboard, and saving the resulting login worked. **Open defect** — the displayed OTP and countdown stopped updating even as Copy returned a new code after rollover. The development window with 1,001 logins reported zero dropped frames across 257 frames of scrolling, with a frame time p95 of 12.965 ms.
+- **Windows demo**. Clipboard history exclusion, timed clearing, an independently generated QR image imported from the clipboard, and saving the resulting login worked. The development window with 1,001 logins reported zero dropped frames across 257 frames of scrolling, with a frame time p95 of 12.965 ms.
 - **Native AOT probes**. SSH key export and reparse preserved the fingerprint. Loopback TLS accepted the configured CA and custom header, and rejected a wrong CA, wrong host and expired certificate. The public breach check returned a hit for a synthetic example. The two-factor directory returned 1,654 domains. Generated vaults took 33–73 ms for 1,000 items and 305–409 ms for 10,000 items over four decodes each before the allocation changes.
-- **Still open**. Live file transfers with an entitled account, Vaultwarden versions, SSO, real-account Windows Hello unlock and lock/resume, account administration, cross-client import/export, Firefox and real-site extension behavior remain unverified in this pass.
+- [x] **Vaultwarden on Windows**. Separate SQLite servers running 1.30.5 and 1.37.5 on loopback accepted V1 test accounts. Both passed password and KDF changes, authenticator sign-in, personal note writes, attachment transfers, anonymous Send downloads, organization imports and updates from another client. The official Bitwarden CLI also verified a password-protected export and an SSH entry on 1.37.5.
+- **Still open**. Paid Bitwarden cloud uploads, live V2 interoperability, SSO, parts of account administration, additional browser integrations and several hardware checks remain open. The phase checklists give the exact scope.
 
 ### Allocation and pause measurements
 
@@ -34,11 +39,11 @@ The decoder now avoids splitting each encrypted field into strings and copying B
 | --- | --- |
 | Native AOT loopback HTTP, 96 MiB managed heap limit | A 499 MiB multipart Send peaked at 20.7 MiB working set. A simulated blob PUT of 500 MiB peaked at 19.5 MiB. Both downloaded files matched their source SHA-256. Earlier IPv4 test connections intermittently reset. The final runs used an IPv6 loopback listener with no proxy. |
 | Published demo, 499 MiB Send, Windows Open and Save As dialogs | 87.9 MiB working set after startup, 154.3 MiB peak through selection and 170.2 MiB peak through saving. Final working set 145.4 MiB. The saved file matched its source SHA-256. This includes the Windows shell dialogs and excludes a live account and network transfer. The earlier 2,009 MiB and 1,509 MiB peaks were standalone array tests. |
-| Single executable | 24,536,576 bytes (23.40 MiB), down from 31,739,392 bytes for the streaming build before size tuning and 29,486,592 bytes for the 0.1.0 download. The compressed host round-trip, host protocol check, native QR checks and demo startup and shutdown passed. The package optimizes for size and disables managed stack traces in Release publishes. |
+| Single executable | 24,540,160 bytes (23.40 MiB), down from 31,739,392 bytes for the streaming build before size tuning and 29,486,592 bytes for the 0.1.0 download. The compressed host round-trip, host protocol check, native QR checks and demo startup and shutdown passed. The package optimizes for size and disables managed stack traces in Release publishes. |
 
 ## Phase 0: Foundation and technical gates
 
-**Status (2026-12-26): G1, G2, G3, G5, G6 and G7 passed. G4 has not been run** (deferred by the user to Phase 8).
+**Status (2026-12-28)** G1–G7 passed, including a desktop unlock with Windows Hello.
 
 ### Done
 
@@ -63,7 +68,7 @@ Each gate is a trial program published with Native AOT and run as the real exe, 
 | G1 BouncyCastle | **Passed** | Argon2id vector from the plan matches; 64 MiB, t=3, p=4 took 315 to 344 ms in 5 runs (limit 2,000 ms). `VaultV2.json`: signing key opens, both ML-DSA-44 signatures verify, a changed one is refused, RSA keys match. Ed25519 (RFC 8032 test 1) and ChaCha20-Poly1305 (RFC 8439) match | HChaCha20 and the DataEnvelope vectors (Phase 2) |
 | G2 Private CA | **Passed** | Right CA and host accepted. Refused: wrong CA, certificate of another host, request to a host the certificate does not name, expired, no server-authentication purpose | Intermediate CA only as a chain check, not over a connection (a Windows test server would have to add it to the certificate store) |
 | G3 Clipboard | **Passed** | AwAUI's `SetDataAsync` writes `ExcludeClipboardContentFromMonitorProcessing` under that exact name. Another process can paste the text. After 30 s an unchanged clipboard is cleared, a newer text is left alone. Win+V, on screen and through `Clipboard.GetHistoryItemsAsync`: the normally copied control strings are listed, the two strings copied with the format are not, and Ctrl+V pastes the last of them | A text rewritten by another program loses the format (see Phase 8 below) |
-| G4 Windows Hello | **Key operations passed** (2026-12-27) | Native AOT probes created a temporary credential, signed the same challenge twice with matching results and removed it. A second run enrolled and reopened a synthetic user key with HelloStore and DPAPI, then cleared the enrollment. | Dialog position and a full desktop unlock of a real account remain unverified |
+| G4 Windows Hello | **Passed** (2026-12-28) | Native AOT created, used and removed a temporary credential. The desktop session reopened a disposable Vaultwarden account after Win+L. | The tester confirmed dialog placement. Enrollment was removed. |
 | G5 SSO callback | **Passed** | Opened through Windows, and redirected by a local page in Microsoft Edge (the user pressed "Open"), the address reached the running instance through `UseSingleInstance` with its query unchanged (1,500-character code). The earlier registry state (no key) was restored. From Edge the app window did **not** come to the foreground (opened through Windows it did) | Other browsers; a real identity provider (no test server) |
 | G6 Screen capture | **Passed** | `TryGetPlatformHandle` gives the `HWND`. With `WDA_EXCLUDEFROMCAPTURE` a screenshot shows 0 pixels of the window and of an open popup (drawn inside the window); both show again without it | Native tray and context menus; remote desktop tools |
 | G7 QR | **Passed** | ZXing.Net 0.16.11 (Apache-2.0) with AwAUI's PNG decoder reads an `otpauth` code: small, inside a 4K image (243 ms), light on dark, turned, transparent background, `otpauth-migration` | Images were made by ZXing's own encoder; no code from another generator was tried |
@@ -146,10 +151,11 @@ The SSH tests run the Windows OpenSSH client (`%SystemRoot%\System32\OpenSSH\ssh
 - A passkey's time comes from `TimeProvider`, its id from `RandomNumberGenerator`, and a stored key that is not P-256 is refused.
 - `SymmetricKeyPair` is disposable: disposing clears the key, and later use throws.
 
-### Not verified
+### Verification checklist
 
-- No relying party and no other Bitwarden client has read a passkey or an SSH key made here.
-- This code has not run under Native AOT. The app publishes (only the known `IL2104`) and starts, but nothing in it calls `Veylo.Crypto` yet, so that shows only that the build analyzers have nothing to report.
+- [x] Native AOT exercised real crypto paths in the SSH, vault decode and encrypted transfer probes. Windows OpenSSH also accepted the generated Ed25519 key in the test suite.
+- [x] Read Veylo's Ed25519 entry using Bitwarden CLI 2026.11.2 on Vaultwarden 1.37.5. The public key matched, the private key had an OpenSSH header and the fingerprint field was present.
+- [ ] Use a Veylo passkey with a relying party.
 
 ## Phase 2: V2 cryptography
 
@@ -197,13 +203,14 @@ None left out.
 - The CBOR decoder does not reserve capacity from a declared count; collections grow as items are really read.
 - XChaCha20-Poly1305 uses BouncyCastle's ChaCha20-Poly1305, which .NET does not offer on Windows 10.
 
-### Not verified
+### Verification checklist
 
-- Data written by a real V2 account: only upstream's fixtures and our own round trips. Nothing written by Veylo has been opened by Bitwarden.
+- [x] Verify V2 against upstream fixtures and local round trips.
+- [ ] Read records from a live V2 account and open Veylo's V2 output in another Bitwarden client.
 
 ## Phase 3: Reading data and signing in
 
-**Status (2026-12-26): ported tests pass; the test-server condition is not met**, because no test server is chosen yet. Nothing here has talked to a real server.
+**Status (2026-12-28)** Bitwarden US and Vaultwarden sign-in passed. SSO still needs an identity provider.
 
 ### Swift file → C# file
 
@@ -254,16 +261,16 @@ Checks on 2026-12-26, with Phases 1, 2 and 3 together: `dotnet build` 0 warnings
 - Private CAs are checked in a validation callback that keeps the system roots (see Phase 0).
 - `SyncPayload.ReplacingCiphers` keeps array elements that are not objects.
 
-### Not verified
+### Verification checklist
 
-- **Test server: not chosen.** Sign-in with PBKDF2, Argon2id, a wrong password, TOTP and token refresh on Vaultwarden 1.37.5 and 1.30.5 has not been tried.
-- Bitwarden cloud: prelogin with the client name `veylo` has not been tried.
-- SSO with a real identity provider; the browser step and the callback are not wired to the app.
-- A private CA over a real TLS connection: tried in Phase 0 (G2) with its own program, not with this code; the tests here check chains only.
+- [x] Bitwarden US prelogin, sign-in and token refresh with the app's current client name, `desktop`. The old plan mentioned `veylo`, which the app does not send.
+- [x] Exercise private CA validation over loopback TLS, including negative cases.
+- [x] Sign in to Vaultwarden 1.37.5 and 1.30.5 with PBKDF2 and Argon2id, reject an incorrect test password, exchange a refresh token and sign in with a fresh authenticator code. See Phase 12 for KDF changes.
+- [ ] Complete SSO with a real identity provider and callback.
 
 ## Phase 4: Writing data
 
-Status: done with a fake server. Nothing was written to a real server.
+**Status (2026-12-28)** Note and text Send writes passed on Bitwarden US and Vaultwarden. File transfers passed on Vaultwarden.
 
 | Swift file | C# file |
 | --- | --- |
@@ -312,17 +319,18 @@ Left out, with the reason:
 - A file name or attachment key with a quote or a line break is refused before it reaches a multipart request.
 - `DocumentFields` and `DeviceInfo` carry no English titles; the app words them.
 
-### Not verified
+### Verification checklist
 
-- **Test server: not chosen.** Create, edit, trash, restore, delete, attachments and Send have not run against Vaultwarden, and no result was compared in the web vault.
-- Bitwarden cloud: Azure upload and `send_access` were tested with a fake server only.
-- `api.pwnedpasswords.com` was not called.
+- [x] Create, edit, trash, restore and permanently delete a synthetic secure note on Bitwarden US. Create, edit, read anonymously and delete a text Send.
+- [x] Check the public breach API with synthetic data.
+- [x] On Vaultwarden 1.30.5 and 1.37.5, create, edit, trash and restore a secure note. Read the restored contents in the 1.37.5 web vault. Verify the edited text Send anonymously, permanently delete the fixtures and sync both accounts back to zero items and zero Sends. The 1.37.5 web vault also showed an empty vault after cleanup.
+- [ ] Complete a paid attachment and file Send round trip, including Azure upload and file access. The free plan rejected both uploads before transfer.
 
 Checks on 2026-12-26: `dotnet build` 0 warnings, 0 errors; `dotnet test` 494 passed (20 app, 202 crypto, 272 vault).
 
 ## Phase 5: Storage, sessions, sync
 
-Status: done with a fake server and a fake socket. Nothing is wired to the window yet: the app still shows sample data until Phase 6.
+**Status (2026-12-28)** Bitwarden US session and sync checks passed. Both Vaultwarden versions delivered live notifications.
 
 | Swift file | C# file |
 | --- | --- |
@@ -364,18 +372,20 @@ Showing a sync in the grid (`ReplaceAll`, keeping the selected row) and the list
 - A session keeps of each encrypted item only its type, organization and item key, not the decoded response.
 - A change without a connection is refused with `SessionException` before anything is sent.
 
-### Not verified
+### Verification checklist
 
-- **Test server: not chosen.** Sync, live updates through `notifications/hub` and writes through a session have not run against Vaultwarden.
-- The Windows Credential Manager store was tried once with a throwaway program (values up to 20,000 characters, removed afterwards), not by a test.
-- The data folder was checked by a test with made-up data, not by hand after a real sign-in.
-- Decrypting runs on the calling thread, as upstream does; its time on a large vault was not measured.
+- [x] Sync and write through a live Bitwarden US session. A second sync confirmed removal of the test data.
+- [x] Measure decoding with 1,000 and 10,000 generated items in Native AOT.
+- [x] Run Windows settings save and reload cycles across four workers. Five of 600 writes failed before the fix. After adding bounded retries for Windows error 1175, four runs of 600 finished with 2,400 successful round trips and 18 transient replace errors recovered. Tests cover success, retry exhaustion and disk-full failure.
+- [x] Vaultwarden 1.37.5 and 1.30.5 on loopback. A second client wrote a note and the first Veylo session received it through `notifications/hub` within 15 seconds without a manual sync. The polling interval was five minutes.
+- [x] Run `dotnet run --project eng/Veylo.StorageCheck` on Windows. Read back 20,000 characters from a unique test entry, replace them with a short value and verify removal.
+- [x] Inspect the isolated data folder after sign-in and sync on Vaultwarden 1.37.5 and 1.30.5. Neither account nor vault JSON contained the test password, note title, note content, Send text or file name in plaintext. Erasing the account removed its directory and the stored refresh token.
 
 Checks on 2026-12-26: `dotnet build` 0 warnings, 0 errors; `dotnet test` 634 passed (50 app, 202 crypto, 382 vault), three runs in a row.
 
 ## Phase 6: Signing in and viewing the vault
 
-**Status (2026-12-26): done, except what needs a test server and the check that 1,000 rows scroll smoothly** (see "Not verified"). The screens work in English and Vietnamese and pass their tests.
+**Status (2026-12-28)** Sign-in, sync, scrolling and one-time code rollover passed. See the verification checklist for remaining live checks.
 
 ### Swift to C#
 
@@ -462,18 +472,19 @@ The user also approved keeping the key of the encrypted icon cache in the Window
 - Attachments are listed by name only. (Closed in Phase 7.)
 - There is no screen for extra server headers and private CA certificates yet (Phase 12). The storage and the connection already use them.
 
-### Not verified
+### Verification checklist
 
-- Anything with a real server: sign-in, sync, live updates, icons.
-- Single sign-on and "log in with another device": no test, and no identity provider. The registry take-over and restore in `ProtocolSsoBrowser` have not been run.
-- Website icons in the running app: the demo asks no server, so none were drawn.
-- Scrolling 1,000 rows in the running app (only that rows are virtualized).
-- The one-time code countdown in the running app.
-- Screens in the running app other than the demo list, settings and the sign-in screen.
+- [x] Sign in and sync on Bitwarden US. Exercise the Windows demo list, detail, settings, editor, code list, generator, Watchtower and Sends.
+- [x] Scroll 1,001 logins in the running app. No frames dropped in the 257-frame sample.
+- [x] Observe countdown updates and code changes in the running list and detail. Verify rollover and clipboard agreement in Native AOT.
+- [x] Verify live notifications on a running Vaultwarden server in Phase 5.
+- [x] Fetch the GitHub icon from Vaultwarden 1.30.5 through IconStore. The default icon for example.com was skipped.
+- [x] Approve sign-in from a second, previously registered Veylo client on Vaultwarden 1.37.5. Both verification phrases matched. The approved client signed in, synced and decrypted the test note. A new device with no prior sign-in returned HTTP 400.
+- [ ] Exercise SSO, protocol registration and restoration in `ProtocolSsoBrowser`.
 
 ## Phase 7: Editing
 
-**Status (2026-12-26): done, except what needs a test server** (see "Not verified"). The screens are in English and Vietnamese.
+**Status (2026-12-28)** Personal notes passed on Bitwarden US. Shared imports and attachments passed on both Vaultwarden versions.
 
 ### Swift to C#
 
@@ -537,16 +548,19 @@ The user approved these terms on 2026-12-26.
 | password strength: weak, fair, strong, very strong | yếu, trung bình, mạnh, rất mạnh |
 | bank account / driver's license / passport | tài khoản ngân hàng / giấy phép lái xe / hộ chiếu |
 
-### Not verified
+### Verification checklist
 
-- Any write against a real server, the upload and download of attachments, and organizations (the demo has none; they are tested with fakes).
-- "Connect with SSH" has not been run.
-- Opening an attachment in the program of its type, and the file pickers, in the running app.
-- Dragging rows with the real mouse (only on the headless platform).
+- [x] Edit a synthetic secure note on Bitwarden US and sync after cleanup.
+- [x] Use Veylo's SSH argument builder and launcher to start Windows OpenSSH on loopback. The local listener received the SSH client banner and closed before authentication.
+- [x] Pick a PNG in a native Open dialog, see its preview in Send and remove it. Save the demo attachment `visitor-map.txt` through the Windows Save dialog in Native AOT and verify its contents.
+- [ ] Connect from the item action to an authenticated SSH test server.
+- [x] Upload, download, compare and delete an attachment on Vaultwarden 1.37.5 and 1.30.5.
+- [x] Write to test organizations by importing shared items on both versions. See Phase 13.
+- [ ] Open an attachment in its associated program and drag rows with a physical mouse.
 
 ## Phase 8: Local protection
 
-**Status (2026-12-27)** Implementation complete. See "Not verified" for remaining manual checks. The screens are in English and Vietnamese.
+**Status (2026-12-27)** Implementation complete. See the verification checklist for remaining manual checks. The screens are in English and Vietnamese.
 
 **Windows Hello** is optional for each saved account. Settings → Accounts requires the master password to enable it. The lock screen offers a separate Hello button. The G4 probe used the real Windows provider with synthetic data. Headless page tests use a fake provider.
 
@@ -629,17 +643,19 @@ The user approved these terms on 2026-12-26.
 | screen sharing / screenshot | chia sẻ màn hình / ảnh chụp |
 | confirm it's you | xác nhận là bạn |
 
-### Not verified
+### Verification checklist
 
-- Win+L, sleep, disconnecting a remote desktop session: only the messages were posted to the app.
-- Win+V with a copy made by the app (gate G3 tried the same format).
-- Windows Hello dialog placement and end-to-end use with a real account.
-- The 15 minutes passing in the running app, and hiding from capture as seen through a remote desktop tool.
-- Closing secondary windows on lock (there are none until Phase 9).
+- [x] Verify clipboard history exclusion and timed clearing with a copy from the running demo.
+- [x] Enroll, reopen and delete a synthetic Windows Hello key in the Native AOT probe.
+- [x] The user pressed Win+L. The isolated desktop session recorded zero open vaults at 01:31:18 and one after Hello at 01:31:57 on 2026-12-28. The restored vault contained the test note.
+- [x] Enroll and unlock the live disposable Vaultwarden 1.30.5 account with Windows Hello. The user confirmed dialog placement. The test enrollment was turned off and its local file removed.
+- [x] Verify inactivity locking in the minimized Windows desktop app with a disposable Vaultwarden 1.37.5 account. Temporarily set the test profile to 2 minutes at 08:06:35. It locked at 08:08:48 on the next 15-second check. The unlock screen retained the account. Unlock restored all four items with no sync error. Reset the profile to 15 minutes and verified the saved value. The default 15-minute interval is covered by a fixed-clock test.
+- [ ] Check sleep, remote disconnect, secondary windows closing on lock and capture blocking over remote desktop.
+- [ ] Inspect Win+V visually after copying from Veylo.
 
 ## Phase 9: Search, palette, tray, codes
 
-**Status (2026-12-26): done.** The screens are in English and Vietnamese. See "Deliberate differences" and "Not verified".
+**Status (2026-12-26): done.** The screens are in English and Vietnamese. See "Deliberate differences" and the verification checklist.
 
 ### Swift to C#
 
@@ -738,15 +754,18 @@ The user approved these terms on 2026-12-26.
 | large type | cỡ chữ lớn |
 | scan QR code | quét mã QR |
 
-### Not verified
+### Verification checklist
 
-- A QR code made by a real site or app, and reading one off the screen or the clipboard by hand.
-- The open page inside Veylo's palette over a real browser (the reader was checked on its own, the palette section in tests).
-- Copying from the palette or the tray panel in the running app (tested headless; the clipboard itself was checked in Phase 8).
-- The tray icon's right-click menu.
-- Firefox is not supported for the open page; Brave and Vivaldi were not tried.
-- The palette called over an elevated window, a full-screen program or another virtual desktop.
-- A second monitor or a different display scale.
+- [x] Import an independently generated QR image from the clipboard and save the login.
+- [x] Copy the sample username through the palette in Native AOT and compare it with the clipboard.
+- [x] Exercise the tray countdown with a controlled clock and no synchronization context in the headless UI.
+- [ ] Read a QR issued by a real service, including screen capture.
+- [x] With page matching enabled, press Ctrl+Shift+Space over Edge on a local test page. The palette put the matching site section first.
+- [x] Copy a demo username from the tray panel. Observe the tray countdown roll from 1 to 30 seconds and verify the copied code matches the new value.
+- [x] Open the tray context menu with Shift+F10 and verify Search, Open Veylo, Copy a new password and Quit Veylo.
+- [ ] Open the same menu with a physical right-click.
+- [ ] Check open-page detection on Brave and Vivaldi. Firefox is unsupported for this feature.
+- [ ] Open the palette over an elevated or full-screen window and on another virtual desktop. Check another monitor or scale.
 
 ### For later phases
 
@@ -756,7 +775,7 @@ The user approved these terms on 2026-12-26.
 
 ## Phase 10: Generator and Send
 
-**Status (2026-12-26): done, except the check that needs a server.** The screens are in English and Vietnamese. See "Deliberate differences" and "Not verified".
+**Status (2026-12-28)** Text Sends passed on Bitwarden US and Vaultwarden. File Sends passed on both Vaultwarden versions using local file storage.
 
 ### Swift to C#
 
@@ -819,10 +838,14 @@ The user approved these terms on 2026-12-26.
 | views / view limit | lượt xem / giới hạn lượt xem |
 | history | lịch sử |
 
-### Not verified
+### Verification checklist
 
-- File Send upload and download against a live server, including opening the file link as an anonymous recipient. See the verification update above for the text Send and local large-file tests.
-- The Send page's "Open link" and copy controls in a live account.
+- [x] Read a live text Send anonymously in Edge InPrivate and verify cleanup after deletion.
+- [x] Verify large multipart and blob transfers on loopback and file preview selection and removal in the Windows demo.
+- [x] Upload a file Send on each Vaultwarden version. Download through both the recipient flow and a separate anonymous API client. Compare the decrypted bytes to the source.
+- [x] Open the copied file link in a fresh anonymous Edge session with the 1.37.5 web vault over HTTPS. The downloaded name and bytes matched. Initially the server advertised an HTTP download URL. Setting its public domain to the HTTPS proxy fixed the download.
+- [x] On the desktop Send page, compare copied text and both copied links against the synthetic content and displayed links. The anonymous web vault also showed the edited text.
+- [ ] Verify that the Open link button launches the default browser.
 
 ### For later phases
 
@@ -830,7 +853,7 @@ The user approved these terms on 2026-12-26.
 
 ## Phase 11: Watchtower
 
-**Status (2026-12-26): done, except the check against the real services.** The page is in English and Vietnamese. See "Deliberate differences" and "Not verified".
+**Status (2026-12-28)** Both public services and their Watchtower rows passed in a desktop session with a disposable Vaultwarden account.
 
 ### Swift to C#
 
@@ -887,14 +910,14 @@ The user approved these terms on 2026-12-26.
 | unsecured website | website không an toàn |
 | duplicate login | thông tin đăng nhập trùng lặp |
 
-### Not verified
+### Verification checklist
 
-- Real answers of `api.pwnedpasswords.com` and `api.2fa.directory`; the tests use a fake of both.
-- In the running app: the breach check and the 2FA rows, which are off with sample data.
+- [x] Check real responses from `api.pwnedpasswords.com` and `api.2fa.directory` with a standalone probe.
+- [x] Check a single synthetic GitHub login on Windows with Vaultwarden 1.37.5. Watchtower showed one exposed password with a breach count and one available two-step login with setup and add-code actions.
 
 ## Phase 12: Accounts and administration
 
-**Status (2026-12-26): done, except the checks against a server.** The screens are in English and Vietnamese. No request of this phase has reached a real Bitwarden or Vaultwarden server. See "Deliberate differences" and "Not verified".
+**Status (2026-12-28)** Live credential changes, authenticator setup, device approval and view-only emergency access passed on disposable accounts. See the remaining checks below.
 
 ### Swift to C#
 
@@ -960,11 +983,19 @@ The user approved these terms on 2026-12-26.
 | sites that share sign-ins | trang dùng chung đăng nhập |
 | sign out everywhere | đăng xuất mọi nơi |
 
-### Not verified
+### Verification checklist
 
-- **Every request of this phase against a real server**, including the plan's "Try these on test accounts only". Most important: changing the master password and the KDF, then signing in from another client; setting up the authenticator; emergency access between two accounts; approving a sign-in from another device.
-- A private CA and extra headers against a real server or proxy.
-- In the running app: the KDF, authenticator, email and recovery dialogs, take over, another person's vault, the certificate file picker and the headers editor (the headless tests cover their logic).
+- [x] Check a custom CA and additional header against a local HTTPS server using Veylo's connection code.
+- [x] Use the Windows certificate picker to load a private test CA, save a custom header in the desktop editor and request server configuration through an HTTPS reverse proxy on loopback. The proxy required the header and logged its acceptance. The test CA was scoped to Veylo's isolated settings.
+- [x] Change PBKDF2 to Argon2id and change the master password on a disposable Vaultwarden 1.37.5 account. Sign in again with the updated settings.
+- [x] Enable the authenticator, retrieve a recovery code, sign in with TOTP and disable the authenticator on disposable accounts on both Vaultwarden versions.
+- [x] Fix the rejected KDF update on 1.30.5 by also sending the KDF parameters at the root of the request. Both versions accepted the change and a subsequent Argon2id sign-in. The password-only endpoint retains its original request shape.
+- [x] After changing the KDF and master password on 1.37.5, the immediate retry was rate limited (HTTP 429). Bitwarden CLI 2026.11.2 subsequently signed in with the new password, synced and logged out.
+- [x] Verify device approval on 1.37.5 as described in Phase 6.
+- [x] On 1.30.5 with mail disabled, invite another test account for view-only access. The server accepted the invitation automatically. Compare phrases, confirm, initiate, approve, verify the exact note text and remove the relationship.
+- [ ] Check email invitation delivery and the remaining administration requests.
+- [x] On desktop with a local 1.30.5 session, switch the key settings dialog to Argon2id, verify its fields, open email setup and request the authenticator setup key. Open the emergency contact form and check access and wait period controls.
+- [ ] Exercise recovery, takeover and delegated vault screens on desktop.
 
 ### Fixed after the review of Phases 10 to 12
 
@@ -976,7 +1007,7 @@ The user approved these terms on 2026-12-26.
 
 ## Phase 13: Import and export
 
-**Status (2026-12-26): done, except the checks against a server and against the official Bitwarden app.** The screens are in English and Vietnamese. Import and Export are opened from Settings and from the palette. See "Deliberate differences" and "Not verified".
+**Status (2026-12-28)** Personal import and password-protected export passed against a local server and the official Bitwarden CLI. See the verification checklist for remaining coverage.
 
 ### Swift to C#
 
@@ -1033,11 +1064,13 @@ The user approved these terms on 2026-12-26.
 | likely duplicate | mục có vẻ bị trùng |
 | not encrypted | không mã hoá |
 
-### Not verified
+### Verification checklist
 
-- **An import against a real server** (personal and organization), and what the server answers to a large one.
-- That the official Bitwarden app opens a password-protected export. The file is written as the upstream test and Bitwarden describe it, and a file made by an independent implementation is read.
-- Files from the current versions of the other password managers: only the upstream samples and hand-made files were read.
+- [x] Use the published demo to export through the save dialog and import a synthetic CSV. Read an independently generated password-protected export in tests.
+- [x] Import a 1,000-login CSV into a personal vault on Vaultwarden 1.37.5. Sync and verify all 1,000 imported items with the expected password.
+- [x] Import 12 logins with a shared collection on each Vaultwarden version. Both empty targets synced back all 12 expected organization items with matching passwords. Version 1.30.5 initially rejected the request because its collection model requires `groups` and `users`. Veylo now includes empty lists for both.
+- [x] Official Bitwarden CLI 2026.11.2 opened a Veylo password-protected JSON export with the file password over a local HTTPS connection to Vaultwarden 1.37.5. Compared the original and imported secure note contents, then logged out.
+- [ ] Test fresh exports from current versions of the other password managers.
 
 ### For later phases
 
@@ -1045,7 +1078,7 @@ The user approved these terms on 2026-12-26.
 
 ## Phase 14: Browser extension and host
 
-**Status (2026-12-26): done; Firefox not tried.** The extension is in `extension/`, the host is `Veylo.BrowserHost`, and the app's side is off until it is turned on in Settings. Tried in Edge with a temporary profile and made-up data. See "Deliberate differences" and "Not verified".
+**Status (2026-12-28)** Edge, Chromium and Firefox passed the overlay checks. Native messaging has been exercised in Edge. The extension is in `extension/`, the host is `Veylo.BrowserHost`, and the app's side is off until it is turned on in Settings. Tried in Edge with a temporary profile and made-up data. See "Deliberate differences" and the verification checklist.
 
 ### Swift and TypeScript to C#
 
@@ -1074,7 +1107,7 @@ The host and the app talk over a named pipe that only the same Windows user can 
 
 After this phase: 1275 .NET tests pass (202 crypto, 571 vault, 502 app); `pnpm test` 113 pass and `pnpm compile` is clean; build 0 warnings, 0 errors; `dotnet awaui check src/Veylo` exits 0; `eng/publish.ps1` exits 0 and also asks the published host one question.
 
-"Done when": `pnpm test` and `pnpm compile` pass, the bridge has a test for each rule, and the list below was tried in Edge. Firefox is missing, see "Not verified".
+"Done when": `pnpm test` and `pnpm compile` pass, the bridge has a test for each rule, and the list below was tried in Edge. See the verification checklist for the scope in each browser.
 
 ### Checks run in a real browser
 
@@ -1114,12 +1147,15 @@ The user approved these terms on 2026-12-26.
 | suggestion | gợi ý |
 | logins to save | đăng nhập chờ lưu |
 
-### Not verified
+### Verification checklist
 
-- **Firefox**: it is not installed. Its manifest and registry key are tested with a fake registry only.
-- Chrome, Brave, Vivaldi and Chromium: only Edge was tried. Chrome no longer loads an unpacked extension from the command line. Brave and Vivaldi do not document where they look for hosts.
-- Saving through a Windows notification: the trial answered the card in the page.
-- The extension against a real vault, and filling on real sites.
+- [x] Verify Edge with the native host and synthetic site as recorded above.
+- [x] Build both browser packages and test the login and generator menus in Edge and Chromium with a simulated background worker.
+- [x] Install the unmodified Firefox ZIP temporarily in a clean Firefox 162.0.1 profile. Check injection on a local form, synchronous body replacement, reload and removal.
+- [x] Reproduce the missing overlay after `document.body.replaceWith(...)` on Edge and Firefox. Track body identity and dispose the old overlay before mounting on the replacement. Verify the fix on both browsers and Chromium.
+- [ ] Check native messaging in Firefox, Chromium, Chrome, Brave and Vivaldi.
+- [ ] Save through a Windows notification. The earlier trial used the in-page card.
+- [ ] Fill on real sites using a dedicated vault.
 
 ### For later phases
 
@@ -1145,7 +1181,7 @@ Tests without a page that run UI-thread code (`BrowserBridgeTests`, `TransferSes
 
 ### Checks run in the published app
 
-The published `--demo` program was driven through UI Automation: making, finding, editing and trashing a login, its password history, one-time codes, Generator, Watchtower, Sends, the palette, every Settings page, open at sign-in on and off (the registry value was written and removed), Help, the key list, Vietnamese, export through the save dialog and an import of a made-up CSV file. Not tried there: unlocking and locking (the demo has no account), attachments, the tray panel, global shortcuts and copying.
+The published `--demo` program was driven through UI Automation: making, finding, editing and trashing a login, its password history, one-time codes, Generator, Watchtower, Sends, the palette, every Settings page, open at sign-in on and off (the registry value was written and removed), Help, the key list, Vietnamese, export through the save dialog and an import of a made-up CSV file. The later checklists record attachment and clipboard tests. The demo has no account for locking and unlocking.
 
 It found two things, both fixed: Help named the "Shortcuts" page, which is called "System-wide shortcuts"; and in `--demo` a new item said it was made a month earlier.
 
@@ -1207,7 +1243,7 @@ Files are under `src/Veylo` unless named otherwise. `Vault.` is `src/Veylo.Vault
 | Send, sharing an item by link | present | `Views/SendsView.awaui` | `SendPageTests`, `SendSessionTests` |
 | Import and export | present, without KeePass (excluded) | `Vault.VaultImport.cs`, `VaultExport.cs` | `ImportFormatsTests`, `ImportExportTests`, `TransferPageTests` |
 | Equivalent domains, website icons | present | `Views/DomainsView.awaui`, `Icons/IconStore.cs` | `DomainRulesTests`, `IconStoreTests` |
-| Browser extension | present; Edge tried, Firefox not | `extension/`, `Browser/` | `BrowserBridgeTests`, `pnpm test` |
+| Browser extension | Edge host and overlay, Chromium and Firefox overlays | `extension/`, `Browser/` | `BrowserBridgeTests`, `pnpm test` |
 | English and Vietnamese | present | `Text/` | `TextTests`, `VietnamesePageTests` |
 
 ### Parity: the upstream README, lines 74 to 137
@@ -1272,11 +1308,11 @@ The user approved these terms on 2026-12-26.
 - Accept or not the three missing lines.
 - Should a new login saved from the page's card also ask in the app? It would close the finding above at the cost of a second click.
 
-### Not verified
+### Verification checklist
 
-- A real Vaultwarden or Bitwarden server, as before.
-- High contrast: AwAUI's Fluent theme follows Windows forced colors by itself; the Windows setting was not switched on (the machine's display settings are left alone).
-- A screen reader. Names are checked in AwAUI's accessibility tree. AwAUI 0.3.24 names a number box on the group around it, not on the box.
-- Open at sign-in across a real sign-in: the registry value is written, the machine was not signed out.
-- The extension's trusted-event check in a real browser.
-- The user's own reading of the Vietnamese pages.
+- [x] Verify Bitwarden US login, sync, note writes, text Send and cleanup at `76e4b5b`.
+- [x] Verify the trusted-event check in Edge and Chromium. Both menus ignored page-generated Enter and Escape and responded to browser keyboard input.
+- [x] Publish and launch the Windows Native AOT program and pass the QR checks.
+- [ ] Finish the remaining live checks in the phase checklists.
+- [ ] Check forced colors, a screen reader and startup across an actual Windows sign-in.
+- [x] Vietnamese review. The user checked the localized Windows demo and reported no issues.

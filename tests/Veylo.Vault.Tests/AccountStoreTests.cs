@@ -156,6 +156,35 @@ public sealed class AccountStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_transient_replace_failure_reuses_the_flushed_file()
+    {
+        List<int> waits = [];
+        AtomicFile.Replace("staged", "saved", (source, destination, backup) =>
+        {
+            Assert.Equal("staged", source);
+            Assert.Equal("saved", destination);
+            Assert.Null(backup);
+            if (waits.Count < 2) throw new IOException("File in use", unchecked((int)0x80070497));
+        }, waits.Add);
+
+        Assert.Equal([2, 8], waits);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070497), 3)]
+    [InlineData(unchecked((int)0x80070070), 0)] // Disk full
+    public void A_persistent_replace_failure_is_reported(int code, int expectedWaits)
+    {
+        var error = new IOException("Replace failed", code);
+        var waits = 0;
+        var thrown = Assert.Throws<IOException>(() =>
+            AtomicFile.Replace("staged", "saved", (_, _, _) => throw error, _ => waits++));
+
+        Assert.Same(error, thrown);
+        Assert.Equal(expectedWaits, waits);
+    }
+
+    [Fact]
     public void A_cache_that_cannot_be_written_is_reported_and_the_old_one_stays()
     {
         var account = TestAccounts.Saved();

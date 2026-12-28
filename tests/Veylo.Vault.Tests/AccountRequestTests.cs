@@ -65,10 +65,31 @@ public sealed class AccountRequestTests
 
         Expect("POST", "/api/accounts/kdf", """
             {"masterPasswordHash":"CURRENT",
+             "kdf":1,"kdfIterations":3,"kdfMemory":64,"kdfParallelism":4,
              "authenticationData":{"salt":"usagi@example.com","kdf":{"kdf":1,"kdfIterations":3,"kdfMemory":64,"kdfParallelism":4},"masterPasswordAuthenticationHash":"NEW"},
              "unlockData":{"salt":"usagi@example.com","kdf":{"kdf":1,"kdfIterations":3,"kdfMemory":64,"kdfParallelism":4},"masterKeyWrappedUserKey":"2.key"},
              "newMasterPasswordHash":"NEW","key":"2.key"}
             """);
+    }
+
+    [Fact]
+    public async Task Pbkdf2_settings_match_at_the_root_and_in_both_nested_objects()
+    {
+        var change = new MasterPasswordChange("qa@example.org", new KdfConfig.Pbkdf2(600_000), "qa@example.org", "NEW", "2.key");
+        await _client.ChangeKdfAsync("CURRENT", change);
+
+        var body = JsonNode.Parse(Sent.Body)!;
+        var expected = JsonNode.Parse("""{"kdf":0,"kdfIterations":600000,"kdfMemory":null,"kdfParallelism":null}""")!;
+        foreach (var (name, value) in expected.AsObject())
+        {
+            Assert.True(body.AsObject().ContainsKey(name));
+            Assert.True(JsonNode.DeepEquals(value, body[name]));
+        }
+        Assert.True(JsonNode.DeepEquals(expected, body["authenticationData"]!["kdf"]));
+        Assert.True(JsonNode.DeepEquals(expected, body["unlockData"]!["kdf"]));
+
+        await _client.ChangeMasterPasswordAsync("CURRENT", change, null);
+        Assert.False(JsonNode.Parse(Sent.Body)!.AsObject().ContainsKey("kdf"));
     }
 
     [Fact]

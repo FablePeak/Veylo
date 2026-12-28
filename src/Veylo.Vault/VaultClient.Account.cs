@@ -84,7 +84,7 @@ public sealed partial class VaultClient
     }
 
     public Task ChangeKdfAsync(string currentHash, MasterPasswordChange change, CancellationToken cancel = default) =>
-        CallAsync(HttpMethod.Post, "accounts/kdf", change.Body(currentHash), cancel);
+        CallAsync(HttpMethod.Post, "accounts/kdf", change.Body(currentHash, changingKdf: true), cancel);
 
     // Sign-in requests ("log in with device")
 

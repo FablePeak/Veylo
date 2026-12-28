@@ -21,7 +21,7 @@ public sealed class GeneratorSettingsTests : IDisposable
             Pin = new PinGenerator { Length = 8, AvoidPatterns = false },
         };
 
-        store.Save(store.Load() with { Generator = generator });
+        Assert.True(store.Save(store.Load() with { Generator = generator }));
 
         Assert.Equal(generator, new SettingsStore(_folder.Path).Load().Generator);
     }

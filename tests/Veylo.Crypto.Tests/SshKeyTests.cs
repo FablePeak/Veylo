@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace Veylo.Crypto.Tests;
 
@@ -10,7 +12,22 @@ public sealed class SshKeyTests : IDisposable
 {
     private static readonly string s_sshKeygen = Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh-keygen.exe");
 
-    private readonly string _directory = Directory.CreateTempSubdirectory("veylo-ssh-").FullName;
+    private readonly string _directory = CreateKeyDirectory();
+
+    private static string CreateKeyDirectory()
+    {
+        if (!OperatingSystem.IsWindows()) return Directory.CreateTempSubdirectory("veylo-ssh-").FullName;
+
+        // OpenSSH rejects private keys that inherit read access for other users from TEMP.
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        var directory = new DirectoryInfo(Path.Combine(Path.GetTempPath(), $"veylo-ssh-{Guid.NewGuid():N}"));
+        directory.Create(security);
+        return directory.FullName;
+    }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 

@@ -4,7 +4,9 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Veylo.Desktop</RootNamespace>
-    <PublishAot>true</PublishAot>
+    <!-- AwAUI disables its hot reload hooks when PublishAot is set, even under dotnet watch. -->
+    <PublishAot Condition="'$(Configuration)' != 'Debug' or '$(_IsPublishing)' == 'true'">true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
     <OptimizationPreference>Size</OptimizationPreference>
     <StackTraceSupport Condition="'$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true'">false</StackTraceSupport>
     <!-- The installer also uses this multi-size icon. -->

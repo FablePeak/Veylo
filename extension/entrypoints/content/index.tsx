@@ -1,6 +1,7 @@
 // Veylo content script: the vault fill overlay, generate on sign-up / change-password fields, and save.
 import { render } from 'solid-js/web';
 import { adoptShadowStyles, pinOverlayHost, pinToTopLayer } from '../../lib/overlay-layout';
+import { watchBody } from '../../lib/watch-body';
 import { watchForSubmits } from '../../lib/save';
 import { watchSignInWith } from '../../lib/sign-in-with';
 import GenerateOverlay from './GenerateOverlay';
@@ -22,7 +23,6 @@ export default defineContentScript({
       name: 'veylo-overlay',
       position: 'overlay',
       zIndex: 2147483647,
-      // String selector (not Element) so autoMount can watch for body appearing / being replaced.
       anchor: 'body',
       mode: 'closed',
       onMount: (container) => {
@@ -38,7 +38,7 @@ export default defineContentScript({
           container,
         );
         // After WXT's applyPosition: force a viewport-sized host, so that absolute menus are placed on
-        // the field. Pin on every mount/remount (autoMount), not only once after createShadowRootUi.
+        // the field. Pin again whenever the page replaces its body.
         const root = container.getRootNode();
         const host = root instanceof ShadowRoot ? (root.host as HTMLElement) : null;
         if (host) pinOverlayHost(host, container);
@@ -53,8 +53,7 @@ export default defineContentScript({
     // Adopt WXT's shadow styles via CSSOM before mounting so that a strict style-src CSP doesn't block them or log
     // a violation.
     adoptShadowStyles(ui.shadow);
-    // One-shot mount() throws when body is missing at idle, and never remounts after SPA body swaps
-    // (#182). autoMount waits for the anchor and remounts when it is removed/re-added.
-    ui.autoMount();
+    // WXT removes the UI on invalidation. Stop watching for new bodies at the same time.
+    ctx.onInvalidated(watchBody(ui));
   },
 });

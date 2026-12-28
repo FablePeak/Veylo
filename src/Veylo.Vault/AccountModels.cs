@@ -154,21 +154,23 @@ public sealed record MasterPasswordChange(
         }
     }
 
-    /// <summary>The request body. It carries both the current shape and the older one.</summary>
-    internal JsonObject Body(string currentHash) => new()
+    /// <summary>Vaultwarden 1.30.5 also reads the KDF fields at the root of a key settings change.</summary>
+    internal JsonObject Body(string currentHash, bool changingKdf = false)
     {
-        ["masterPasswordHash"] = currentHash,
-        ["authenticationData"] = new JsonObject
+        var body = changingKdf ? KdfJson() : new JsonObject();
+        body["masterPasswordHash"] = currentHash;
+        body["authenticationData"] = new JsonObject
         {
             ["salt"] = Salt, ["kdf"] = KdfJson(), ["masterPasswordAuthenticationHash"] = NewHash,
-        },
-        ["unlockData"] = new JsonObject
+        };
+        body["unlockData"] = new JsonObject
         {
             ["salt"] = Salt, ["kdf"] = KdfJson(), ["masterKeyWrappedUserKey"] = ProtectedUserKey,
-        },
-        ["newMasterPasswordHash"] = NewHash,
-        ["key"] = ProtectedUserKey,
-    };
+        };
+        body["newMasterPasswordHash"] = NewHash;
+        body["key"] = ProtectedUserKey;
+        return body;
+    }
 
     private JsonObject KdfJson() => Kdf switch
     {

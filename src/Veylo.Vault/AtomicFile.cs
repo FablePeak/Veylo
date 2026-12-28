@@ -18,7 +18,7 @@ internal static class AtomicFile
 
             if (File.Exists(path))
             {
-                File.Replace(temporary, path, destinationBackupFileName: null);
+                Replace(temporary, path, File.Replace, Thread.Sleep);
             }
             else
             {
@@ -28,6 +28,26 @@ internal static class AtomicFile
         finally
         {
             File.Delete(temporary); // Nothing to delete after a successful move.
+        }
+    }
+
+    // Windows ERROR_UNABLE_TO_REMOVE_REPLACED leaves both names intact. Retry only the
+    // rename, keeping the flushed file and never replaying the caller's write.
+    internal static void Replace(string temporary, string path, Action<string, string, string?> replace, Action<int> delay)
+    {
+        const int unableToRemoveReplaced = unchecked((int)0x80070497);
+        ReadOnlySpan<int> delaysInMilliseconds = [2, 8, 32];
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                replace(temporary, path, null);
+                return;
+            }
+            catch (IOException error) when (error.HResult == unableToRemoveReplaced && attempt < delaysInMilliseconds.Length)
+            {
+                delay(delaysInMilliseconds[attempt]);
+            }
         }
     }
 }

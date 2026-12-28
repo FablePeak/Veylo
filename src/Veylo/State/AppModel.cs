@@ -1,4 +1,5 @@
 using AwAUI.Mvvm;
+using AwAUI.Threading;
 using Veylo.Crypto;
 using Veylo.Services;
 using Veylo.Sessions;
@@ -45,20 +46,30 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     ITimer? _codeTimer;
     Action? _codeTick;
 
-    internal event Action CodeTick
+    internal void WatchCodes(IDispatcher dispatcher, Action refresh)
     {
-        add
+        _codeTick += refresh;
+        if (_codeTimer is not null) return;
+
+        // Desktop renders can mount a component without an ambient SynchronizationContext.
+        // Re-arm on the UI thread so a busy window never accumulates stale ticks.
+        Action tick = RefreshCodes;
+        _codeTimer = _services.Time.CreateTimer(_ => dispatcher.Post(tick), null, UntilNextSecond(), Timeout.InfiniteTimeSpan);
+    }
+
+    TimeSpan UntilNextSecond() => TimeSpan.FromMilliseconds(1000 - _services.Time.GetUtcNow().Millisecond);
+
+    void RefreshCodes()
+    {
+        _codeTimer?.Change(UntilNextSecond(), Timeout.InfiniteTimeSpan);
+        _codeTick?.Invoke();
+    }
+
+    internal void UnwatchCodes(Action refresh)
+    {
+        _codeTick -= refresh;
+        if (_codeTick is null)
         {
-            _codeTick += value;
-            if (_codeTimer is not null || SynchronizationContext.Current is not { } ui) return;
-            var second = TimeSpan.FromSeconds(1);
-            _codeTimer = _services.Time.CreateTimer(
-                _ => ui.Post(_ => _codeTick?.Invoke(), null), null, second, second);
-        }
-        remove
-        {
-            _codeTick -= value;
-            if (_codeTick is not null) return;
             _codeTimer?.Dispose();
             _codeTimer = null;
         }

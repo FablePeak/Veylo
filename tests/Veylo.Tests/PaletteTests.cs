@@ -417,6 +417,42 @@ public sealed class PaletteTests : IDisposable
     }
 
     [Fact]
+    public void Tray_countdown_mounted_without_a_synchronization_context_tracks_wall_clock_boundaries()
+    {
+        var app = Model();
+        var clock = Assert.IsType<ManualTime>(app.Services.Time);
+        var code = _source.Entries.Single(item => item.Name == "GitHub").Totp!;
+        var tray = new TrayViewModel(app);
+        var page = _page = new PageHost(app, new TrayPanelView { App = app, Tray = tray, T = app.Text, OpenPalette = () => { } });
+        var now = clock.GetUtcNow();
+        clock.AdjustWallClock(TimeSpan.FromSeconds(code.SecondsRemaining(now)) - TimeSpan.FromMilliseconds(now.Millisecond + 250));
+        // Mount like a desktop render, with only the window dispatcher available.
+        var previous = SynchronizationContext.Current;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+            tray.Show(TrayTab.Codes);
+            page.Host.Root.RunUntilIdle();
+            Assert.Contains("1 s", page.ById("tray-panel").TextContent);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        var before = code.DisplayCode(clock.GetUtcNow());
+        Assert.Contains(before, page.ById("tray-panel").TextContent);
+        clock.Advance(TimeSpan.FromMilliseconds(250));
+        page.Settle();
+        Assert.DoesNotContain(before, page.ById("tray-panel").TextContent);
+        Assert.Contains(code.DisplayCode(clock.GetUtcNow()), page.ById("tray-panel").TextContent);
+        Assert.Contains("30 s", page.ById("tray-panel").TextContent);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        page.Settle();
+        Assert.Contains("29 s", page.ById("tray-panel").TextContent);
+    }
+
+    [Fact]
     public void Only_visible_codes_need_a_timer_and_they_share_it()
     {
         Add("Second", "alex", "sample", code: true);
@@ -438,6 +474,12 @@ public sealed class PaletteTests : IDisposable
         page.Click(page.Entry("One-time codes"));
         Assert.Equal(2, page.All().Count(e => e.HasClass("code-value")));
         Assert.Equal(idle + 1, clock.TimerCount);
+        clock.Advance(TimeSpan.FromSeconds(code.Period + 1));
+        page.Settle();
+        Assert.All(page.All().Where(e => e.HasClass("code-value")),
+            row => Assert.Equal(code.DisplayCode(clock.GetUtcNow()), row.TextContent));
+        Assert.All(page.All().Where(e => e.HasClass("code-seconds")),
+            row => Assert.Equal($"{code.SecondsRemaining(clock.GetUtcNow())} s", row.TextContent));
         page.Click(page.Entry("All items"));
         page.Select("Gitea");
         Assert.Equal(idle, clock.TimerCount);
