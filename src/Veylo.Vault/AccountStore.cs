@@ -237,18 +237,20 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets, IDataP
 
     /// <summary>
     /// The cached sync payload, or null when there is none for this user key. One that an earlier version left without
-    /// the seal of the user key gets it now.
+    /// the seal of the user key, or in the form that is slow to open, is saved anew.
     /// </summary>
     public byte[]? LoadCache(string id, SymmetricKeyPair userKey)
     {
-        if (!IsId(id) || Read(Path.Combine(_root, id, VaultFileName)) is not { } data)
+        if (!IsId(id) || Read(Path.Combine(_root, id, VaultFileName), out var large) is not { } data)
         {
             return null;
         }
 
         if (data.AsSpan().StartsWith(VaultMark))
         {
-            return LocalSeal.Open(data.AsSpan(VaultMark.Length), userKey, "vault/" + id);
+            var payload = LocalSeal.Open(data.AsSpan(VaultMark.Length), userKey, "vault/" + id);
+            if (payload is not null && !large) SaveCache(payload, id, userKey);
+            return payload;
         }
 
         SaveCache(data, id, userKey);
@@ -264,7 +266,7 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets, IDataP
         try
         {
             byte[] data = [.. VaultMark, .. LocalSeal.Seal(payload, userKey, "vault/" + id)];
-            SealedFile.Write(Path.Combine(Folder(id), VaultFileName), data, protector);
+            SealedFile.WriteLarge(Path.Combine(Folder(id), VaultFileName), data, protector);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -388,11 +390,14 @@ public sealed class AccountStore(string dataFolder, ISecretStore secrets, IDataP
         }
     }
 
-    private byte[]? Read(string path)
+    private byte[]? Read(string path) => Read(path, out _);
+
+    private byte[]? Read(string path, out bool large)
     {
+        large = false;
         try
         {
-            return File.Exists(path) ? SealedFile.Read(path, protector) : null;
+            return File.Exists(path) ? SealedFile.Read(path, protector, out large) : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

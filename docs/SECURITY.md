@@ -4,7 +4,7 @@ Veylo is a client of Bitwarden-compatible servers. This page says what it stores
 
 ## What protects the vault
 
-The server and the disk hold the vault encrypted with keys that come from your master password. On the disk, the vault as a whole and the refresh token are sealed once more with a key made from your account key, so that only an unlocked Veylo reads them. The settings, each account and its vault are also sealed as whole files with Windows DPAPI for your Windows user. Veylo decrypts it in memory and drops the keys and the decrypted items when it locks: after the set time without activity, when Windows locks or sleeps, when the console or a remote session disconnects, and on the Lock button.
+The server and the disk hold the vault encrypted with keys that come from your master password. On the disk, the vault as a whole and the refresh token are sealed once more with a key made from your account key, so that only an unlocked Veylo reads them. The settings and each account are also sealed as whole files with Windows DPAPI for your Windows user, and so is each vault, by way of a key that DPAPI seals. Veylo decrypts it in memory and drops the keys and the decrypted items when it locks: after the set time without activity, when Windows locks or sleeps, when the console or a remote session disconnects, and on the Lock button.
 
 ## What is stored, and where
 
@@ -12,7 +12,7 @@ The server and the disk hold the vault encrypted with keys that come from your m
 | --- | --- | --- |
 | `%APPDATA%\Veylo\settings.json` | Settings, the search filters, the ids of recently used items | Sealed with Windows DPAPI for your user |
 | `%APPDATA%\Veylo\Accounts\<id>\account.json` | Email, server addresses, key derivation settings, the encrypted account keys | Sealed with Windows DPAPI for your user; inside, the keys are encrypted with your master password |
-| `%APPDATA%\Veylo\Accounts\<id>\vault.json` | The vault as the server sent it | Sealed with Windows DPAPI for your user; inside, the whole file is sealed with AES-GCM under a key made from your account key, and the items in it are encrypted as the server sent them |
+| `%APPDATA%\Veylo\Accounts\<id>\vault.json` | The vault as the server sent it | Encrypted with AES-256-GCM under a random key, new at each save, which is in the file sealed with Windows DPAPI for your user; inside, the whole file is sealed with AES-GCM under a key made from your account key, and the items in it are encrypted as the server sent them |
 | `%APPDATA%\Veylo\Accounts\<id>\pin.json` | Only with a PIN that survives a restart: the user key under the PIN and a random secret | The secret is sealed with Windows DPAPI for your user; five wrong PINs turn the PIN off |
 | `%APPDATA%\Veylo\Accounts\<id>\hello.bin` | Optional Windows Hello enrollment for a saved account, including the encrypted user key | Veylo derives an AES-GCM key from a Windows Hello signature with HKDF-SHA256. The challenge includes the account ID, a random salt and the protected user key. Veylo wraps the file with current-user DPAPI. |
 | `%APPDATA%\Veylo` | A cache of the two-step login directory, and website icons | Icons are encrypted |
@@ -26,7 +26,7 @@ The server and the disk hold the vault encrypted with keys that come from your m
 
 The DPAPI seal keeps the files from other Windows users and from someone who has only the disk, as far as your Windows password holds. It does not keep them from programs that run as you. The files open only for the same Windows user on the same computer: after a copy to another computer, or after someone else reset your Windows password, the settings start over and you sign in to your accounts again. Nothing on the server is lost.
 
-Versions before the seal wrote these files readable. Veylo seals them with DPAPI at its first start, and an account's vault and refresh token with its key when you first unlock it; traces of the old ones can stay in unused parts of the disk, in backups and in restore points. An older version cannot read sealed files: it starts with default settings and no account.
+Versions before the seal wrote these files readable. Veylo seals them with DPAPI at its first start, and an account's vault and refresh token with its key when you first unlock it; traces of the old ones can stay in unused parts of the disk, in backups and in restore points. An older version cannot read sealed files: it starts with default settings and no account. Up to 0.2.0, DPAPI sealed the vault file as a whole; Veylo saves such a file in the new form when you unlock the account. Version 0.2.0 cannot read the new form and downloads the vault again.
 
 The name of an account folder is a shortened SHA-256 of the server address and the email. It does not show them, but someone who guesses both can confirm the guess.
 

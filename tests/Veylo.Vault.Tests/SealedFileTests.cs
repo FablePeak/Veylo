@@ -134,6 +134,72 @@ public sealed class SealedFileTests : IDisposable
         Assert.Equal(_account, Accounts(_protector).Load(_account.Id));
     }
 
+    [Fact]
+    public void Windows_seals_a_key_of_the_vault_file_and_not_its_megabytes()
+    {
+        var counting = new CountingProtector();
+        var payload = RandomNumberGenerator.GetBytes(300_000);
+
+        Assert.True(Accounts(counting).SaveCache(payload, _account.Id, TestCrypto.Key()));
+        Assert.Equal(payload, Accounts(counting).LoadCache(_account.Id, TestCrypto.Key()));
+
+        Assert.Equal(32, counting.LargestSealed);
+    }
+
+    [Fact]
+    public void A_vault_file_that_Windows_sealed_as_a_whole_opens_and_is_saved_anew()
+    {
+        Accounts(_protector).SaveCache(Utf8("payload"), _account.Id, TestCrypto.Key());
+        SealedFile.Write(Vault, SealedFile.Read(Vault, _protector)!, _protector);
+        Assert.StartsWith("VeyloSealed1", File.ReadAllText(Vault));
+
+        // Not with a key that does not open it.
+        Assert.Null(Accounts(_protector).LoadCache(_account.Id, TestCrypto.OrganizationKey()));
+        Assert.StartsWith("VeyloSealed1", File.ReadAllText(Vault));
+
+        Assert.Equal("payload", Encoding.UTF8.GetString(Accounts(_protector).LoadCache(_account.Id, TestCrypto.Key())!));
+        Assert.StartsWith("VeyloSealed2", File.ReadAllText(Vault));
+        Assert.Equal("payload", Encoding.UTF8.GetString(Accounts(_protector).LoadCache(_account.Id, TestCrypto.Key())!));
+
+        // It counts as sealed at the next start.
+        var once = File.ReadAllBytes(Vault);
+        SealedFile.SealPlainFiles(_folder.Path, _protector);
+        Assert.Equal(once, File.ReadAllBytes(Vault));
+    }
+
+    [Fact]
+    public void A_vault_file_changed_or_cut_anywhere_does_not_open()
+    {
+        Accounts(_protector).SaveCache(Utf8("payload"), _account.Id, TestCrypto.Key());
+        var file = File.ReadAllBytes(Vault);
+
+        // After the mark: without it the file counts as one of an earlier version.
+        for (var i = "VeyloSealed2\n".Length; i < file.Length; i++)
+        {
+            var changed = file.ToArray();
+            changed[i] ^= 0x80;
+            File.WriteAllBytes(Vault, changed);
+            Assert.Null(SealedFile.Read(Vault, _protector));
+            File.WriteAllBytes(Vault, file[..i]);
+            Assert.Null(SealedFile.Read(Vault, _protector));
+        }
+    }
+
+    private sealed class CountingProtector : IDataProtector
+    {
+        private readonly FakeProtector _inner = new();
+
+        public int LargestSealed { get; private set; }
+
+        public byte[] Protect(byte[] data)
+        {
+            LargestSealed = Math.Max(LargestSealed, data.Length);
+            return _inner.Protect(data);
+        }
+
+        public byte[]? Unprotect(byte[] data) => _inner.Unprotect(data);
+    }
+
     /// <summary>Windows that cannot seal, or that seals what it does not open again.</summary>
     private sealed class BrokenProtector(bool fails) : IDataProtector
     {
