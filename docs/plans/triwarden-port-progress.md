@@ -57,7 +57,7 @@ The decoder now avoids splitting each encrypted field into strings and copying B
 ### Project documents (user decision 2)
 
 - **`AGENTS.md`: the user said not to write anything to it** (2026-12-26). It is unchanged, so it still says that Veylo stores no secrets, saves nothing to disk and makes no network call, that texts are in English, and its folder table does not list the new projects. These contradict the plan from Phase 3 on (secrets and network), Phase 5 (disk) and Phase 6 (Vietnamese). Do not edit it without a new request.
-- **`README.md`: the user approved the new wording about secrets, disk, network and languages** (2026-12-26). Its lists are everything the finished port may connect to or write; anything else needs approval first.
+- **`README.md`: the user approved the new wording about secrets, disk, network and languages** (2026-12-26). Its lists are everything the finished port may connect to or write; anything else needs approval first. The lists are in `docs/PRIVACY.md` since 2026-12-28.
 
 ### Gates
 

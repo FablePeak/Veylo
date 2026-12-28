@@ -1,0 +1,35 @@
+# Install Veylo
+
+Download Veylo for 64-bit Windows 10 or 11 from the [releases](https://github.com/FablePeak/Veylo/releases):
+
+| File | For |
+| --- | --- |
+| `Veylo-…-win-x64-setup.exe` | Installs Veylo for your Windows user, without administrator rights |
+| `Veylo-…-win-x64.exe` | The program itself. Put it in a folder of your own and start it |
+| `Veylo-…-win-x64.zip` | The same program with the license and the notices |
+
+> [!NOTE]
+> The files are not signed, so Windows SmartScreen warns when you start one. Each has its SHA-256 beside it.
+
+Then sign in with your account on `bitwarden.com`, `bitwarden.eu` or your own server.
+
+**Try it without an account.** Start the program with `--demo` to look around in sample data. The demo makes no network call and writes no vault file.
+
+**Unlock with Windows Hello.** Turn it on for an account in Settings › Accounts. Keep your master password: you need it again if your Windows sign-in options change.
+
+**Updates.** Veylo looks for a new version once a day, which you can turn off in Settings › About. It installs one only when you press "Update and restart".
+
+**Uninstall.** Remove Veylo in Windows Settings › Apps. You are asked whether the vault copy, the settings and the saved sign-ins go too.
+
+> [!TIP]
+> Press <kbd>F1</kbd> for help and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> for every keyboard shortcut.
+
+## Browser extension
+
+The [extension](../extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It is not in any browser's store, so you load it yourself:
+
+1. Download `veylo-extension-…-chrome.zip` or `veylo-extension-…-firefox.zip` from the [releases](https://github.com/FablePeak/Veylo/releases), and load it as [its README](../extension/README.md#install-it) says.
+2. In Veylo, open Settings › Browser and turn on "Allow the browser extension".
+3. Press **Connect** next to your browser.
+
+The extension talks to Veylo on your computer only, through a pipe that only your Windows user can open. It suggests names and usernames; Veylo asks you before it fills or copies a secret, and can remember your answer for a time you set. Another program that runs as your Windows user can use the same connection: see [its limits](SECURITY.md#programs-running-as-your-user).
