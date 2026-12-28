@@ -34,6 +34,7 @@ public sealed partial class VietnameseText : AppText
 
     public override string WelcomeBack => "Chào mừng trở lại";
     public override string SignInSubtitle => "Đăng nhập vào kho Bitwarden hoặc Vaultwarden của bạn.";
+    public override string PasswordStaysHere => "Master password của bạn không bao giờ rời khỏi máy này.";
     public override string TwoStepTitle => "Đăng nhập hai bước";
     public override string TwoStepSubtitle => "Nhập mã 6 số từ ứng dụng xác thực.";
     public override string VerifyDeviceTitle => "Xác minh thiết bị này";
@@ -180,6 +181,12 @@ public sealed partial class VietnameseText : AppText
     public override string No => "Không";
 
     public override string General => "Chung";
+    public override string Appearance => "Hiển thị";
+    public override string WebsitesAndLogins => "Website và thông tin đăng nhập";
+    public override string StartAndBackground => "Khởi động và chạy nền";
+    public override string Locking => "Khoá";
+    public override string CopiesAndCapture => "Sao chép và chụp màn hình";
+    public override string SameAsSecurity(string time) => $"Theo mục Bảo mật: {time}";
     public override string Language => "Ngôn ngữ";
     public override string SystemLanguage => "Theo hệ thống";
     public override string ShowWebsiteIcons => "Hiện biểu tượng website";

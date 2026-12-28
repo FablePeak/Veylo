@@ -1,9 +1,8 @@
 @using AwAUI
 
 <div class="group">
-    <CheckBox Id="@("hello-" + AccountId)" IsChecked="@(Enabled || Editing)"
-              IsEnabled="@(!App.HelloBusy && (Enabled || App.IsUnlocked(AccountId)))"
-              IsCheckedChanged="Toggle">@T.UnlockHello</CheckBox>
+    <SettingSwitch Id="@("hello-" + AccountId)" Label="@T.UnlockHello" IsOn="@(Enabled || Editing)"
+                   IsDisabled="@(App.HelloBusy || (!Enabled && !App.IsUnlocked(AccountId)))" Changed="Toggle" />
     @if (Editing && App.IsUnlocked(AccountId))
     {
         <text class="hint">@T.HelloHelp</text>
@@ -33,11 +32,11 @@
 
     bool Enabled => App.IsHelloEnabled(AccountId);
 
-    void Toggle(bool? value)
+    void Toggle(bool value)
     {
         if (App.HelloBusy) return;
         Cancel();
-        if (value == true) _ = BeginAsync();
+        if (value) _ = BeginAsync();
         else if (Enabled) _ = ChangeAsync(false);
     }
 

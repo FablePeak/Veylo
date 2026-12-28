@@ -1,0 +1,27 @@
+@* One line of the settings that is on or off: its name and what it does on the left, the switch on the right. *@
+
+<div class="@(IsDisabled ? "setting switch off" : "setting switch")">
+    <div class="setting-text" @onclick="Toggle">
+        <text>@Label</text>
+        @if (Help is { Length: > 0 } help)
+        {
+            <text class="hint">@help</text>
+        }
+    </div>
+    <ToggleSwitch Id="@Id" AriaLabel="@Label" IsChecked="@IsOn" IsEnabled="@(!IsDisabled)" IsCheckedChanged="@(v => Changed(v))" />
+</div>
+
+@code {
+    public string Id { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string? Help { get; set; }
+    public bool IsOn { get; set; }
+    public bool IsDisabled { get; set; }
+    public Action<bool> Changed { get; set; } = null!;
+
+    // The name is part of the switch, as it is of a check box.
+    void Toggle()
+    {
+        if (!IsDisabled) Changed(!IsOn);
+    }
+}

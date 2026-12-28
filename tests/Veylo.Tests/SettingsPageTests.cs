@@ -49,7 +49,6 @@ public sealed class SettingsPageTests : IDisposable
     [InlineData(SettingsSection.Accounts, null)]
     [InlineData(SettingsSection.Security, "lock-after")]
     [InlineData(SettingsSection.Shortcuts, "hotkey-Palette")]
-    [InlineData(SettingsSection.Server, null)]
     [InlineData(SettingsSection.Browser, null)]
     [InlineData(SettingsSection.About, "about-version")]
     public void Every_page_of_settings_shows_its_own_controls(SettingsSection section, string? id)
@@ -65,6 +64,34 @@ public sealed class SettingsPageTests : IDisposable
 
         page.Click("settings-done");
         Assert.True(page.Has("settings"));
+    }
+
+    [Fact]
+    public void A_click_on_the_name_of_a_setting_turns_it_on_and_off()
+    {
+        var page = Page();
+        page.OpenSettings(SettingsSection.General);
+        var line = page.All().Single(e => e.HasClass("switch") && PageHost.Descendants(e).Any(child => child.Id == "keep-in-tray"));
+        var name = PageHost.Descendants(line).First(e => e.HasClass("setting-text"));
+        var before = page.App.KeepInTray;
+
+        page.Click(name);
+        Assert.Equal(!before, page.App.KeepInTray);
+        page.Click(name);
+        Assert.Equal(before, page.App.KeepInTray);
+        page.Click("keep-in-tray");
+        Assert.Equal(!before, page.App.KeepInTray);
+    }
+
+    [Fact]
+    public void Each_page_of_settings_is_listed_once()
+    {
+        var page = Page();
+        page.OpenSettings(SettingsSection.General);
+
+        Assert.Equal(
+            ["tab-General", "tab-Accounts", "tab-Security", "tab-Shortcuts", "tab-Browser", "tab-About"],
+            page.All().Where(e => e.Id?.StartsWith("tab-", StringComparison.Ordinal) == true).Select(e => e.Id));
     }
 
     [Fact]

@@ -1,8 +1,16 @@
 @using AwAUI.Platform
 @using System.Security.Cryptography.X509Certificates
-<div class="form">
-    <text class="section-title">@T.TrustedCertificates</text>
-    <text class="hint">@T.CertificatesHelp</text>
+<div class="group account" id="certificates">
+    <div class="setting">
+        <div class="setting-text">
+            <text class="section-title">@T.TrustedCertificates</text>
+            <text class="hint">@T.CertificatesHelp</text>
+        </div>
+        <Button Id="add-certificate" Class="with-icon" @onclick="AddCertificate">
+            <AppIcon Icon="IconName.Plus" />
+            <text>@T.AddCertificate</text>
+        </Button>
+    </div>
     @for (var i = 0; i < App.TrustedCertificates.Count; i++)
     {
         var index = i;
@@ -22,40 +30,15 @@
             </div>
         }
     }
-    <div class="row">
-        <Button Id="add-certificate" Class="with-icon" @onclick="AddCertificate">
-            <AppIcon Icon="IconName.Plus" />
-            <text>@T.AddCertificate</text>
-        </Button>
-    </div>
     @if (Problem.Length > 0)
     {
         <text class="warning" id="certificate-problem">@Problem</text>
-    }
-
-    @foreach (var account in App.Accounts)
-    {
-        <div @key="account.Id" class="group account">
-            <text class="section-title">@T.HeadersFor(account.Email)</text>
-            @if (Editing == account.Id)
-            {
-                <HeadersEditor Prefix="@(account.Id + "-")" Headers="@Loaded" Changed="SaveAsync" T="@T" />
-            }
-            else
-            {
-                <div class="row">
-                    <Button Id="@("headers-" + account.Id)" AriaLabel="@T.EditHeadersFor(account.Email)" @onclick="() => Edit(account.Id)">@T.ExtraHeaders</Button>
-                </div>
-            }
-        </div>
     }
 </div>
 
 @code {
     [State] int _removing = -1;
-    [State] string _editing = "";
     [State] string _problem = "";
-    [State] IReadOnlyList<CustomHeader> _loaded = [];
 
     public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
@@ -69,40 +52,6 @@
     {
         Removing = -1;
         App.RemoveCertificate(index);
-    }
-
-    void Edit(string accountId) => _ = EditAsync(accountId);
-
-    async Task EditAsync(string accountId)
-    {
-        try
-        {
-            Loaded = await App.HeadersAsync(accountId);
-            Editing = accountId;
-            Problem = "";
-        }
-        catch (Exception)
-        {
-            // The credential store can refuse; say so rather than show an empty list that saving would keep.
-            Problem = T.SecretStoreFailed;
-        }
-    }
-
-    async Task<bool> SaveAsync(IReadOnlyList<CustomHeader> headers)
-    {
-        try
-        {
-            var account = Editing;
-            if (!await App.SaveHeadersAsync(account, headers)) return false;
-            if (Editing == account) Loaded = headers;
-            Problem = "";
-            return true;
-        }
-        catch (Exception)
-        {
-            Problem = T.SecretStoreFailed;
-            return false;
-        }
     }
 
     void AddCertificate() => _ = AddCertificateAsync();

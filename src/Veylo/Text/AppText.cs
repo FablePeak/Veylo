@@ -39,6 +39,9 @@ public abstract partial class AppText
     // Signing in
     public abstract string WelcomeBack { get; }
     public abstract string SignInSubtitle { get; }
+
+    /// <summary>Under the name on the sign-in and unlock pages. Only a hash of the password is ever sent.</summary>
+    public abstract string PasswordStaysHere { get; }
     public abstract string TwoStepTitle { get; }
     public abstract string TwoStepSubtitle { get; }
     public abstract string VerifyDeviceTitle { get; }
@@ -177,6 +180,12 @@ public abstract partial class AppText
 
     // Settings
     public abstract string General { get; }
+    public abstract string Appearance { get; }
+    public abstract string WebsitesAndLogins { get; }
+    public abstract string StartAndBackground { get; }
+    public abstract string Locking { get; }
+    public abstract string CopiesAndCapture { get; }
+    public abstract string SameAsSecurity(string time);
     public abstract string Language { get; }
     public abstract string SystemLanguage { get; }
     public string EnglishLanguage => "English";

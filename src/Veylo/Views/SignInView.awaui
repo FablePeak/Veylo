@@ -1,145 +1,151 @@
 <div class="before-vault">
 <div class="centered">
     @{ _ = Revision.State.Value; }
-    <div class="card signin">
-        <AppMark />
-        <text class="title">@Title</text>
-        <text class="subtitle">@Subtitle</text>
-
-        @if (IsFirstStep)
-        {
-            <text class="label">@T.Server</text>
-            <ComboBox Id="server-kind" AriaLabel="@T.Server" ItemsSource="@Servers"
-                      SelectedIndex="@((int)SignIn.Kind)" SelectedIndexChanged="ChooseServer" />
-
-            @if (SignIn.Kind == ServerKind.SelfHosted)
-            {
-                <TextBox Id="server-url" AriaLabel="@T.ServerUrl" Watermark="https://vault.example.com"
-                         Text="@SignIn.ServerUrl" TextChanged="ServerUrlChanged" />
-                <text class="hint">@ServerStatusText</text>
-                <div class="row"><Button Id="custom-toggle" Class="link-button" @onclick="ToggleCustom">@T.CustomEnvironment</Button></div>
-                @if (ShowCustom)
-                {
-                    <text class="hint">@T.CustomEnvironmentHelp</text>
-                    <TextBox AriaLabel="@T.WebVaultUrl" Watermark="@T.WebVaultUrl" Text="@SignIn.WebVaultUrl"
-                             TextChanged="@(v => SignIn.WebVaultUrl = v)" />
-                    <TextBox AriaLabel="@T.ApiUrl" Watermark="@T.ApiUrl" Text="@SignIn.ApiUrl"
-                             TextChanged="@(v => SignIn.ApiUrl = v)" />
-                    <TextBox AriaLabel="@T.IdentityUrl" Watermark="@T.IdentityUrl" Text="@SignIn.IdentityUrl"
-                             TextChanged="@(v => SignIn.IdentityUrl = v)" />
-                    <TextBox AriaLabel="@T.IconsUrl" Watermark="@T.IconsUrl" Text="@SignIn.IconsUrl"
-                             TextChanged="@(v => SignIn.IconsUrl = v)" />
-                    <TextBox AriaLabel="@T.NotificationsUrl" Watermark="@T.NotificationsUrl" Text="@SignIn.NotificationsUrl"
-                             TextChanged="@(v => SignIn.NotificationsUrl = v)" />
-                }
-            }
-
-            @if (SignIn.Host is { } host)
-            {
-                @if (ShowHeaders || SignIn.Headers.Count > 0)
-                {
-                    <text class="label">@T.ExtraHeaders</text>
-                    @if (SignIn.Headers.Count > 0 && host != SignIn.HeadersHost)
-                    {
-                        <text class="warning">@T.HeadersNotSent(SignIn.HeadersHost ?? "")</text>
-                    }
-                    <HeadersEditor Headers="@SignIn.Headers" Changed="SetHeaders" T="@T" />
-                }
-                else
-                {
-                    <div class="row"><Button Id="show-headers" Class="link-button" @onclick="() => ShowHeaders = true">@T.ExtraHeaders</Button></div>
-                }
-            }
-
-            <text class="label">@T.Email</text>
-            <TextBox Id="email" AriaLabel="@T.Email" Watermark="you@example.com" Text="@SignIn.Email"
-                     TextChanged="@(v => SignIn.Email = v)" />
-        }
-
-        @if (NeedsPassword)
-        {
-            <div class="row field-label">
-                <text class="label">@T.MasterPassword</text>
-                <div class="spacer"></div>
+    <div class="card door">
+        <DoorSide T="@T" Look="@Look" Busy="@SignIn.IsBusy" Still="@App.ReduceMotion" />
+        <div @key="@Step" class="door-form" @onfocusin="EnterForm" @onfocusout="LeaveForm">
+            <div class="door-head">
+                <text class="title">@Title</text>
+                <text class="subtitle">@Subtitle</text>
+            </div>
+            <div class="door-fields">
                 @if (IsFirstStep)
                 {
-                    <Button Id="forgot" Class="link-button" @onclick="Hint">@T.ForgotPassword</Button>
+                    <text class="label">@T.Server</text>
+                    <ComboBox Id="server-kind" AriaLabel="@T.Server" ItemsSource="@Servers"
+                              SelectedIndex="@((int)SignIn.Kind)" SelectedIndexChanged="ChooseServer" />
+
+                    @if (SignIn.Kind == ServerKind.SelfHosted)
+                    {
+                        <TextBox Id="server-url" AriaLabel="@T.ServerUrl" Watermark="https://vault.example.com"
+                                 Text="@SignIn.ServerUrl" TextChanged="ServerUrlChanged" />
+                        <text class="hint">@ServerStatusText</text>
+                        <div class="row"><Button Id="custom-toggle" Class="link-button" @onclick="ToggleCustom">@T.CustomEnvironment</Button></div>
+                        @if (ShowCustom)
+                        {
+                            <text class="hint">@T.CustomEnvironmentHelp</text>
+                            <TextBox AriaLabel="@T.WebVaultUrl" Watermark="@T.WebVaultUrl" Text="@SignIn.WebVaultUrl"
+                                     TextChanged="@(v => SignIn.WebVaultUrl = v)" />
+                            <TextBox AriaLabel="@T.ApiUrl" Watermark="@T.ApiUrl" Text="@SignIn.ApiUrl"
+                                     TextChanged="@(v => SignIn.ApiUrl = v)" />
+                            <TextBox AriaLabel="@T.IdentityUrl" Watermark="@T.IdentityUrl" Text="@SignIn.IdentityUrl"
+                                     TextChanged="@(v => SignIn.IdentityUrl = v)" />
+                            <TextBox AriaLabel="@T.IconsUrl" Watermark="@T.IconsUrl" Text="@SignIn.IconsUrl"
+                                     TextChanged="@(v => SignIn.IconsUrl = v)" />
+                            <TextBox AriaLabel="@T.NotificationsUrl" Watermark="@T.NotificationsUrl" Text="@SignIn.NotificationsUrl"
+                                     TextChanged="@(v => SignIn.NotificationsUrl = v)" />
+                        }
+                    }
+
+                    @if (SignIn.Host is { } host)
+                    {
+                        @if (ShowHeaders || SignIn.Headers.Count > 0)
+                        {
+                            <text class="label">@T.ExtraHeaders</text>
+                            @if (SignIn.Headers.Count > 0 && host != SignIn.HeadersHost)
+                            {
+                                <text class="warning">@T.HeadersNotSent(SignIn.HeadersHost ?? "")</text>
+                            }
+                            <HeadersEditor Headers="@SignIn.Headers" Changed="SetHeaders" T="@T" />
+                        }
+                        else
+                        {
+                            <div class="row"><Button Id="show-headers" Class="link-button" @onclick="() => ShowHeaders = true">@T.ExtraHeaders</Button></div>
+                        }
+                    }
+
+                    <text class="label">@T.Email</text>
+                    <TextBox Id="email" AriaLabel="@T.Email" Watermark="you@example.com" Text="@SignIn.Email"
+                             TextChanged="@(v => SignIn.Email = v)" />
                 }
-            </div>
-            <TextBox Id="password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@SignIn.Password"
-                     TextChanged="@(v => SignIn.Password = v)" OnSubmit="@(_ => Submit())" />
-        }
-        else
-        {
-            <text class="label">@T.VerificationCode</text>
-            <TextBox Id="code" Class="code-box" AriaLabel="@T.VerificationCode" Text="@SignIn.Code"
-                     TextChanged="@(v => SignIn.Code = v)" OnSubmit="@(_ => Submit())" />
-            @if (Phase is AppPhase.DeviceVerification)
-            {
-                <div class="row"><Button Id="resend" Class="link-button" @onclick="Resend">@T.ResendCode</Button></div>
-            }
-        }
 
-        @if (SignIn.Error.Length > 0)
-        {
-            <InfoBar Severity="InfoBarSeverity.Error" Message="@SignIn.Error" IsOpen="true" IsClosable="false" />
-        }
-        @if (SignIn.Notice.Length > 0)
-        {
-            <InfoBar Severity="InfoBarSeverity.Informational" Message="@SignIn.Notice" IsOpen="true" IsClosable="false" />
-        }
-
-        <div class="submit-row">
-            <Button Id="submit" Class="wide" IsAccent="true" IsEnabled="@(!SignIn.IsBusy)" @onclick="Submit">@SubmitText</Button>
-            @if (SignIn.IsBusy)
-            {
-                <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
-            }
-        </div>
-
-        @if (IsFirstStep && SignIn.DevicePhrase is { } phrase)
-        {
-            <text class="label">@T.ApproveOnDevice</text>
-            <text class="hint">@T.CheckPhrase</text>
-            <text class="phrase">@string.Join("-", phrase)</text>
-            <div class="row">
-                <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
-                <div class="spacer"></div>
-                <Button Id="cancel-device" Class="quiet" @onclick="CancelWaiting">@T.Cancel</Button>
-            </div>
-        }
-        else if (IsFirstStep && SignIn.IsWaitingForBrowser)
-        {
-            <text class="hint">@T.SsoWaiting</text>
-            <Button Id="cancel-sso" Class="wide" @onclick="CancelWaiting">@T.Cancel</Button>
-        }
-        else if (IsFirstStep)
-        {
-            @if (SignIn.Kind == ServerKind.SelfHosted && App.Services.Sso is not null)
-            {
-                <text class="label">@T.SsoIdentifier</text>
-                <TextBox Id="sso-identifier" AriaLabel="@T.SsoIdentifier" Text="@SignIn.SsoIdentifier"
-                         TextChanged="@(v => SignIn.SsoIdentifier = v)" />
-                <text class="hint">@T.SsoIdentifierHelp</text>
-                <text class="hint">@T.SsoLinkNotice</text>
-                <Button Id="sso" Class="wide" IsEnabled="@(!SignIn.IsBusy)" @onclick="Sso">@T.LogInWithSso</Button>
-            }
-            <Button Id="device-login" Class="wide" IsEnabled="@(!SignIn.IsBusy)" @onclick="Device">@T.LogInWithDevice</Button>
-        }
-
-        @if (!IsFirstStep || App.Accounts.Count > 0)
-        {
-            <div class="card-foot">
-                @if (!IsFirstStep)
+                @if (NeedsPassword)
                 {
-                    <Button Id="back" Class="quiet" @onclick="GoBack">@T.Back</Button>
+                    <div class="row field-label">
+                        <text class="label">@T.MasterPassword</text>
+                        <div class="spacer"></div>
+                        @if (IsFirstStep)
+                        {
+                            <Button Id="forgot" Class="link-button" @onclick="Hint">@T.ForgotPassword</Button>
+                        }
+                    </div>
+                    <SecretBox Id="password" Label="@T.MasterPassword" Text="@SignIn.Password" TextChanged="SetPassword" Submit="Submit" Watched="Watch" T="@T" />
                 }
                 else
                 {
-                    <Button Id="cancel-add" Class="quiet" @onclick="CancelAdd">@T.Cancel</Button>
+                    <text class="label">@T.VerificationCode</text>
+                    <TextBox Id="code" Class="code-box" AriaLabel="@T.VerificationCode" Text="@SignIn.Code"
+                             TextChanged="@(v => SignIn.Code = v)" OnSubmit="@(_ => Submit())" />
+                    @if (Phase is AppPhase.DeviceVerification)
+                    {
+                        <div class="row"><Button Id="resend" Class="link-button" @onclick="Resend">@T.ResendCode</Button></div>
+                    }
+                }
+
+                @if (SignIn.Error.Length > 0)
+                {
+                    <InfoBar Severity="InfoBarSeverity.Error" Message="@SignIn.Error" IsOpen="true" IsClosable="false" />
+                }
+                @if (SignIn.Notice.Length > 0)
+                {
+                    <InfoBar Severity="InfoBarSeverity.Informational" Message="@SignIn.Notice" IsOpen="true" IsClosable="false" />
                 }
             </div>
-        }
+
+            <div class="door-foot">
+                <div class="submit-row">
+                    <Button Id="submit" Class="wide" IsAccent="true" IsEnabled="@(!SignIn.IsBusy)" @onclick="Submit">@SubmitText</Button>
+                    @if (SignIn.IsBusy)
+                    {
+                        <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
+                    }
+                </div>
+
+                @if (IsFirstStep && SignIn.DevicePhrase is { } phrase)
+                {
+                    <text class="label">@T.ApproveOnDevice</text>
+                    <text class="hint">@T.CheckPhrase</text>
+                    <text class="phrase">@string.Join("-", phrase)</text>
+                    <div class="row">
+                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                        <div class="spacer"></div>
+                        <Button Id="cancel-device" Class="quiet" @onclick="CancelWaiting">@T.Cancel</Button>
+                    </div>
+                }
+                else if (IsFirstStep && SignIn.IsWaitingForBrowser)
+                {
+                    <text class="hint">@T.SsoWaiting</text>
+                    <Button Id="cancel-sso" Class="wide" @onclick="CancelWaiting">@T.Cancel</Button>
+                }
+                else if (IsFirstStep)
+                {
+                    @if (SignIn.Kind == ServerKind.SelfHosted && App.Services.Sso is not null)
+                    {
+                        <text class="label">@T.SsoIdentifier</text>
+                        <TextBox Id="sso-identifier" AriaLabel="@T.SsoIdentifier" Text="@SignIn.SsoIdentifier"
+                                 TextChanged="@(v => SignIn.SsoIdentifier = v)" />
+                        <text class="hint">@T.SsoIdentifierHelp</text>
+                        <text class="hint">@T.SsoLinkNotice</text>
+                        <Button Id="sso" Class="wide" IsEnabled="@(!SignIn.IsBusy)" @onclick="Sso">@T.LogInWithSso</Button>
+                    }
+                    <Button Id="device-login" Class="wide" IsEnabled="@(!SignIn.IsBusy)" @onclick="Device">@T.LogInWithDevice</Button>
+                }
+
+                @if (!IsFirstStep || App.Accounts.Count > 0)
+                {
+                    <div class="card-foot">
+                        @if (!IsFirstStep)
+                        {
+                            <Button Id="back" Class="quiet" @onclick="GoBack">@T.Back</Button>
+                        }
+                        else
+                        {
+                            <Button Id="cancel-add" Class="quiet" @onclick="CancelAdd">@T.Cancel</Button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
     </div>
 </div>
 <div class="corner">
@@ -148,6 +154,11 @@
 </div>
 
 @code {
+    [State] bool _inForm;
+    [State] OwlLook? _atSecret;
+
+    OwlLook Look => NeedsPassword && AtSecret is { } look ? look : InForm ? OwlLook.Form : OwlLook.Ahead;
+
     Task<bool> SetHeaders(IReadOnlyList<CustomHeader> headers)
     {
         SignIn.SetHeaders(headers);
@@ -169,6 +180,15 @@
 
     bool IsFirstStep => Phase is AppPhase.Login or AppPhase.Vault;
     bool NeedsPassword => Phase is not (AppPhase.TwoFactor or AppPhase.DeviceVerification);
+
+    // A new step is a new form: it moves in again, and a password that was shown is hidden.
+    string Step => Phase switch
+    {
+        AppPhase.TwoFactor => "two-step",
+        AppPhase.DeviceVerification => "device",
+        AppPhase.SsoPassword => "sso-password",
+        _ => "first",
+    };
 
     string Title => Phase switch
     {
@@ -226,6 +246,10 @@
     }
 
     void ToggleCustom() => ShowCustom = !ShowCustom;
+    void SetPassword(string value) => SignIn.Password = value;
+    void EnterForm() => InForm = true;
+    void LeaveForm() => InForm = false;
+    void Watch(OwlLook? look) => AtSecret = look;
     void Submit() => _ = SignIn.SubmitAsync();
     void Resend() => _ = SignIn.ResendCodeAsync();
     void Sso() => _ = SignIn.SingleSignOnAsync();

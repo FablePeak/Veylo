@@ -3,6 +3,7 @@ using Veylo.Services;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using AwAUI;
 using AwAUI.Platform;
 using AwAUI.UI;
 using Veylo.Crypto;
@@ -10,6 +11,7 @@ using Veylo.Sessions;
 using Veylo.State;
 using Veylo.Vault;
 using Veylo.Vault.Tests;
+using Veylo.ViewModels;
 
 namespace Veylo.Tests;
 
@@ -43,7 +45,7 @@ public sealed class SignInPageTests : IDisposable
         _folder.Dispose();
     }
 
-    PageHost Open(TempAttachments? attachments = null)
+    PageHost Open(TempAttachments? attachments = null, bool motion = false)
     {
         var sessions = new SessionServices
         {
@@ -59,7 +61,7 @@ public sealed class SignInPageTests : IDisposable
             SystemCulture = CultureInfo.GetCultureInfo("en-US"),
         });
         app.Start();
-        return _page = new PageHost(app);
+        return _page = new PageHost(app, motion: motion);
     }
 
     [Fact]
@@ -411,6 +413,125 @@ public sealed class SignInPageTests : IDisposable
         Assert.Equal(0, icons.Count);
         Assert.Empty(page.App.Sources);
         Assert.Contains("Veylo is locked", page.Text);
+    }
+
+    [Theory]
+    [InlineData(false, "password")]
+    [InlineData(true, "unlock-password")]
+    public void The_eye_shows_the_master_password_and_hides_it_again(bool locked, string box)
+    {
+        if (locked) _store.Save(TestAccounts.Saved());
+        var page = Open();
+        string? Kind() => page.ById(box).GetAttribute("type");
+        string? Name() => page.ById(box + "-eye").GetAttribute("aria-label");
+
+        page.Type(box, "made up");
+        Assert.Equal("password", Kind());
+        Assert.Equal("Reveal Master password", Name(), ignoreCase: true);
+
+        page.Click(box + "-eye");
+        Assert.NotEqual("password", Kind());
+        Assert.Equal("Hide Master password", Name(), ignoreCase: true);
+
+        // The pointer leaves the focus in the box: typing goes on after what is there.
+        page.Window.TypeText(" more");
+        page.Settle();
+        Assert.Equal("made up more", page.ById(box).GetAttribute("value"));
+
+        page.Click(box + "-eye");
+        Assert.Equal("password", Kind());
+    }
+
+    [Fact]
+    public void A_password_that_was_shown_is_hidden_after_the_next_lock()
+    {
+        _store.Save(TestAccounts.Saved());
+        var page = Open();
+        page.Click("unlock-password-eye");
+        page.Type("unlock-password", SampleVault.Password);
+        page.Click("unlock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Vault);
+
+        page.Click("lock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Locked);
+
+        Assert.Equal("password", page.ById("unlock-password").GetAttribute("type"));
+    }
+
+    [Fact]
+    public void The_owl_closes_its_eyes_while_a_hidden_password_is_typed()
+    {
+        var page = Open();
+        // Closed, an eye is a thin line: the point above its middle is white.
+        bool EyesOpen()
+        {
+            var eye = page.All().First(e => e.HasClass("owl-eye")).GetBoundingClientRect();
+            return page.Window.Framebuffer!.GetPixel((int)(eye.X + eye.Width / 2), (int)eye.Y + 6).R < 0.5f;
+        }
+
+        page.ById("email").Focus();
+        page.Settle();
+        Assert.True(EyesOpen());
+
+        page.ById("password").Focus();
+        page.Settle();
+        Assert.False(EyesOpen());
+
+        page.Click("password-eye");
+        Assert.True(EyesOpen());
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void The_owl_moves_now_and_then_unless_motion_is_reduced(bool windowsAllows, bool appReduces, bool moves)
+    {
+        var page = Open(motion: windowsAllows);
+        if (appReduces)
+        {
+            page.OpenSettings(SettingsSection.General);
+            page.Click("reduce-motion");
+            page.Click("settings-done");
+        }
+
+        var owl = page.All().Single(e => e.HasClass("owl"));
+        bool Moving() => owl.HasClass("blink") || owl.HasClass("tilt") || owl.HasClass("glance");
+
+        page.Wait(TimeSpan.FromSeconds(4));
+        Assert.False(Moving());
+        page.Wait(TimeSpan.FromSeconds(1.5));
+        Assert.Equal(moves, Moving());
+        page.Wait(TimeSpan.FromSeconds(2));
+        Assert.False(Moving());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_owl_and_the_form_come_in_unless_motion_is_reduced(bool motion)
+    {
+        var page = Open(motion: motion);
+        var eye = page.All().First(e => e.HasClass("owl-eye")).GetBoundingClientRect();
+        var submit = page.ById("submit").GetBoundingClientRect();
+        HashSet<Color> eyes = [], buttons = [];
+        // The clock of the page is the real one, and the first page of a test run can take longer than the motion does.
+        // So the page is left and opened again, more than once if the computer is busy.
+        for (var visit = 0; visit < 5 && (eyes.Count < 2 || buttons.Count < 2); visit++)
+        {
+            page.Click("settings");
+            page.Click("settings-done");
+            for (var i = 0; i < 40; i++)
+            {
+                // The middle of an eye, and the button.
+                eyes.Add(page.Window.Framebuffer!.GetPixel((int)(eye.X + eye.Width / 2), (int)(eye.Y + eye.Height / 2)));
+                buttons.Add(page.Window.Framebuffer!.GetPixel((int)submit.X + 40, (int)(submit.Y + submit.Height / 2)));
+                page.Wait(TimeSpan.FromMilliseconds(16));
+            }
+        }
+
+        Assert.Equal(motion, eyes.Count > 1);
+        Assert.Equal(motion, buttons.Count > 1);
     }
 
     Reply Answer(Received request)

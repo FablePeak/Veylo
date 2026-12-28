@@ -176,7 +176,6 @@ public abstract partial class AppText
     public abstract string CertificateForOther { get; }
     public abstract string RemoveCertificateMessage(string subject);
     public abstract string ExtraHeaders { get; }
-    public abstract string HeadersFor(string email);
     public abstract string EditHeadersFor(string email);
     public abstract string HeadersHelp { get; }
     public abstract string HeaderName { get; }

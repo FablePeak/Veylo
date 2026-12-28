@@ -1,0 +1,63 @@
+@* The extra headers that are sent to the server of one account, for a proxy in front of it. *@
+
+<div class="group">
+    <div class="setting">
+        <div class="setting-text"><text>@T.ExtraHeaders</text></div>
+        @if (!Editing)
+        {
+            <Button Id="@("headers-" + AccountId)" AriaLabel="@T.EditHeadersFor(Email)" @onclick="Edit">@T.Change</Button>
+        }
+    </div>
+    @if (Editing)
+    {
+        <HeadersEditor Prefix="@(AccountId + "-")" Headers="@Loaded" Changed="SaveAsync" T="@T" />
+    }
+    @if (Failed)
+    {
+        <text class="warning">@T.SecretStoreFailed</text>
+    }
+</div>
+
+@code {
+    [State] bool _editing;
+    [State] bool _failed;
+    [State] IReadOnlyList<CustomHeader> _loaded = [];
+
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public string AccountId { get; set; } = "";
+    public string Email { get; set; } = "";
+
+    void Edit() => _ = EditAsync();
+
+    async Task EditAsync()
+    {
+        try
+        {
+            Loaded = await App.HeadersAsync(AccountId);
+            Editing = true;
+            Failed = false;
+        }
+        catch (Exception)
+        {
+            // The credential store can refuse; say so rather than show an empty list that saving would keep.
+            Failed = true;
+        }
+    }
+
+    async Task<bool> SaveAsync(IReadOnlyList<CustomHeader> headers)
+    {
+        try
+        {
+            if (!await App.SaveHeadersAsync(AccountId, headers)) return false;
+            Loaded = headers;
+            Failed = false;
+            return true;
+        }
+        catch (Exception)
+        {
+            Failed = true;
+            return false;
+        }
+    }
+}

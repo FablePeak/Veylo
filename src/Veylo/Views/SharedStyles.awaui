@@ -711,6 +711,16 @@
     .form > .section-title { margin-top: 8px; }
     .setting { display: flex; align-items: center; gap: 16px; min-height: 32px; }
     .setting-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+    /* Settings that belong together: lines of the same shape, with a thin rule between them. */
+    .rows { display: flex; flex-direction: column; margin-top: -4px; padding: 0 16px; border: 1px solid var(--aw-border); border-radius: 12px; }
+    .rows > .setting, .rows > .group > .setting { min-height: 44px; padding: 8px 0; }
+    .rows > .setting + .setting, .rows > .setting + .group, .rows > .group + .setting, .rows > .group + .group { border-top: 1px solid var(--aw-border); }
+    .rows > .group { gap: 6px; }
+    .rows > .group[role="group"] { padding: 10px 0; }
+    .rows > .warning { padding-bottom: 8px; }
+    .setting.off > .setting-text { opacity: 0.6; }
+    .setting > .aw-toggle-switch { flex-shrink: 0; }
+    .page-body > .record-title + .section-title { margin-top: 0; }
     .setting > .aw-combobox { flex-shrink: 0; width: 220px; }
     .ask { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background-color: var(--v-hover); }
     .aw-button.gone { display: none; }
@@ -718,8 +728,41 @@
     /* ---- before the vault ---- */
     .before-vault { position: relative; height: 100%; }
     .corner { position: absolute; top: 12px; right: 12px; }
-    .card.signin > .app-mark { margin-bottom: 4px; }
-    .card.signin > .label, .card.signin > .field-label { margin-bottom: -6px; }
+    /* A card in two halves: the owl on one, the form on the other. */
+    .card.door { flex-direction: row; align-items: stretch; gap: 0; width: 820px; min-height: 480px; padding: 0; overflow: hidden; }
+    .door-side {
+        display: flex; flex-direction: column; flex-shrink: 0; align-items: center; justify-content: center; width: 340px; padding: 32px;
+        border-right: 1px solid var(--v-panel-edge);
+        background-image: linear-gradient(155deg, var(--v-tile-4), var(--v-tile-1) 58%, var(--v-tile-2));
+    }
+    /* In the smallest window the button in the corner keeps its place beside the card. */
+    @media (max-width: 920px) { .card.door { width: 772px; } .door-side { width: 292px; } }
+    .door-name { margin-top: 28px; font-size: 28px; line-height: 36px; font-weight: 700; }
+    .door-line { max-width: 230px; margin-top: 6px; text-align: center; color: var(--aw-text-muted); }
+    .door-form { display: flex; flex-direction: column; flex: 1; justify-content: center; gap: 18px; min-width: 0; padding: 36px 40px; }
+    .door-head { display: flex; flex-direction: column; gap: 4px; }
+    .door-head > .title { font-size: 24px; line-height: 32px; }
+    .door-fields { display: flex; flex-direction: column; gap: 12px; }
+    .door-fields > .label, .door-fields > .field-label { margin-bottom: -6px; }
+    .door-foot { display: flex; flex-direction: column; gap: 10px; }
+    .door-foot > .submit-row > .aw-button, .door-foot > .aw-button.wide { min-height: 36px; border-radius: 18px; }
+    .door-form .aw-textbox, .door-form .aw-combobox { min-height: 36px; }
+    .secret { display: flex; flex-direction: column; }
+    .aw-textbox > [part="trailing"] > .eye { display: flex; }
+
+    /* The owl in layers, so that its eyes and its head can move on their own. The eyes stand where the mark has them. */
+    .owl-stage { position: relative; display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 220px; height: 220px; }
+    .halos, .owl-head { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+    .halo { position: absolute; top: 25px; left: 25px; width: 170px; height: 170px; border: 1px solid var(--v-panel-edge); border-radius: 50%; background-color: var(--v-panel); }
+    .halo.wide { top: 0; left: 0; width: 220px; height: 220px; }
+    .owl { position: relative; width: 112px; height: 112px; }
+    .owl-face { position: absolute; top: 0; left: 0; width: 112px; height: 112px; }
+    .owl-eyes { position: absolute; top: 0; left: 0; width: 112px; height: 112px; transition: transform 260ms var(--v-ease); }
+    .owl-eye { position: absolute; top: 42.9px; left: 28.9px; width: 17.5px; height: 17.5px; border-radius: 50%; background-color: #311B22; transition: transform 160ms var(--v-ease); }
+    .owl-eye.right { left: 65.6px; }
+    .to-form .owl-eyes, .away .owl-eyes, .to-password .owl-eyes { transform: translate(3px, 2px); }
+    .away .owl-eye { transform: scaleY(0.14); }
+    .to-password .owl-eye { transform: scale(1.18); }
     .aw-button.wide { width: 100%; justify-content: center; }
     .submit-row { position: relative; display: flex; flex-direction: column; }
     .submit-row > .busy { position: absolute; top: 7px; right: -26px; }
@@ -810,6 +853,24 @@
     .record { animation: v-record 200ms var(--v-ease); }
     .page-in { animation: v-fade 180ms ease-out; }
 
+    /* Before the vault: the owl lands, then the form comes in from top to bottom. */
+    .halos { animation: v-halo 700ms var(--v-ease) both; }
+    .owl { animation: v-owl-in 620ms var(--v-spring) both; }
+    .owl.tilt .owl-head { animation: v-owl-tilt 900ms ease-in-out; }
+    .owl.blink .owl-eye { animation: v-blink 220ms ease-in-out; }
+    .owl.glance .owl-eyes { animation: v-glance 950ms ease-in-out; }
+    .door-name { animation: v-rise 320ms var(--v-ease) 160ms both; }
+    .door-line { animation: v-rise 320ms var(--v-ease) 220ms both; }
+    .door-head { animation: v-rise 320ms var(--v-ease) 80ms both; }
+    .door-fields { animation: v-rise 320ms var(--v-ease) 140ms both; }
+    .door-foot { animation: v-rise 320ms var(--v-ease) 200ms both; }
+    .door .aw-infobar { animation: v-rise 220ms var(--v-ease); }
+    .door .aw-infobar[data-severity="error"] { animation: v-shake 360ms ease-out; }
+    .door-side.busy .halo { animation: v-pulse 1400ms ease-in-out infinite; }
+    .door-side.busy .halo.wide { animation-delay: 180ms; }
+    .door-side.busy .owl-eyes { animation: v-glance 1400ms ease-in-out infinite; }
+    .eye .icon-button.open .app-icon { animation: v-tick 260ms var(--v-spring); }
+
     @keyframes v-fade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes v-fade-out { from { opacity: 1; } to { opacity: 0; } }
     @keyframes v-pop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0px) scale(1); } }
@@ -820,10 +881,19 @@
     @keyframes v-toast-out { from { opacity: 1; transform: translateX(-50%) translateY(0px); } to { opacity: 0; transform: translateX(-50%) translateY(10px); } }
     @keyframes v-record { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0px); } }
     @keyframes v-tick { from { transform: scale(0.5); } to { transform: scale(1); } }
+    @keyframes v-halo { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+    @keyframes v-owl-in { from { opacity: 0; transform: translateY(-18px) scale(0.6) rotate(-10deg); } to { opacity: 1; transform: translateY(0px) scale(1) rotate(0deg); } }
+    @keyframes v-owl-tilt { 0% { transform: rotate(0deg); } 30% { transform: rotate(-9deg); } 70% { transform: rotate(7deg); } 100% { transform: rotate(0deg); } }
+    @keyframes v-blink { 0% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } 100% { transform: scaleY(1); } }
+    @keyframes v-glance { 0% { transform: translateX(0px); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } 100% { transform: translateX(0px); } }
+    @keyframes v-pulse { 0% { transform: scale(1); } 50% { transform: scale(1.07); } 100% { transform: scale(1); } }
+    @keyframes v-shake { 0% { transform: translateX(0px); } 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-3px); } 100% { transform: translateX(0px); } }
 
     @media (prefers-reduced-motion: reduce) {
-        .aw-button, .aw-datagrid-column-header[data-sortable="true"] { transition: none; }
+        .aw-button, .aw-datagrid-column-header[data-sortable="true"], .owl-eyes, .owl-eye { transition: none; }
         .aw-button:active, .aw-button.icon-button:active { transform: none; }
+        .halos, .owl, .owl.tilt .owl-head, .owl.blink .owl-eye, .owl.glance .owl-eyes, .door-side.busy .halo, .door-side.busy .halo.wide, .door-side.busy .owl-eyes, .door-name, .door-line, .door-head, .door-fields, .door-foot,
+        .door .aw-infobar, .door .aw-infobar[data-severity="error"], .eye .icon-button.open .app-icon,
         .overlay, .dialog, .toast, .card, .notice, .suggestions, .record, .page-in, .aw-button.icon-button.done .app-icon, .aw-progress-ring[data-indeterminate], .aw-combobox-popup[data-state="open"], .aw-menu-content, .aw-menu-flyout-content, .aw-popup[part="content"], .aw-tooltip[part="content"] {
             animation: none;
         }

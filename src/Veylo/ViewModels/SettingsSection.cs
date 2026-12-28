@@ -7,7 +7,6 @@ public enum SettingsSection
     Accounts,
     Security,
     Shortcuts,
-    Server,
     Browser,
     About,
     Help,

@@ -7,9 +7,9 @@
         <div class="group">
             <text class="record-title">@T.AppName</text>
             <text class="hint">@T.AboutTagline</text>
+            <text id="about-version" class="hint">@T.VersionNumber(AppVersion.Current.ToString())</text>
         </div>
     </div>
-    <text id="about-version">@T.VersionNumber(AppVersion.Current.ToString())</text>
     <div class="group update-block" id="update">
         @if (App.CanUpdate)
         {
@@ -36,10 +36,7 @@
                     <Button Id="update-page" Class="quiet" @onclick="OpenReleases">@T.DownloadPage</Button>
                 }
             </div>
-            <CheckBox Id="update-daily" IsChecked="@App.ChecksForUpdates" IsCheckedChanged="@(v => App.SetChecksForUpdates(v == true))">
-                @T.CheckForUpdatesDaily
-            </CheckBox>
-            <text class="hint check-help">@T.CheckForUpdatesHelp</text>
+            <SettingSwitch Id="update-daily" Label="@T.CheckForUpdatesDaily" Help="@T.CheckForUpdatesHelp" IsOn="@App.ChecksForUpdates" Changed="App.SetChecksForUpdates" />
         }
         else
         {
@@ -54,7 +51,6 @@
     <text class="hint">@T.NoticesLine</text>
     <div class="row">
         <Button Id="about-help" @onclick="OnHelp">@T.Help</Button>
-        <Button Id="about-shortcuts" @onclick="OnShortcuts">@T.ShowShortcuts</Button>
         <Button Id="about-source" Class="quiet" @onclick="OpenSource">@T.SourceCode</Button>
     </div>
 </div>
@@ -65,7 +61,6 @@
     public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
     public Action OnHelp { get; set; } = null!;
-    public Action OnShortcuts { get; set; } = null!;
 
     // The parent's revision, so that a change of the update draws this again.
     public int Version { get; set; }

@@ -30,6 +30,7 @@ public sealed partial class EnglishText : AppText
 
     public override string WelcomeBack => "Welcome back";
     public override string SignInSubtitle => "Sign in to your Bitwarden or Vaultwarden vault.";
+    public override string PasswordStaysHere => "Your master password never leaves this computer.";
     public override string TwoStepTitle => "Two-step verification";
     public override string TwoStepSubtitle => "Enter the 6-digit code from your authenticator app.";
     public override string VerifyDeviceTitle => "Verify this device";
@@ -175,6 +176,12 @@ public sealed partial class EnglishText : AppText
     public override string No => "No";
 
     public override string General => "General";
+    public override string Appearance => "Appearance";
+    public override string WebsitesAndLogins => "Websites and logins";
+    public override string StartAndBackground => "Start and background";
+    public override string Locking => "Locking";
+    public override string CopiesAndCapture => "Copies and screen capture";
+    public override string SameAsSecurity(string time) => $"As in Security: {time}";
     public override string Language => "Language";
     public override string SystemLanguage => "System";
     public override string ShowWebsiteIcons => "Show website icons";

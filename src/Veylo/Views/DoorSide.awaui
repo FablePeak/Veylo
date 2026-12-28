@@ -1,0 +1,78 @@
+@using AwAUI
+@using AwAUI.Platform
+@* The side of the sign-in and unlock pages with the owl. It looks where Look says, and now and then it blinks or tilts
+   its head. *@
+
+<div class="@Side">
+    <div class="owl-stage" aria-hidden="true">
+        <div class="halos">
+            <div class="halo wide"></div>
+            <div class="halo"></div>
+        </div>
+        <div class="@OwlClass">
+            <div class="owl-head">
+                <svg class="owl-face" viewBox="0 0 256 256">
+                    <path fill="#E95639" d="M16 24Q76 28 128 64Q180 28 240 24V112C240 177 195 216 128 232C61 216 16 177 16 112Z"/>
+                    <path fill="#FFFFFF" d="M128 113C110 84 79 72 46 72V103C46 142 73 163 102 163L128 189L154 163C183 163 210 142 210 103V72C177 72 146 84 128 113Z"/>
+                </svg>
+                <div class="owl-eyes">
+                    <div class="owl-eye"></div>
+                    <div class="owl-eye right"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <text class="door-name">Veylo</text>
+    <text class="door-line">@T.PasswordStaysHere</text>
+</div>
+
+@code {
+    static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan Moving = TimeSpan.FromSeconds(1);
+
+    // One move, then a pause: the page can stay open for hours and should not be drawn all that time.
+    static readonly string[] Moves = ["owl blink", "owl tilt", "owl blink", "owl glance"];
+
+    IDisposable? _timer;
+    int _next;
+    [State] string _owlClass = "owl";
+
+    public AppText T { get; set; } = null!;
+
+    public OwlLook Look { get; set; }
+
+    /// <summary>While the password is checked, the owl looks around and the rings around it move.</summary>
+    public bool Busy { get; set; }
+
+    /// <summary>The app's own setting for less motion. The one of Windows is read here.</summary>
+    public bool Still { get; set; }
+
+    string Side => (Look, Busy) switch
+    {
+        (_, true) => "door-side busy",
+        (OwlLook.Form, _) => "door-side to-form",
+        (OwlLook.Away, _) => "door-side away",
+        (OwlLook.Password, _) => "door-side to-password",
+        _ => "door-side",
+    };
+
+    protected override void OnMount() => Rest();
+
+    protected override void OnUnmount() => _timer?.Dispose();
+
+    void Rest()
+    {
+        OwlClass = "owl";
+        _timer = Root?.Clock?.Schedule(Pause, Move);
+    }
+
+    void Move()
+    {
+        if (Look is OwlLook.Ahead && !Busy && !Still && Platform.Get<IReducedMotionPreference>() is not { PrefersReducedMotion: true })
+        {
+            OwlClass = Moves[_next++ % Moves.Length];
+        }
+
+        _timer = Root?.Clock?.Schedule(Moving, Rest);
+    }
+}

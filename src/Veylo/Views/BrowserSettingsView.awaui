@@ -1,23 +1,18 @@
 @using Veylo.Updates
 
-<CheckBox Id="browser-enabled" IsChecked="@App.BrowserEnabled" IsCheckedChanged="@(v => App.SetBrowserEnabled(v == true))">
-    @T.BrowserAllow
-</CheckBox>
-<text class="hint check-help">@T.BrowserHint</text>
-@if (App.BrowserEnabled)
-{
-    <CheckBox Id="browser-auto-show" IsChecked="@App.BrowserAutoShow" IsCheckedChanged="@(v => App.SetBrowserAutoShow(v == true))">
-        @T.BrowserAutoShowLabel
-    </CheckBox>
-    <CheckBox Id="browser-copy-totp" IsChecked="@App.BrowserCopyTotp" IsCheckedChanged="@(v => App.SetBrowserCopyTotp(v == true))">
-        @T.BrowserCopyTotpLabel
-    </CheckBox>
-    <div class="setting">
-        <div class="setting-text"><text>@T.BrowserAskLabel</text></div>
-        <ComboBox Id="browser-approval-time" AriaLabel="@T.BrowserAskLabel" ItemsSource="@Times"
-                  SelectedIndex="@Math.Max(0, Array.IndexOf(Seconds, App.BrowserApprovalSeconds))" SelectedIndexChanged="ChooseTime" />
-    </div>
-}
+<div class="rows">
+    <SettingSwitch Id="browser-enabled" Label="@T.BrowserAllow" Help="@T.BrowserHint" IsOn="@App.BrowserEnabled" Changed="App.SetBrowserEnabled" />
+    @if (App.BrowserEnabled)
+    {
+        <SettingSwitch Id="browser-auto-show" Label="@T.BrowserAutoShowLabel" IsOn="@App.BrowserAutoShow" Changed="App.SetBrowserAutoShow" />
+        <SettingSwitch Id="browser-copy-totp" Label="@T.BrowserCopyTotpLabel" IsOn="@App.BrowserCopyTotp" Changed="App.SetBrowserCopyTotp" />
+        <div class="setting">
+            <div class="setting-text"><text>@T.BrowserAskLabel</text></div>
+            <ComboBox Id="browser-approval-time" AriaLabel="@T.BrowserAskLabel" ItemsSource="@Times"
+                      SelectedIndex="@Math.Max(0, Array.IndexOf(Seconds, App.BrowserApprovalSeconds))" SelectedIndexChanged="ChooseTime" />
+        </div>
+    }
+</div>
 @if (App.BrowserChannelTaken)
 {
     <text class="warning" id="browser-taken">@T.BrowserPipeTaken</text>

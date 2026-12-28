@@ -788,11 +788,32 @@ public sealed class AccountTests : IDisposable
 
         Assert.True(page.App.AddCertificate(Certificate()));
         Assert.Single(new SettingsStore(_folder.Path, new FakeProtector()).Load().TrustedCertificates);
-        page.OpenSettings(SettingsSection.Server);
+        page.OpenSettings(SettingsSection.Accounts);
         page.WaitFor(() => page.Has("add-certificate"));
 
         page.App.RemoveCertificate(0);
         Assert.Empty(new SettingsStore(_folder.Path, new FakeProtector()).Load().TrustedCertificates);
+    }
+
+    [Fact]
+    public async Task An_account_follows_the_lock_time_of_the_app_until_it_gets_its_own()
+    {
+        var page = await Connected();
+        page.OpenSettings(SettingsSection.Accounts);
+        Assert.False(page.Has("account-lock-after-" + _account.Id));
+        Assert.Contains("As in Security: 15 minutes", page.Text);
+
+        page.Click("own-times-" + _account.Id);
+        Assert.True(page.Has("account-lock-after-" + _account.Id));
+        Assert.True(page.Has("account-timed-out-" + _account.Id));
+
+        // Not set to anything: folded again. Set: it shows at once.
+        page.Click("tab-General");
+        page.Click("tab-Accounts");
+        Assert.False(page.Has("account-lock-after-" + _account.Id));
+        page.App.SetAccountTimeouts(_account.Id, 5, null);
+        page.Settle();
+        Assert.True(page.Has("account-lock-after-" + _account.Id));
     }
 
     [Fact]
@@ -801,7 +822,7 @@ public sealed class AccountTests : IDisposable
         var page = await Connected();
         page.App.AddCertificate(Certificate());
         Finish(page, page.App.SaveHeadersAsync(_account.Id, [new CustomHeader("X-Proxy", "made-up-secret")]));
-        page.OpenSettings(SettingsSection.Server);
+        page.OpenSettings(SettingsSection.Accounts);
         page.WaitFor(() => page.Has("add-certificate"));
 
         page.Click(Button(page, "Remove CN=Made-up CA"));
@@ -827,7 +848,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_header_or_certificate_shows_at_once_while_the_server_does_not_answer()
     {
         var page = await Connected();
-        page.OpenSettings(SettingsSection.Server);
+        page.OpenSettings(SettingsSection.Accounts);
         page.WaitFor(() => page.Has("add-certificate"));
         page.Click("headers-" + _account.Id);
         page.WaitFor(() => page.Has(_account.Id + "-header-name"));
@@ -859,7 +880,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_header_that_is_not_kept_stays_typed()
     {
         var page = await Connected();
-        page.OpenSettings(SettingsSection.Server);
+        page.OpenSettings(SettingsSection.Accounts);
         page.WaitFor(() => page.Has("add-certificate"));
         page.Click("headers-" + _account.Id);
         page.WaitFor(() => page.Has(_account.Id + "-header-name"));

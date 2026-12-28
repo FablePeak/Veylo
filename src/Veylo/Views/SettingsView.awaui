@@ -33,73 +33,59 @@ else
     </div>
     <div class="page-scroll">
     <div class="panel page-body">
-        <text class="record-title">@TabName(Section)</text>
+        @if (Section != SettingsSection.About)
+        {
+            <text class="record-title">@TabName(Section)</text>
+        }
 
         @if (Section == SettingsSection.General)
         {
-        <div class="setting">
-            <div class="setting-text"><text>@T.Language</text></div>
-            <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
-                      SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
-        </div>
-
-        <div class="setting">
-            <div class="setting-text"><text>@T.Theme</text></div>
-            <div class="row segments" role="group" aria-label="@T.Theme">
-                @foreach (var theme in Themes)
-                {
-                    <Button @key="theme" Id="@("theme-" + theme)" Class="@(App.Theme == theme ? "on" : "")" @onclick="() => App.SetTheme(theme)">
-                        <AppIcon Icon="@ThemeIcon(theme)" />
-                        <text>@ThemeName(theme)</text>
-                    </Button>
-                }
+        <text class="section-title">@T.Appearance</text>
+        <div class="rows">
+            <div class="setting">
+                <div class="setting-text"><text>@T.Language</text></div>
+                <ComboBox Id="language" AriaLabel="@T.Language" ItemsSource="@Languages"
+                          SelectedIndex="@LanguageIndex" SelectedIndexChanged="ChooseLanguage" />
             </div>
+            <div class="setting">
+                <div class="setting-text"><text>@T.Theme</text></div>
+                <div class="row segments" role="group" aria-label="@T.Theme">
+                    @foreach (var theme in Themes)
+                    {
+                        <Button @key="theme" Id="@("theme-" + theme)" Class="@(App.Theme == theme ? "on" : "")" @onclick="() => App.SetTheme(theme)">
+                            <AppIcon Icon="@ThemeIcon(theme)" />
+                            <text>@ThemeName(theme)</text>
+                        </Button>
+                    }
+                </div>
+            </div>
+            <SettingSwitch Id="reduce-motion" Label="@T.ReduceMotion" Help="@T.ReduceMotionHelp" IsOn="@App.ReduceMotion" Changed="App.SetReduceMotion" />
+            <SettingSwitch Id="reduce-transparency" Label="@T.ReduceTransparency" Help="@T.ReduceTransparencyHelp"
+                           IsOn="@App.ReduceTransparency" Changed="App.SetReduceTransparency" />
         </div>
 
-        <CheckBox Id="website-icons" IsChecked="@App.ShowWebsiteIcons"
-                  IsCheckedChanged="@(v => App.SetWebsiteIcons(v == true))">
-            @T.ShowWebsiteIcons
-        </CheckBox>
-        <text class="hint check-help">@T.WebsiteIconsHelp</text>
-
-        <CheckBox Id="site-only" IsChecked="@App.NewItemSiteOnly" IsCheckedChanged="@(v => App.SetNewItemSiteOnly(v == true))">
-            @T.NewItemSiteOnly
-        </CheckBox>
-
-        @if (App.Services.OpenPage is not null)
-        {
-            <CheckBox Id="match-open-page" IsChecked="@App.MatchOpenPage" IsCheckedChanged="@(v => App.SetMatchOpenPage(v == true))">
-                @T.MatchOpenPage
-            </CheckBox>
-            <text class="hint check-help">@T.MatchOpenPageHelp</text>
-        }
-
-        <CheckBox Id="keep-in-tray" IsChecked="@App.KeepInTray" IsCheckedChanged="@(v => App.SetKeepInTray(v == true))">
-            @T.KeepInTray
-        </CheckBox>
-        <text class="hint check-help">@T.KeepInTrayHelp</text>
-
-        @if (App.Services.StartAtLogin is not null)
-        {
-            <CheckBox Id="open-at-login" IsChecked="@App.OpensAtLogin" IsCheckedChanged="@(v => SetOpenAtLogin(v == true))">
-                @T.OpenAtLogin
-            </CheckBox>
-            @if (LoginFailed)
+        <text class="section-title">@T.WebsitesAndLogins</text>
+        <div class="rows">
+            <SettingSwitch Id="website-icons" Label="@T.ShowWebsiteIcons" Help="@T.WebsiteIconsHelp" IsOn="@App.ShowWebsiteIcons" Changed="App.SetWebsiteIcons" />
+            <SettingSwitch Id="site-only" Label="@T.NewItemSiteOnly" IsOn="@App.NewItemSiteOnly" Changed="App.SetNewItemSiteOnly" />
+            @if (App.Services.OpenPage is not null)
             {
-                <text class="warning">@T.OpenAtLoginFailed</text>
+                <SettingSwitch Id="match-open-page" Label="@T.MatchOpenPage" Help="@T.MatchOpenPageHelp" IsOn="@App.MatchOpenPage" Changed="App.SetMatchOpenPage" />
             }
-        }
+        </div>
 
-        <CheckBox Id="reduce-motion" IsChecked="@App.ReduceMotion" IsCheckedChanged="@(v => App.SetReduceMotion(v == true))">
-            @T.ReduceMotion
-        </CheckBox>
-        <text class="hint check-help">@T.ReduceMotionHelp</text>
-
-        <CheckBox Id="reduce-transparency" IsChecked="@App.ReduceTransparency"
-                  IsCheckedChanged="@(v => App.SetReduceTransparency(v == true))">
-            @T.ReduceTransparency
-        </CheckBox>
-        <text class="hint check-help">@T.ReduceTransparencyHelp</text>
+        <text class="section-title">@T.StartAndBackground</text>
+        <div class="rows">
+            @if (App.Services.StartAtLogin is not null)
+            {
+                <SettingSwitch Id="open-at-login" Label="@T.OpenAtLogin" IsOn="@App.OpensAtLogin" Changed="SetOpenAtLogin" />
+                @if (LoginFailed)
+                {
+                    <text class="warning">@T.OpenAtLoginFailed</text>
+                }
+            }
+            <SettingSwitch Id="keep-in-tray" Label="@T.KeepInTray" Help="@T.KeepInTrayHelp" IsOn="@App.KeepInTray" Changed="App.SetKeepInTray" />
+        </div>
 
         @if (App.Phase is AppPhase.Vault)
         {
@@ -127,34 +113,33 @@ else
 
         @if (Section == SettingsSection.Security)
         {
-        <div class="setting">
-            <div class="setting-text"><text>@T.LockAfterInactivity</text></div>
-            <ComboBox Id="lock-after" AriaLabel="@T.LockAfterInactivity" ItemsSource="@Times"
-                      SelectedIndex="@Array.IndexOf(Minutes, App.AutoLockMinutes)" SelectedIndexChanged="ChooseMinutes" />
-        </div>
-        <div class="setting">
-            <div class="setting-text"><text>@T.WhenTimedOut</text></div>
-            <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" IsEnabled="@(App.AutoLockMinutes > 0)"
-                      SelectedIndex="@((int)App.TimeoutAction)" SelectedIndexChanged="ChooseAction" />
-        </div>
-        <CheckBox Id="lock-on-sleep" IsChecked="@App.LockOnSleep" IsCheckedChanged="@(v => App.SetLockOnSleep(v == true))">
-            @T.LockOnSleep
-        </CheckBox>
-
-        <div class="setting">
-            <div class="setting-text">
-                <text>@T.ClearCopiedAfter</text>
-                <text class="hint">@T.ClipboardHelp</text>
+        <text class="section-title">@T.Locking</text>
+        <div class="rows">
+            <div class="setting">
+                <div class="setting-text"><text>@T.LockAfterInactivity</text></div>
+                <ComboBox Id="lock-after" AriaLabel="@T.LockAfterInactivity" ItemsSource="@Times"
+                          SelectedIndex="@Array.IndexOf(Minutes, App.AutoLockMinutes)" SelectedIndexChanged="ChooseMinutes" />
             </div>
-            <ComboBox Id="clear-after" AriaLabel="@T.ClearCopiedAfter" ItemsSource="@ClipboardTimes"
-                      SelectedIndex="@Array.IndexOf(ClipboardSeconds, App.ClipboardSeconds)" SelectedIndexChanged="ChooseSeconds" />
+            <div class="setting">
+                <div class="setting-text"><text>@T.WhenTimedOut</text></div>
+                <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" IsEnabled="@(App.AutoLockMinutes > 0)"
+                          SelectedIndex="@((int)App.TimeoutAction)" SelectedIndexChanged="ChooseAction" />
+            </div>
+            <SettingSwitch Id="lock-on-sleep" Label="@T.LockOnSleep" IsOn="@App.LockOnSleep" Changed="App.SetLockOnSleep" />
         </div>
 
-        <CheckBox Id="hide-capture" IsChecked="@App.HideFromCapture"
-                  IsCheckedChanged="@(v => App.SetHideFromCapture(v == true))">
-            @T.HideFromCapture
-        </CheckBox>
-        <text class="hint check-help">@T.HideFromCaptureHelp</text>
+        <text class="section-title">@T.CopiesAndCapture</text>
+        <div class="rows">
+            <div class="setting">
+                <div class="setting-text">
+                    <text>@T.ClearCopiedAfter</text>
+                    <text class="hint">@T.ClipboardHelp</text>
+                </div>
+                <ComboBox Id="clear-after" AriaLabel="@T.ClearCopiedAfter" ItemsSource="@ClipboardTimes"
+                          SelectedIndex="@Array.IndexOf(ClipboardSeconds, App.ClipboardSeconds)" SelectedIndexChanged="ChooseSeconds" />
+            </div>
+            <SettingSwitch Id="hide-capture" Label="@T.HideFromCapture" Help="@T.HideFromCaptureHelp" IsOn="@App.HideFromCapture" Changed="App.SetHideFromCapture" />
+        </div>
         }
 
         @if (Section == SettingsSection.Accounts)
@@ -170,8 +155,14 @@ else
                 <div @key="account.Id" class="group account">
                     <div class="row">
                         <text class="section-title grow">@account.Email</text>
+                        <Button Id="@("account-page-" + account.Id)" AriaLabel="@T.ManageAccountNamed(account.Email)"
+                                IsEnabled="@(App.IsUnlocked(account.Id))" @onclick="() => AccountPage = account.Id">@T.ManageAccount</Button>
                         <Button Class="quiet danger" AriaLabel="@T.LogOutQuestion(account.Email)" @onclick="() => Leaving = account.Id">@T.LogOut</Button>
                     </div>
+                    @if (!App.IsUnlocked(account.Id))
+                    {
+                        <text class="hint">@T.UnlockToManage</text>
+                    }
                     @if (Leaving == account.Id)
                     {
                         <text class="hint">@T.LogOutExplanation</text>
@@ -181,97 +172,89 @@ else
                         </div>
                     }
 
-                    <div class="row">
-                        <Button Id="@("account-page-" + account.Id)" AriaLabel="@T.ManageAccountNamed(account.Email)"
-                                IsEnabled="@(App.IsUnlocked(account.Id))" @onclick="() => AccountPage = account.Id">@T.ManageAccount</Button>
-                        @if (!App.IsUnlocked(account.Id))
+                    <div class="rows">
+                        @if (HasOwnTimes(account))
                         {
-                            <text class="hint">@T.UnlockToManage</text>
-                        }
-                    </div>
-
-                    <div class="setting">
-                        <div class="setting-text"><text>@T.LockAfterInactivity</text></div>
-                        <ComboBox Id="@("account-lock-after-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)"
-                                  ItemsSource="@OwnTimes" SelectedIndex="@OwnMinutesIndex(account)"
-                                  SelectedIndexChanged="@(index => ChooseOwnMinutes(account, index))" />
-                    </div>
-                    <div class="setting">
-                        <div class="setting-text"><text>@T.WhenTimedOut</text></div>
-                        <ComboBox Id="@("account-timed-out-" + account.Id)" AriaLabel="@T.AccountWhenTimedOut(account.Email)"
-                                  ItemsSource="@OwnActions" IsEnabled="@(App.AutoLockMinutesFor(account.Id) > 0)"
-                                  SelectedIndex="@(account.TimeoutAction is { } own ? (int)own + 1 : 0)"
-                                  SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
-                    </div>
-
-                    @if (App.CanUseHello)
-                    {
-                        <HelloSetting App="@App" AccountId="@account.Id" T="@T" Revision="@App.Revision" />
-                    }
-                    @if (App.CanUsePin)
-                    {
-                        <CheckBox Id="@("pin-" + account.Id)" IsChecked="@(App.IsPinEnabled(account.Id) || PinFor == account.Id)"
-                                  IsEnabled="@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id))"
-                                  IsCheckedChanged="@(v => TogglePin(account.Id, v == true))">
-                            @T.UnlockWithPin
-                        </CheckBox>
-                        <text class="hint check-help">@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id) ? T.PinHelp : T.UnlockOnceForPin)</text>
-                        @if (PinFor == account.Id)
-                        {
-                            <div class="group" role="group" aria-label="@T.SetPinFor(account.Email)">
-                                <text class="label">@T.Pin</text>
-                                <TextBox Id="new-pin" AriaLabel="@T.Pin" IsPassword="true" Text="@FirstPin"
-                                         TextChanged="@(v => FirstPin = v)" />
-                                <text class="label">@T.PinAgain</text>
-                                <TextBox Id="pin-again" AriaLabel="@T.PinAgain" IsPassword="true" Text="@SecondPin"
-                                         TextChanged="@(v => SecondPin = v)" OnSubmit="@(_ => SetPin(account.Id))" />
-                                <CheckBox Id="pin-after-restart" IsChecked="@AfterRestart"
-                                          IsCheckedChanged="@(v => AfterRestart = v == true)">@T.PinAfterRestart</CheckBox>
-                                @if (PinFailed)
-                                {
-                                    <text class="warning">@T.CouldNotSetPin</text>
-                                }
-                                else if (SecondPin.Length > 0 && FirstPin != SecondPin)
-                                {
-                                    <text class="warning">@T.PinMismatch</text>
-                                }
-                                else
-                                {
-                                    <text class="hint">@(FirstPin.Length < PinStore.MinimumLength ? T.PinMinimum : T.PinWarning)</text>
-                                }
-                                <div class="row">
-                                    <Button Id="set-pin" IsAccent="true" IsEnabled="@CanSetPin" @onclick="() => SetPin(account.Id)">@T.TurnOn</Button>
-                                    <Button Id="cancel-pin" Class="quiet" @onclick="ClosePin">@T.Cancel</Button>
-                                    @if (SettingPin)
-                                    {
-                                        <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
-                                    }
-                                </div>
+                            <div class="setting">
+                                <div class="setting-text"><text>@T.LockAfterInactivity</text></div>
+                                <ComboBox Id="@("account-lock-after-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)"
+                                          ItemsSource="@OwnTimes" SelectedIndex="@OwnMinutesIndex(account)"
+                                          SelectedIndexChanged="@(index => ChooseOwnMinutes(account, index))" />
+                            </div>
+                            <div class="setting">
+                                <div class="setting-text"><text>@T.WhenTimedOut</text></div>
+                                <ComboBox Id="@("account-timed-out-" + account.Id)" AriaLabel="@T.AccountWhenTimedOut(account.Email)"
+                                          ItemsSource="@OwnActions" IsEnabled="@(App.AutoLockMinutesFor(account.Id) > 0)"
+                                          SelectedIndex="@(account.TimeoutAction is { } own ? (int)own + 1 : 0)"
+                                          SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
                             </div>
                         }
-                        else if (App.IsPinEnabled(account.Id))
+                        else
                         {
-                            <CheckBox Id="@("pin-restart-" + account.Id)" IsChecked="@(!App.IsPinPersistent(account.Id))"
-                                      IsCheckedChanged="@(v => App.SetPinPersistent(account.Id, v != true))">
-                                @T.PinAfterRestart
-                            </CheckBox>
+                            <div class="setting">
+                                <div class="setting-text">
+                                    <text>@T.LockAfterInactivity</text>
+                                    <text class="hint">@T.SameAsSecurity(Time(App.AutoLockMinutes))</text>
+                                </div>
+                                <Button Id="@("own-times-" + account.Id)" AriaLabel="@T.AccountLockAfter(account.Email)" @onclick="() => OwnTimesFor = account.Id">@T.Change</Button>
+                            </div>
                         }
-                    }
+
+                        @if (App.CanUseHello)
+                        {
+                            <HelloSetting App="@App" AccountId="@account.Id" T="@T" Revision="@App.Revision" />
+                        }
+                        @if (App.CanUsePin)
+                        {
+                            <SettingSwitch Id="@("pin-" + account.Id)" Label="@T.UnlockWithPin"
+                                           Help="@(App.IsUnlocked(account.Id) || App.IsPinEnabled(account.Id) ? T.PinHelp : T.UnlockOnceForPin)"
+                                           IsOn="@(App.IsPinEnabled(account.Id) || PinFor == account.Id)"
+                                           IsDisabled="@(!App.IsUnlocked(account.Id) && !App.IsPinEnabled(account.Id))"
+                                           Changed="@(on => TogglePin(account.Id, on))" />
+                            @if (PinFor == account.Id)
+                            {
+                                <div class="group" role="group" aria-label="@T.SetPinFor(account.Email)">
+                                    <text class="label">@T.Pin</text>
+                                    <TextBox Id="new-pin" AriaLabel="@T.Pin" IsPassword="true" Text="@FirstPin"
+                                             TextChanged="@(v => FirstPin = v)" />
+                                    <text class="label">@T.PinAgain</text>
+                                    <TextBox Id="pin-again" AriaLabel="@T.PinAgain" IsPassword="true" Text="@SecondPin"
+                                             TextChanged="@(v => SecondPin = v)" OnSubmit="@(_ => SetPin(account.Id))" />
+                                    <CheckBox Id="pin-after-restart" IsChecked="@AfterRestart"
+                                              IsCheckedChanged="@(v => AfterRestart = v == true)">@T.PinAfterRestart</CheckBox>
+                                    @if (PinFailed)
+                                    {
+                                        <text class="warning">@T.CouldNotSetPin</text>
+                                    }
+                                    else if (SecondPin.Length > 0 && FirstPin != SecondPin)
+                                    {
+                                        <text class="warning">@T.PinMismatch</text>
+                                    }
+                                    else
+                                    {
+                                        <text class="hint">@(FirstPin.Length < PinStore.MinimumLength ? T.PinMinimum : T.PinWarning)</text>
+                                    }
+                                    <div class="row">
+                                        <Button Id="set-pin" IsAccent="true" IsEnabled="@CanSetPin" @onclick="() => SetPin(account.Id)">@T.TurnOn</Button>
+                                        <Button Id="cancel-pin" Class="quiet" @onclick="ClosePin">@T.Cancel</Button>
+                                        @if (SettingPin)
+                                        {
+                                            <ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" />
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else if (App.IsPinEnabled(account.Id))
+                            {
+                                <SettingSwitch Id="@("pin-restart-" + account.Id)" Label="@T.PinAfterRestart" IsOn="@(!App.IsPinPersistent(account.Id))"
+                                               Changed="@(on => App.SetPinPersistent(account.Id, !on))" />
+                            }
+                        }
+                        <AccountHeaders App="@App" T="@T" AccountId="@account.Id" Email="@account.Email" />
+                    </div>
                 </div>
             }
-        }
-
-        }
-
-        @if (Section == SettingsSection.Server)
-        {
-        @if (App.IsDemo)
-        {
-            <text class="hint">@T.DemoHasNoAccounts</text>
-        }
-        else
-        {
-            <ServerSettingsView App="@App" T="@T" Version="@App.Revision" />
+            <CertificatesView App="@App" T="@T" Version="@App.Revision" />
         }
         }
 
@@ -313,7 +296,7 @@ else
 
         @if (Section == SettingsSection.About)
         {
-            <AboutView App="@App" Version="@App.Revision" T="@T" OnHelp="ShowHelp" OnShortcuts="ShowKeys" />
+            <AboutView App="@App" Version="@App.Revision" T="@T" OnHelp="ShowHelp" />
         }
 
     </div>
@@ -328,6 +311,7 @@ else
     ObservableStateAdapter<int>? _revision;
     [State] string _leaving = "";
     [State] string _accountPage = "";
+    [State] string _ownTimesFor = "";
     [State] string _pinFor = "";
     [State] string _firstPin = "";
     [State] string _secondPin = "";
@@ -353,7 +337,6 @@ else
         SettingsSection.Accounts => IconName.UserRound,
         SettingsSection.Security => IconName.ShieldCheck,
         SettingsSection.Shortcuts => IconName.Keyboard,
-        SettingsSection.Server => IconName.Server,
         SettingsSection.Browser => IconName.Globe,
         _ => IconName.Info,
     };
@@ -361,7 +344,7 @@ else
     static readonly SettingsSection[] Tabs =
     [
         SettingsSection.General, SettingsSection.Accounts, SettingsSection.Security, SettingsSection.Shortcuts,
-        SettingsSection.Server, SettingsSection.Browser, SettingsSection.About,
+        SettingsSection.Browser, SettingsSection.About,
     ];
 
     string TabName(SettingsSection tab) => tab switch
@@ -370,7 +353,6 @@ else
         SettingsSection.Accounts => T.Accounts,
         SettingsSection.Security => T.Security,
         SettingsSection.Shortcuts => T.Shortcuts,
-        SettingsSection.Server => T.Server,
         SettingsSection.Browser => T.BrowserPage,
         _ => T.About,
     };
@@ -378,6 +360,7 @@ else
     // What was half done on one page does not wait on another.
     void Show(SettingsSection section)
     {
+        OwnTimesFor = "";
         Recording = null;
         Leaving = "";
         ClosePin();
@@ -472,6 +455,9 @@ else
 
     IReadOnlyList<string> OwnActions =>
         [T.DefaultChoice(Actions[(int)App.TimeoutAction]), .. Actions];
+
+    bool HasOwnTimes(SavedAccount account) =>
+        account.AutoLockMinutes is not null || account.TimeoutAction is not null || OwnTimesFor == account.Id;
 
     static int OwnMinutesIndex(SavedAccount account) =>
         account.AutoLockMinutes is { } own ? Array.IndexOf(Minutes, own) + 1 : 0;

@@ -1,70 +1,79 @@
 <div class="before-vault">
 <div class="centered">
     @{ _ = Revision.State.Value; }
-    <div class="card signin">
-        <AppMark />
-        <text class="title">@T.LockedTitle</text>
-        @if (Unlock.Account is { } account)
-        {
-            <text class="label">@T.Account</text>
-            <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names" IsEnabled="@(!Unlock.IsBusy)"
-                      SelectedIndex="@Index" SelectedIndexChanged="@(index => Unlock.Select(index))" />
-            @if (Unlock.UsesPin)
+    <div class="card door">
+        <DoorSide T="@T" Look="@Look" Busy="@Unlock.IsBusy" Still="@App.ReduceMotion" />
+        <div class="door-form" @onfocusin="EnterForm" @onfocusout="LeaveForm">
+            <div class="door-head">
+                <text class="title">@T.LockedTitle</text>
+            </div>
+            @if (Unlock.Account is { } account)
             {
-                <text class="label">@T.Pin</text>
-                <TextBox @key="3" Id="unlock-pin" AriaLabel="@T.Pin" IsPassword="true" Text="@Unlock.Pin"
-                         TextChanged="@(v => Unlock.Pin = v)" OnSubmit="@(_ => Submit())" />
+                <div class="door-fields">
+                    <text class="label">@T.Account</text>
+                    <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names" IsEnabled="@(!Unlock.IsBusy)"
+                              SelectedIndex="@Index" SelectedIndexChanged="@(index => Unlock.Select(index))" />
+                    @if (Unlock.UsesPin)
+                    {
+                        <text class="label">@T.Pin</text>
+                        <SecretBox @key="@("pin " + account.Id)" Id="unlock-pin" Label="@T.Pin" Text="@Unlock.Pin" TextChanged="SetPin" Submit="Submit" Watched="Watch" T="@T" />
+                    }
+                    else
+                    {
+                        <text class="label">@T.MasterPassword</text>
+                        <SecretBox @key="@("password " + account.Id)" Id="unlock-password" Label="@T.MasterPassword" Text="@Unlock.Password" TextChanged="SetPassword" Submit="Submit" Watched="Watch" T="@T" />
+                    }
+                    @if (Unlock.Error.Length > 0)
+                    {
+                        <InfoBar Severity="InfoBarSeverity.Error" Message="@Unlock.Error" IsOpen="true" IsClosable="false" />
+                    }
+                </div>
             }
-            else
-            {
-                <text class="label">@T.MasterPassword</text>
-                <TextBox @key="4" Id="unlock-password" AriaLabel="@T.MasterPassword" IsPassword="true" Text="@Unlock.Password"
-                         TextChanged="@(v => Unlock.Password = v)" OnSubmit="@(_ => Submit())" />
-            }
-            @if (Unlock.Error.Length > 0)
-            {
-                <InfoBar Severity="InfoBarSeverity.Error" Message="@Unlock.Error" IsOpen="true" IsClosable="false" />
-            }
-            <div class="submit-row">
-                <Button Id="unlock" Class="wide" IsAccent="true" IsEnabled="@(!Unlock.IsBusy)" @onclick="Submit">@T.Unlock</Button>
-                @if (Unlock.IsBusy)
+            <div class="door-foot">
+                @if (Unlock.Account is not null)
                 {
-                    <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
+                    <div class="submit-row">
+                        <Button Id="unlock" Class="wide" IsAccent="true" IsEnabled="@(!Unlock.IsBusy)" @onclick="Submit">@T.Unlock</Button>
+                        @if (Unlock.IsBusy)
+                        {
+                            <div class="busy"><ProgressRing IsIndeterminate="true" Diameter="18" Thickness="2" AriaLabel="@T.Working" /></div>
+                        }
+                    </div>
+                    @if (Unlock.HasHello)
+                    {
+                        <Button Id="unlock-hello" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="UseHello">@T.UnlockHello</Button>
+                    }
+                    @if (Unlock.HasPin)
+                    {
+                        <Button Id="unlock-method" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="SwitchMethod">
+                            @(Unlock.UsesPin ? T.UseMasterPassword : T.UsePin)
+                        </Button>
+                    }
+                }
+                <div class="card-foot">
+                    @if (Unlock.Account is not null)
+                    {
+                        <Button Id="log-out" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="AskToLogOut">@T.LogOut</Button>
+                    }
+                    <Button Id="add-account" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="AddAccount">@T.AddAccount</Button>
+                    @if (App.Sources.Count > 0)
+                    {
+                        <Button Id="cancel-unlock" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="Cancel">@T.Cancel</Button>
+                    }
+                </div>
+                @if (Unlock.Account is { } leaving && Unlock.IsConfirmingLogOut)
+                {
+                    <div class="ask">
+                        <text class="section-title">@T.LogOutQuestion(leaving.Email)</text>
+                        <text class="hint">@T.LogOutExplanation</text>
+                        <div class="row">
+                            <Button Id="confirm-log-out" Class="danger-fill" @onclick="LogOut">@T.LogOut</Button>
+                            <Button Id="keep-account" Class="quiet" @onclick="Keep">@T.Cancel</Button>
+                        </div>
+                    </div>
                 }
             </div>
-            @if (Unlock.HasHello)
-            {
-                <Button Id="unlock-hello" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="UseHello">@T.UnlockHello</Button>
-            }
-            @if (Unlock.HasPin)
-            {
-                <Button Id="unlock-method" Class="wide" IsEnabled="@(!Unlock.IsBusy)" @onclick="SwitchMethod">
-                    @(Unlock.UsesPin ? T.UseMasterPassword : T.UsePin)
-                </Button>
-            }
-        }
-        <div class="card-foot">
-            @if (Unlock.Account is not null)
-            {
-                <Button Id="log-out" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="AskToLogOut">@T.LogOut</Button>
-            }
-            <Button Id="add-account" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="AddAccount">@T.AddAccount</Button>
-            @if (App.Sources.Count > 0)
-            {
-                <Button Id="cancel-unlock" Class="quiet" IsEnabled="@(!Unlock.IsBusy)" @onclick="Cancel">@T.Cancel</Button>
-            }
         </div>
-        @if (Unlock.Account is { } leaving && Unlock.IsConfirmingLogOut)
-        {
-            <div class="ask">
-                <text class="section-title">@T.LogOutQuestion(leaving.Email)</text>
-                <text class="hint">@T.LogOutExplanation</text>
-                <div class="row">
-                    <Button Id="confirm-log-out" Class="danger-fill" @onclick="LogOut">@T.LogOut</Button>
-                    <Button Id="keep-account" Class="quiet" @onclick="Keep">@T.Cancel</Button>
-                </div>
-            </div>
-        }
     </div>
 </div>
 <div class="corner">
@@ -73,6 +82,11 @@
 </div>
 
 @code {
+    [State] bool _inForm;
+    [State] OwlLook? _atSecret;
+
+    OwlLook Look => AtSecret is { } look ? look : InForm ? OwlLook.Form : OwlLook.Ahead;
+
     ObservableStateAdapter<int>? _revision;
 
     public AppModel App { get; set; } = null!;
@@ -102,6 +116,11 @@
 
     protected override void OnUnmount() => _revision?.Dispose();
 
+    void SetPin(string value) => Unlock.Pin = value;
+    void SetPassword(string value) => Unlock.Password = value;
+    void EnterForm() => InForm = true;
+    void LeaveForm() => InForm = false;
+    void Watch(OwlLook? look) => AtSecret = look;
     void Submit() => _ = Unlock.UnlockAsync();
     void UseHello() => _ = Unlock.UnlockHelloAsync();
     void SwitchMethod() => Unlock.SwitchMethod();

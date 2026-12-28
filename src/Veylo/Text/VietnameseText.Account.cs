@@ -172,11 +172,10 @@ public sealed partial class VietnameseText
     public override string AddCertificate => "Thêm chứng chỉ";
     public override string NotACertificate => "Tệp đó không phải chứng chỉ.";
     public override string CertificateKnown => "Chứng chỉ đó đã được tin cậy rồi.";
-    public override string CertificateNotTrusted => "Chứng chỉ của máy chủ chưa được tin cậy hoặc đã hết hạn, nên Veylo chưa gửi gì. Nếu máy chủ dùng chứng chỉ gốc riêng, hãy thêm nó ở Cài đặt › Máy chủ rồi thử lại.";
+    public override string CertificateNotTrusted => "Chứng chỉ của máy chủ chưa được tin cậy hoặc đã hết hạn, nên Veylo chưa gửi gì. Nếu máy chủ dùng chứng chỉ gốc riêng, hãy thêm nó ở Cài đặt › Tài khoản rồi thử lại.";
     public override string CertificateForOther => "Chứng chỉ của máy chủ là của địa chỉ khác, nên Veylo chưa gửi gì. Hãy kiểm tra địa chỉ máy chủ.";
     public override string RemoveCertificateMessage(string subject) => $"Ngừng tin cậy {subject}? Máy chủ phụ thuộc vào chứng chỉ này sẽ không kết nối được.";
     public override string ExtraHeaders => "Header bổ sung";
-    public override string HeadersFor(string email) => $"Header bổ sung cho {email}";
     public override string EditHeadersFor(string email) => $"Sửa header bổ sung cho {email}";
     public override string HeadersHelp => "Gửi kèm mọi yêu cầu đến máy chủ này, ví dụ mã của proxy truy cập. Giá trị được lưu trong Credential Manager.";
     public override string HeaderName => "Tên header";
