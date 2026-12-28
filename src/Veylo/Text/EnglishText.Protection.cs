@@ -25,7 +25,7 @@ public sealed partial class EnglishText
         "Copied items are kept out of clipboard history. A remote desktop tool may still take a copy.";
     public override string HideFromCapture => "Hide Veylo from screen sharing and screenshots";
     public override string HideFromCaptureHelp =>
-        "Meetings, recordings and screenshots show nothing where Veylo's windows are.";
+        "Meetings, recordings and screenshots show nothing where Veylo's windows are. Neither do most remote control tools, so do not turn this on while you use this computer from another one.";
     public override string DefaultChoice(string value) => $"Default ({value})";
     public override string AccountLockAfter(string email) => $"Lock after inactivity, {email}";
     public override string AccountWhenTimedOut(string email) => $"When it times out, {email}";

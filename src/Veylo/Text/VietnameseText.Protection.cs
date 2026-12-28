@@ -18,7 +18,7 @@ public sealed partial class VietnameseText
     public override string ClipboardHelp =>
         "Nội dung đã sao chép không vào lịch sử clipboard. Công cụ điều khiển máy từ xa vẫn có thể giữ một bản.";
     public override string HideFromCapture => "Ẩn Veylo khỏi chia sẻ màn hình và ảnh chụp";
-    public override string HideFromCaptureHelp => "Cuộc họp, bản ghi và ảnh chụp không thấy cửa sổ của Veylo.";
+    public override string HideFromCaptureHelp => "Cuộc họp, bản ghi và ảnh chụp không thấy cửa sổ của Veylo. Hầu hết công cụ điều khiển từ xa cũng vậy, nên đừng bật khi bạn đang dùng máy này từ máy khác.";
     public override string DefaultChoice(string value) => $"Mặc định ({value})";
     public override string AccountLockAfter(string email) => $"Khoá khi không dùng, {email}";
     public override string AccountWhenTimedOut(string email) => $"Khi hết thời gian, {email}";

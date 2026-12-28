@@ -14,6 +14,8 @@ namespace Veylo.Desktop;
 sealed partial class WindowGuard
 {
     const uint DarkTitle = 20;
+    const uint Sized = 0x0005;
+    const uint Shown = 0x0018;
     const uint Destroyed = 0x0082;
     const uint PowerBroadcast = 0x0218;
     const uint SessionChange = 0x02B1;
@@ -21,6 +23,8 @@ sealed partial class WindowGuard
     const nuint ConsoleDisconnected = 0x2;
     const nuint RemoteDisconnected = 0x4;
     const nuint SessionLocked = 0x7;
+    const nuint Minimized = 1;
+    const uint OnlySize = 0x0416; // Not moved, not raised, not activated, no limits asked.
     const uint NotExcluded = 0x00;
     const uint Blackened = 0x01;
     const uint Excluded = 0x11;
@@ -29,6 +33,8 @@ sealed partial class WindowGuard
 
     readonly AppModel _app;
     readonly HashSet<nint> _windows = [];
+    readonly HashSet<nint> _misplaced = [];
+    readonly uint _realign = RegisterWindowMessageW("Veylo.Realign");
     nint _pointer;
     bool _hidden;
     bool _dark;
@@ -78,6 +84,7 @@ sealed partial class WindowGuard
     unsafe void Detach(nint window)
     {
         if (!_windows.Remove(window)) return;
+        _misplaced.Remove(window);
         WTSUnRegisterSessionNotification(window);
         RemoveWindowSubclass(window, &Procedure, 1);
     }
@@ -103,11 +110,34 @@ sealed partial class WindowGuard
         foreach (var window in _windows) Hide(window, _hidden);
     }
 
-    static void Hide(nint window, bool hide)
+    void Hide(nint window, bool hide)
     {
         if (!hide) SetWindowDisplayAffinity(window, NotExcluded);
         // Windows before 2004 cannot leave a window out; it can show it black.
         else if (!SetWindowDisplayAffinity(window, Excluded)) SetWindowDisplayAffinity(window, Blackened);
+        _misplaced.Add(window);
+        PostMessageW(window, _realign, 0, 0);
+    }
+
+    /// <summary>
+    /// After that change Windows shows what the window draws too far up and to the left, by the width of its frame, until
+    /// the drawn area changes size. So the window gets shorter for a moment. One pixel is enough, except when it is
+    /// maximized: its frame lies outside the screen, and only what goes beyond that changes the drawn area. A window that
+    /// is not on the screen draws nothing then; its turn comes when it shows.
+    /// </summary>
+    void Realign(nint window)
+    {
+        if (!_misplaced.Contains(window) || !IsWindowVisible(window) || IsIconic(window)) return;
+        _misplaced.Remove(window);
+        if (!GetWindowRect(window, out var bounds) || !GetClientRect(window, out var drawn)) return;
+        var (width, height) = (bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
+        for (var less = 1; less <= 256 && less < height; less *= 2)
+        {
+            SetWindowPos(window, 0, 0, 0, width, height - less, OnlySize);
+            if (GetClientRect(window, out var now) && now.Bottom != drawn.Bottom) break;
+        }
+
+        SetWindowPos(window, 0, 0, 0, width, height, OnlySize);
     }
 
     void Observe(nint window, uint message, nuint wParam, nint lParam)
@@ -128,8 +158,15 @@ sealed partial class WindowGuard
                 // Now, not posted: a computer going to sleep does not wait.
                 _ = _app.SystemSuspendedAsync();
                 break;
+            case Shown when wParam != 0:
+            case Sized when wParam != Minimized:
+                if (_misplaced.Contains(window)) PostMessageW(window, _realign, 0, 0);
+                break;
             case Destroyed:
                 Detach(window);
+                break;
+            case var _ when message == _realign:
+                Realign(window);
                 break;
         }
     }
@@ -177,4 +214,37 @@ sealed partial class WindowGuard
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowDisplayAffinity(nint window, uint affinity);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint RegisterWindowMessageW(string name);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessageW(nint window, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint window, out Bounds bounds);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetClientRect(nint window, out Bounds bounds);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsIconic(nint window);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Bounds
+    {
+        public int Left, Top, Right, Bottom;
+    }
 }
