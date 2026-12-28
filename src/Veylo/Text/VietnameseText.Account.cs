@@ -171,6 +171,7 @@ public sealed partial class VietnameseText
     public override string CertificatesHelp => "Thêm tổ chức cấp chứng chỉ của máy chủ tự dựng dùng chứng chỉ riêng. Chứng chỉ không ghi tên máy chủ vẫn bị từ chối.";
     public override string AddCertificate => "Thêm chứng chỉ";
     public override string NotACertificate => "Tệp đó không phải chứng chỉ.";
+    public override string CertificateKnown => "Chứng chỉ đó đã được tin cậy rồi.";
     public override string RemoveCertificateMessage(string subject) => $"Ngừng tin cậy {subject}? Máy chủ phụ thuộc vào chứng chỉ này sẽ không kết nối được.";
     public override string ExtraHeaders => "Header bổ sung";
     public override string HeadersFor(string email) => $"Header bổ sung cho {email}";

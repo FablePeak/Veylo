@@ -43,7 +43,7 @@
                     {
                         <text class="warning">@T.HeadersNotSent(SignIn.HeadersHost ?? "")</text>
                     }
-                    <HeadersEditor Headers="@SignIn.Headers" Changed="SignIn.SetHeaders" T="@T" />
+                    <HeadersEditor Headers="@SignIn.Headers" Changed="SetHeaders" T="@T" />
                 }
                 else
                 {
@@ -148,6 +148,12 @@
 </div>
 
 @code {
+    Task<bool> SetHeaders(IReadOnlyList<CustomHeader> headers)
+    {
+        SignIn.SetHeaders(headers);
+        return Task.FromResult(true);
+    }
+
     ObservableStateAdapter<int>? _revision;
     [State] bool _showCustom;
     [State] bool _showHeaders;

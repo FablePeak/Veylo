@@ -63,10 +63,20 @@ public abstract partial class AppText
     public abstract string ConnectHint { get; }
     public abstract string BrowserIsConnected { get; }
     public abstract string BrowserIsNotConnected { get; }
+    public abstract string BrowserIsWaiting { get; }
+    public abstract string BrowserIsOff { get; }
     public abstract string BrowserIsOtherCopy { get; }
     public abstract string Connect { get; }
     public abstract string ConnectNamed(string browser);
     public abstract string ConnectFailed { get; }
     public abstract string HostMissing { get; }
+    public abstract string AddExtension { get; }
+    public abstract string AddExtensionHint { get; }
+    public abstract string GetExtension { get; }
+
+    /// <param name="pages">The addresses of the browsers' extension pages.</param>
+    public abstract IReadOnlyList<string> ChromiumSteps(string pages);
+    public abstract IReadOnlyList<string> FirefoxSteps { get; }
+    public abstract string FirefoxForgets { get; }
     public abstract string BrowserPipeTaken { get; }
 }

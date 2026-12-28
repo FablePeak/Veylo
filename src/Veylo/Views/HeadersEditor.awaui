@@ -26,7 +26,7 @@
         <text class="warning">@T.InvalidHeader</text>
     }
     <div class="row">
-        <Button Id="@(Prefix + "add-header")" IsEnabled="@(Name.Trim().Length > 0)" @onclick="Add">@T.AddHeader</Button>
+        <Button Id="@(Prefix + "add-header")" IsEnabled="@(Name.Trim().Length > 0 && !Saving)" @onclick="Add">@T.AddHeader</Button>
     </div>
 </div>
 
@@ -35,20 +35,25 @@
     [State] string _value = "";
     [State] string _removing = "";
     [State] bool _invalid;
+    [State] bool _saving;
 
     /// <summary>Sets the ids apart when the editor shows more than once.</summary>
     public string Prefix { get; set; } = "";
     public IReadOnlyList<CustomHeader> Headers { get; set; } = [];
-    public Action<IReadOnlyList<CustomHeader>> Changed { get; set; } = null!;
+    /// <summary>Takes the new list. False when it was not kept; what was typed then stays.</summary>
+    public Func<IReadOnlyList<CustomHeader>, Task<bool>> Changed { get; set; } = null!;
     public AppText T { get; set; } = null!;
 
-    void Add()
+    void Add() => _ = AddAsync();
+
+    async Task AddAsync()
     {
+        if (Saving) return;
         var header = new CustomHeader(Name.Trim(), Value);
         if (header.Name.Length == 0) return;
         Invalid = !Connection.IsValidHeader(header.Name, header.Value);
         if (Invalid) return;
-        Changed([.. Headers.Where(other => !other.Name.Equals(header.Name, StringComparison.OrdinalIgnoreCase)), header]);
+        if (!await KeepAsync([.. Headers.Where(other => !other.Name.Equals(header.Name, StringComparison.OrdinalIgnoreCase)), header])) return;
         Name = "";
         Value = "";
     }
@@ -58,6 +63,20 @@
     void Remove(CustomHeader header)
     {
         Removing = "";
-        Changed([.. Headers.Where(other => other != header)]);
+        if (!Saving) _ = KeepAsync([.. Headers.Where(other => other != header)]);
+    }
+
+    // One at a time: the next list is made from the one that was kept.
+    async Task<bool> KeepAsync(IReadOnlyList<CustomHeader> headers)
+    {
+        Saving = true;
+        try
+        {
+            return await Changed(headers);
+        }
+        finally
+        {
+            Saving = false;
+        }
     }
 }

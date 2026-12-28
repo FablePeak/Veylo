@@ -59,13 +59,33 @@ public sealed partial class EnglishText
     public override string AskUntilLock => "Once, until a vault locks";
     public override string BrowserHint => "Suggestions show names and usernames only. Filling and copying ask you here first, and nothing is saved without your answer. The extension works while Veylo is running.";
     public override string ConnectBrowser => "Connect a browser";
-    public override string ConnectHint => "Add the Veylo extension in the browser, then press Connect. Connect again if you move Veylo. If Brave or Vivaldi doesn't find Veylo, connect Google Chrome too.";
+    public override string ConnectHint => "Connect lets a browser reach Veylo. The browser also needs the Veylo extension. Connect again if you move Veylo. If Brave or Vivaldi doesn't find Veylo, connect Google Chrome too.";
     public override string BrowserIsConnected => "Connected";
     public override string BrowserIsNotConnected => "Not connected";
+    public override string BrowserIsWaiting => "Waiting for the extension";
+    public override string BrowserIsOff => "The browser extension is turned off above";
     public override string BrowserIsOtherCopy => "Connected to another copy of Veylo";
     public override string Connect => "Connect";
     public override string ConnectNamed(string browser) => $"Connect {browser}";
     public override string ConnectFailed => "Couldn't change the connection. Veylo's folder or the registry didn't allow it.";
     public override string HostMissing => "Veylo.BrowserHost.exe isn't beside this program, so no browser can be connected.";
+    public override string AddExtension => "Add the extension to the browser";
+    public override string AddExtensionHint => "The extension is in no browser's store, so you add it by hand.";
+    public override string GetExtension => "Get the extension";
+    public override IReadOnlyList<string> ChromiumSteps(string pages) =>
+    [
+        "Download veylo-extension-…-chrome.zip and unzip it to a folder that stays where it is.",
+        $"In the browser, open {pages} and turn on Developer mode.",
+        "Press \"Load unpacked\" and pick that folder.",
+        "Open any web page. The state above changes to Connected.",
+    ];
+    public override IReadOnlyList<string> FirefoxSteps =>
+    [
+        "Download veylo-extension-…-firefox.zip.",
+        "In Firefox, open about:debugging and choose This Firefox.",
+        "Press \"Load Temporary Add-on\" and pick the zip.",
+        "Open any web page. The state above changes to Connected.",
+    ];
+    public override string FirefoxForgets => "Firefox forgets the extension when it closes. Load it again after that.";
     public override string BrowserPipeTaken => "Another program, or another copy of Veylo, already answers the browser.";
 }

@@ -1,23 +1,102 @@
 // @vitest-environment jsdom
 import { createComponent, render } from 'solid-js/web';
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('wxt/browser', () => ({
-  browser: { runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } } },
+const app = vi.hoisted(() => ({ autoShow: true, unlocked: true, requests: [] as Record<string, unknown>[] }));
+vi.mock('../../lib/send', () => ({
+  send: vi.fn(async (request: Record<string, unknown>) => {
+    app.requests.push(request);
+    if (request.command === 'fill') return { ok: true, username: 'me@example.com', password: 'made-up' };
+    if (!app.unlocked) return { ok: false, code: 'vault_locked', error: 'locked', autoShow: app.autoShow };
+    return { ok: true, autoShow: app.autoShow, rows: [{ id: 'a', name: 'Mail', detail: 'me@example.com' }, { id: 'b', name: 'Mail 2' }] };
+  }),
 }));
-vi.mock('../../lib/send', () => ({ send: vi.fn(async () => ({ ok: true, rows: [] })) }));
+vi.stubGlobal('browser', { runtime: { id: 'veylo', onMessage: { addListener: vi.fn(), removeListener: vi.fn() } } });
 const { default: Overlay } = await import('./Overlay');
-HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 200, 300, 40);
-const tick = () => new Promise((r) => setTimeout(r, 0));
+
+HTMLElement.prototype.getBoundingClientRect = function () {
+  return new DOMRect(0, 200, 300, 40);
+};
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+let dispose: (() => void) | undefined;
+const mount = async (autofocus = false) => {
+  document.body.innerHTML = '<form><input type=email name=u><input type=password name=p></form><input name=other id=other type=checkbox>';
+  const host = document.createElement('div');
+  document.body.append(host);
+  if (autofocus) field('u').focus();
+  dispose = render(() => createComponent(Overlay, {}), host);
+  await tick();
+  return host;
+};
+const field = (name: string) => document.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+const rows = (host: Element) => host.querySelectorAll('.menu .row').length;
+afterEach(() => {
+  dispose?.();
+  document.body.innerHTML = '';
+  Object.assign(app, { autoShow: true, unlocked: true, requests: [] });
+});
+
+describe('Overlay when a login field takes focus', () => {
+  it('shows the logins without asking the app to come to the front, and closes when focus leaves', async () => {
+    const host = await mount();
+    expect(rows(host)).toBe(0);
+    field('u').focus();
+    await tick();
+    expect(rows(host)).toBe(2);
+    expect(host.querySelector('.row[data-active="true"]')).toBeNull();
+    expect(app.requests).toEqual([{ command: 'match', codes: false, reveal: false, silent: true }]);
+    field('other').focus();
+    await tick();
+    expect(rows(host)).toBe(0);
+  });
+
+  it('shows them for a field that had the focus from the start', async () => {
+    expect(rows(await mount(true))).toBe(2);
+  });
+
+  it('shows nothing when the setting is off, and follows it when it is turned on', async () => {
+    app.autoShow = false;
+    const host = await mount();
+    field('u').focus();
+    await tick();
+    expect(rows(host)).toBe(0);
+    app.autoShow = true;
+    field('p').focus();
+    await tick();
+    expect(rows(host)).toBe(2);
+  });
+
+  it('shows nothing while the vault is locked', async () => {
+    app.unlocked = false;
+    const host = await mount();
+    field('u').focus();
+    await tick();
+    expect(host.querySelector('.menu')).toBeNull();
+  });
+
+  it('stays closed after a fill, also when the page changes', async () => {
+    const host = await mount();
+    field('u').focus();
+    await tick();
+    host.querySelector<HTMLElement>('.row')!.click();
+    await tick();
+    expect(field('p').value).toBe('made-up');
+    document.body.append(document.createElement('p'));
+    await tick(300); // the page is looked at again after a change
+    expect(rows(host)).toBe(0);
+    expect(app.requests.filter((request) => request.command === 'match')).toHaveLength(1);
+  });
+});
 
 const keys = async (html: string) => {
   document.body.innerHTML = html;
   const host = document.createElement('div');
   document.body.append(host);
-  const dispose = render(() => createComponent(Overlay, {}), host);
+  dispose = render(() => createComponent(Overlay, {}), host);
   await tick();
   const count = host.querySelectorAll('.key').length;
   dispose();
+  dispose = undefined;
   return count;
 };
 

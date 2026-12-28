@@ -97,7 +97,7 @@ export default function Overlay() {
   const [toast, setToast] = createSignal<string | null>(null); // quiet "Code copied" after fill, when the app did
   let root!: HTMLDivElement;
   let asking = 0; // bumped on every ask and every close, so an answer that arrives late is dropped
-  let autoShow: boolean | undefined; // the app's Browser setting, learned from its answers
+  let offered: Element | null = null; // the focused field the menu opened for by itself: once per focus, not at every scan
   let autoOpened = false; // the menu opened by itself on focus: it must not take Enter from the page
   let navigated = false; // arrow keys moved the highlight, so Enter means "fill this one"
   let filling = false; // we are putting values in fields: that moves focus, and must not open the menu again
@@ -238,7 +238,7 @@ export default function Overlay() {
 
   /**
    * `click`: the icon in the field. `direct`: the keyboard shortcut, which fills at once when exactly one login matches.
-   * `auto`: kept for the app's "show on focus" setting, but focus no longer opens the menu (system AutoFill collision).
+   * `auto`: a field took focus. The app says whether its Browser setting allows that.
    */
   async function open(target: Target, mode: 'click' | 'direct' | 'auto' = 'click') {
     const auto = mode === 'auto';
@@ -255,9 +255,8 @@ export default function Overlay() {
       ...(auto ? { silent: true } : { foreground: true }),
     });
     if (mine !== asking) return; // closed, or a newer ask took over
-    if (reply.autoShow !== undefined) autoShow = reply.autoShow;
     if (auto) {
-      if (!reply.ok || !autoShow) return;
+      if (!reply.ok || !reply.autoShow) return;
     } else if (!reply.ok) {
       return setMenu({
         ...base,
@@ -288,16 +287,22 @@ export default function Overlay() {
    * Whether the focused element is one of our fill targets. Also called after every scan: a field that was focused
    * before we looked (autofocus, a form that appeared under the cursor) fires no focus event.
    *
-   * Does not open the suggestion menu on focus. Safari and Chrome draw their system AutoFill panel under the field
-   * in the browser/OS layer, which always covers our shadow UI — so focus stays icon-only. Click the mark beside
-   * the field or use the keyboard shortcut / right-click menu to open Veylo's list (placed above the field
-   * when possible). The mark sits just outside the field so it does not cover the value.
+   * The suggestions open once per focus, above the field when there is room: the browser's own AutoFill panel is drawn
+   * under the field and covers anything of a page.
    */
   function offerFor(el: Element | null): boolean {
     const t = targets().find((x) => x.field === el || x.otp?.includes(el as HTMLInputElement));
-    if (!t) return false;
-    // An auto-opened menu (legacy path) still follows focus between our fields.
+    if (!t) {
+      offered = null;
+      return false;
+    }
+    // A menu that opened by itself follows focus between our fields.
     if (menu()?.auto && menu()!.target.field !== t.field) close();
+    if (offered !== el) {
+      offered = el;
+      // Filling moves the focus itself, and a menu the user asked for stays.
+      if (!filling && !menu()) void open(t, 'auto');
+    }
     return true;
   }
 
@@ -430,9 +435,13 @@ export default function Overlay() {
         else close();
       }
     };
-    // Focus: track whether the field is ours (icon stays); moving off an auto-opened menu closes it.
+    // Focus: offer the logins of a field of ours; moving off an auto-opened menu closes it.
     const focused = (e: FocusEvent) => {
       if (!offerFor(e.target as Element) && autoOpened) close();
+    };
+    // Coming back from another window, such as Veylo's question, is no new focus.
+    const blurred = () => {
+      if (document.hasFocus()) offered = null;
     };
     // Frames with nothing to fill stay quiet, so the background can ask every frame of the tab.
     const asked = (message: unknown, _sender: unknown, reply: (value: unknown) => void) => {
@@ -451,6 +460,7 @@ export default function Overlay() {
     document.addEventListener('click', clicked, true);
     document.addEventListener('keydown', keys, true);
     document.addEventListener('focusin', focused, true);
+    document.addEventListener('focusout', blurred, true);
     onCleanup(() => {
       clearTimeout(timer);
       clearTimeout(toastTimer);
@@ -462,6 +472,7 @@ export default function Overlay() {
       document.removeEventListener('click', clicked, true);
       document.removeEventListener('keydown', keys, true);
       document.removeEventListener('focusin', focused, true);
+      document.removeEventListener('focusout', blurred, true);
     });
   });
 

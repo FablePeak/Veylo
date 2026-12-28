@@ -14,6 +14,9 @@ public sealed partial class AppModel
     SynchronizationContext? _browserUi;
     bool _browserListening;
 
+    // The programs whose extension has called since the app started, and the id of the browser each one is.
+    readonly Dictionary<string, string> _heardBrowsers = [with(StringComparer.OrdinalIgnoreCase)];
+
     public BrowserBridge Browser { get; private set; } = null!;
 
     public bool BrowserEnabled => _settings.BrowserEnabled;
@@ -132,9 +135,35 @@ public sealed partial class AppModel
             return false;
         }
 
+        if (!connect)
+        {
+            foreach (var (program, id) in _heardBrowsers)
+            {
+                if (id == browser.Id) _heardBrowsers.Remove(program);
+            }
+        }
+
         ListenForBrowser();
         Touch();
         return true;
+    }
+
+    /// <summary>
+    /// Whether the extension of that browser has called since the app started. Being registered does not show that the
+    /// browser has the extension.
+    /// </summary>
+    public bool HasHeardFrom(ConnectableBrowser browser) => _heardBrowsers.ContainsValue(browser.Id);
+
+    /// <summary>Remembers that a browser's extension has called.</summary>
+    /// <param name="program">The path of the browser's program, as the request names it.</param>
+    public void HeardFromBrowser(string? program)
+    {
+        // The extension calls at every page, so a program that is known already is not looked at again.
+        if (BrowserIdentity.Normalized(program) is not { } path || _heardBrowsers.ContainsKey(path)) return;
+        if (BrowserIdentity.Connectable(path, _services.ProgramName) is not { } browser) return;
+        var isNew = !HasHeardFrom(browser);
+        _heardBrowsers.Add(path, browser.Id);
+        if (isNew) Touch();
     }
 
     /// <summary>The question a browser waits on, shown over every page.</summary>

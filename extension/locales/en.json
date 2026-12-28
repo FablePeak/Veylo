@@ -10,7 +10,8 @@
 
   "bridge": {
     "appNotRunning": "Veylo isn't running — open Veylo to use the browser extension.",
-    "connectionDisabled": "This connection is turned off in Veylo › Settings."
+    "connectionDisabled": "This connection is turned off in Veylo › Settings.",
+    "notConnected": "Not connected: in Veylo › Settings › Browser, press Connect."
   },
 
   "overlay": {

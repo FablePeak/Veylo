@@ -33,6 +33,7 @@ public abstract partial class AppText
     public abstract string HelloHelp { get; }
     public abstract string HelloFailed { get; }
     public abstract string HelloSetupFailed { get; }
+    public abstract string HelloNotSetUp { get; }
 
     // PIN
     public abstract string Pin { get; }

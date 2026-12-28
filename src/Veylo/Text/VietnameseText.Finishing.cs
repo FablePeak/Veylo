@@ -65,7 +65,7 @@ public sealed partial class VietnameseText
         new("codes", "Mã xác minh",
             "Thông tin đăng nhập có khoá xác thực hiện mã và số giây còn lại. Khi sửa mục, có thể đọc mã QR của trang từ màn hình, tệp ảnh hoặc clipboard."),
         new("browser", "Tiện ích trình duyệt",
-            "Tải tiện ích từ trang tải về và nạp vào trình duyệt theo README của nó. Rồi bật trong Cài đặt › Trình duyệt và bấm Kết nối. Điền và sao chép đều hỏi bạn trong Veylo trước."),
+            "Bật trong Cài đặt › Trình duyệt rồi bấm Kết nối cạnh trình duyệt của bạn. Các bước thêm tiện ích hiện ngay ở đó cho tới khi tiện ích liên lạc được với Veylo. Điền và sao chép đều hỏi bạn trong Veylo trước."),
         new("watchtower", "Watchtower",
             "Watchtower liệt kê mật khẩu yếu, dùng lại hoặc bị lộ, thông tin đăng nhập còn dùng http, và trang có đăng nhập hai bước. Kiểm tra lộ mật khẩu chỉ gửi năm ký tự đầu của dấu vân tay mật khẩu."),
         new("send", "Send",

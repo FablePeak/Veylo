@@ -95,6 +95,7 @@ public sealed partial class BrowserBridge
 
     public async Task<BridgeReply> HandleAsync(BridgeRequest request, CancellationToken cancellationToken = default)
     {
+        _app.HeardFromBrowser(request.Browser);
         if (!_app.BrowserEnabled)
         {
             return BridgeReply.Failure(_app.Text.BrowserOff, BridgeCodes.ConnectionDisabled);

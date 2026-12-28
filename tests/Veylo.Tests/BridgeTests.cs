@@ -344,6 +344,31 @@ public sealed class BrowserIdentityTests
         Assert.Equal("Google Chrome", BrowserIdentity.DisplayName(@"C:\x\chrome.exe", _ => "  "));
         Assert.Equal("other.exe", BrowserIdentity.DisplayName(@"C:\x\other.exe", _ => null));
     }
+
+    [Theory]
+    [InlineData(@"C:\x\msedge.exe", null, "edge")]
+    [InlineData(@"C:\x\Vivaldi.exe", " ", "vivaldi")]
+    [InlineData(@"C:\x\chrome.exe", "Google Chrome", "chrome")]
+    [InlineData(@"C:\x\chrome.exe", "Google Chrome Beta", "chrome")]
+    [InlineData(@"C:\x\chrome.exe", "Chromium", "chromium")]
+    [InlineData(@"C:\x\brave.exe", "Brave Browser", "brave")]
+    [InlineData(@"C:\x\firefox.exe", "Firefox", "firefox")]
+    [InlineData(@"C:\x\chrome.exe", "Another browser", null)]
+    [InlineData(@"C:\x\other.exe", "Bravery", null)]
+    [InlineData(@"C:\x\Brave other.exe", null, null)]
+    [InlineData("  ", "Google Chrome", null)]
+    [InlineData(null, "Google Chrome", null)]
+    public void A_program_is_matched_to_a_browser_that_can_be_connected(string? path, string? named, string? id) =>
+        Assert.Equal(id, BrowserIdentity.Connectable(path, _ => named)?.Id);
+
+    [Theory]
+    [InlineData("chrome", "chrome://extensions")]
+    [InlineData("edge", "edge://extensions")]
+    [InlineData("chromium", "chrome://extensions")]
+    [InlineData("brave", "brave://extensions")]
+    [InlineData("vivaldi", "vivaldi://extensions")]
+    public void Each_Chromium_browser_has_its_own_address_for_its_extensions(string id, string page) =>
+        Assert.Equal(page, NativeHost.ExtensionsPage(NativeHost.Browsers.Single(browser => browser.Id == id)));
 }
 
 /// <summary>The pipe between host and app, with this test process at both ends.</summary>

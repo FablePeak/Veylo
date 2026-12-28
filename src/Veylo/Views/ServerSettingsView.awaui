@@ -39,7 +39,7 @@
             <text class="section-title">@T.HeadersFor(account.Email)</text>
             @if (Editing == account.Id)
             {
-                <HeadersEditor Prefix="@(account.Id + "-")" Headers="@Loaded" Changed="Save" T="@T" />
+                <HeadersEditor Prefix="@(account.Id + "-")" Headers="@Loaded" Changed="SaveAsync" T="@T" />
             }
             else
             {
@@ -68,7 +68,7 @@
     void Remove(int index)
     {
         Removing = -1;
-        _ = App.RemoveCertificateAsync(index);
+        App.RemoveCertificate(index);
     }
 
     void Edit(string accountId) => _ = EditAsync(accountId);
@@ -88,21 +88,20 @@
         }
     }
 
-    void Save(IReadOnlyList<CustomHeader> headers) => _ = SaveAsync(headers);
-
-    async Task SaveAsync(IReadOnlyList<CustomHeader> headers)
+    async Task<bool> SaveAsync(IReadOnlyList<CustomHeader> headers)
     {
         try
         {
-            if (await App.SaveHeadersAsync(Editing, headers))
-            {
-                Loaded = headers;
-                Problem = "";
-            }
+            var account = Editing;
+            if (!await App.SaveHeadersAsync(account, headers)) return false;
+            if (Editing == account) Loaded = headers;
+            Problem = "";
+            return true;
         }
         catch (Exception)
         {
             Problem = T.SecretStoreFailed;
+            return false;
         }
     }
 
@@ -114,7 +113,9 @@
         if (await PickedFile.OneAsync(Platform.Files, T.AddCertificate, 64 * 1024) is not { } file) return;
         try
         {
-            Problem = file is PickedFile.Read read && await App.AddCertificateAsync(read.Contents) ? "" : T.NotACertificate;
+            Problem = file is not PickedFile.Read { Contents: var data } ? T.NotACertificate
+                : App.TrustedCertificates.Any(known => known.AsSpan().SequenceEqual(data)) ? T.CertificateKnown
+                : App.AddCertificate(data) ? "" : T.NotACertificate;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

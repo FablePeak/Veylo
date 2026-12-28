@@ -1,3 +1,5 @@
+@using Veylo.Updates
+
 <CheckBox Id="browser-enabled" IsChecked="@App.BrowserEnabled" IsCheckedChanged="@(v => App.SetBrowserEnabled(v == true))">
     @T.BrowserAllow
 </CheckBox>
@@ -33,7 +35,7 @@
     <div @key="browser.Id" class="row">
         <div class="group grow">
             <text>@browser.Title</text>
-            <text class="hint" id="@($"browser-state-{browser.Id}")">@Words(state)</text>
+            <text class="hint" id="@($"browser-state-{browser.Id}")">@Words(browser, state)</text>
         </div>
         <Button Id="@($"connect-{browser.Id}")" Class="@(state == ConnectionState.Connected ? "gone" : "")" aria-label="@T.ConnectNamed(browser.Title)"
                 IsEnabled="@(Registrar.HasHost && state != ConnectionState.Connected)" @onclick="() => Set(browser, true)">@T.Connect</Button>
@@ -45,9 +47,37 @@
 {
     <text class="warning" id="browser-failed">@T.ConnectFailed</text>
 }
+@if (NativeHost.Browsers.Any(IsWaiting))
+{
+    <text class="section-title" id="extension-steps">@T.AddExtension</text>
+    <text class="hint">@T.AddExtensionHint</text>
+    <div class="row">
+        <Button Id="extension-get" IsAccent="true" @onclick="GetExtension">@T.GetExtension</Button>
+    </div>
+    @foreach (var family in Families)
+    {
+        var waiting = Waiting(family);
+        if (waiting.Count > 0)
+        {
+            var steps = Steps(family, waiting);
+            <div @key="family" class="group" id="@($"extension-steps-{FamilyId(family)}")">
+                <text>@string.Join(", ", waiting.Select(browser => browser.Title))</text>
+                @for (var i = 0; i < steps.Count; i++)
+                {
+                    <text @key="i">@($"{i + 1}. {steps[i]}")</text>
+                }
+                @if (family == BrowserFamily.Firefox)
+                {
+                    <text class="hint">@T.FirefoxForgets</text>
+                }
+            </div>
+        }
+    }
+}
 
 @code {
     static readonly int[] Seconds = [0, 60, 600, -1];
+    static readonly BrowserFamily[] Families = [BrowserFamily.Chromium, BrowserFamily.Firefox];
     [State] bool _failed;
 
     public AppModel App { get; set; } = null!;
@@ -77,12 +107,27 @@
         }
     }
 
-    string Words(ConnectionState state) => state switch
+    string Words(ConnectableBrowser browser, ConnectionState state) => state switch
     {
+        ConnectionState.Connected when !App.BrowserEnabled => T.BrowserIsOff,
+        ConnectionState.Connected when !App.HasHeardFrom(browser) => T.BrowserIsWaiting,
         ConnectionState.Connected => T.BrowserIsConnected,
         ConnectionState.OtherCopy => T.BrowserIsOtherCopy,
         _ => T.BrowserIsNotConnected,
     };
+
+    bool IsWaiting(ConnectableBrowser browser) => State(browser) == ConnectionState.Connected && !App.HasHeardFrom(browser);
+
+    List<ConnectableBrowser> Waiting(BrowserFamily family) =>
+        [.. NativeHost.Browsers.Where(browser => browser.Family == family && IsWaiting(browser))];
+
+    static string FamilyId(BrowserFamily family) => family == BrowserFamily.Firefox ? "firefox" : "chromium";
+
+    IReadOnlyList<string> Steps(BrowserFamily family, List<ConnectableBrowser> waiting) => family == BrowserFamily.Firefox
+        ? T.FirefoxSteps
+        : T.ChromiumSteps(string.Join(" / ", waiting.Select(NativeHost.ExtensionsPage).Distinct()));
+
+    void GetExtension() => _ = Platform.Launcher.LaunchUriAsync(UpdateFeed.Page);
 
     void Set(ConnectableBrowser browser, bool connect) => Failed = !App.SetBrowserConnection(browser, connect);
 }

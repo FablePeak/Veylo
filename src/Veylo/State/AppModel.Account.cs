@@ -107,25 +107,53 @@ public sealed partial class AppModel
     public IReadOnlyList<byte[]> TrustedCertificates => _settings.TrustedCertificates;
 
     /// <returns>False when the data holds no certificate.</returns>
-    public async Task<bool> AddCertificateAsync(byte[] data)
+    public bool AddCertificate(byte[] data)
     {
         if (new ServerTrust([data]).CertificateCount == 0) return false;
 
-        await SetCertificatesAsync([.. _settings.TrustedCertificates, data]);
+        SetCertificates([.. _settings.TrustedCertificates, data]);
         return true;
     }
 
-    public Task RemoveCertificateAsync(int index) => index < 0 || index >= _settings.TrustedCertificates.Count
-        ? Task.CompletedTask
-        : SetCertificatesAsync([.. _settings.TrustedCertificates.Where((_, i) => i != index)]);
+    public void RemoveCertificate(int index)
+    {
+        if (index >= 0 && index < _settings.TrustedCertificates.Count)
+        {
+            SetCertificates([.. _settings.TrustedCertificates.Where((_, i) => i != index)]);
+        }
+    }
 
-    async Task SetCertificatesAsync(IReadOnlyList<byte[]> certificates)
+    void SetCertificates(IReadOnlyList<byte[]> certificates)
     {
         _settings = _settings with { TrustedCertificates = certificates };
         SaveSettings();
         Touch();
         // Open connections still trust what they trusted before.
-        await Task.WhenAll(_sources.OfType<AccountSession>().ToList().Select(session => session.ReconnectAsync()));
+        Reconnect(_sources.OfType<AccountSession>());
+    }
+
+    Task _reconnecting = Task.CompletedTask;
+
+    // What was saved is saved: the page does not wait for the server, which can take long or not answer. One after
+    // the other, because a second one takes the connection away from the first.
+    void Reconnect(IEnumerable<AccountSession> sessions) => _reconnecting = ReconnectAsync(_reconnecting, [.. sessions]);
+
+    static async Task ReconnectAsync(Task before, IReadOnlyList<AccountSession> sessions)
+    {
+        await before;
+        await Task.WhenAll(sessions.Select(TryAsync));
+
+        static async Task TryAsync(AccountSession session)
+        {
+            try
+            {
+                await session.ReconnectAsync();
+            }
+            catch (Exception)
+            {
+                // Locked meanwhile, or the sign-in is gone. One that fails does not keep the next change from connecting.
+            }
+        }
     }
 
     public Task<IReadOnlyList<CustomHeader>> HeadersAsync(string accountId) =>
@@ -137,7 +165,7 @@ public sealed partial class AppModel
         if (_services.Sessions is not { } sessions || !ValidHeaders(headers)) return false;
 
         await sessions.Store.SetHeadersAsync(headers, accountId);
-        if (Session(accountId) is { } session) await session.ReconnectAsync();
+        if (Session(accountId) is { } session) Reconnect([session]);
         return true;
     }
 

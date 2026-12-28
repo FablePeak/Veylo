@@ -280,9 +280,19 @@ public sealed partial class AppModel
 
     public bool HelloBusy { get; private set; }
 
-    public async Task<bool> SetHelloAsync(string id, bool enable, string password)
+    /// <summary>False when Windows Hello has not been set up in Windows, or Windows does not say.</summary>
+    public async Task<bool> IsHelloSetUpAsync()
     {
-        if (IsDemo || HelloBusy || _services.Hello is not { } hello || Saved(id) is not { } account) return false;
+        try
+        {
+            return CanUseHello && await _services.Hello!.AvailableAsync();
+        }
+        catch (Exception) { return false; }
+    }
+
+    public async Task<HelloChange> SetHelloAsync(string id, bool enable, string password)
+    {
+        if (IsDemo || HelloBusy || _services.Hello is not { } hello || Saved(id) is not { } account) return HelloChange.Failed;
         var version = _lockVersion;
         HelloBusy = true;
         Touch();
@@ -291,17 +301,21 @@ public sealed partial class AppModel
             if (!enable)
             {
                 await hello.DisableAsync(id);
-                return true;
+                return HelloChange.Done;
             }
 
-            if (_sources.Find(source => source.Account.Id == id) is not AccountSession session
-                || !await CheckPasswordAsync(id, password) || !_sources.Contains(session)) return false;
+            if (!await IsHelloSetUpAsync()) return HelloChange.NotSetUp;
+            if (_sources.Find(source => source.Account.Id == id) is not AccountSession session) return HelloChange.Failed;
+            var right = await CheckPasswordAsync(id, password);
             password = "";
+            if (version != _lockVersion || !_sources.Contains(session)) return HelloChange.Cancelled;
+            if (!right) return HelloChange.WrongPassword;
             await session.EnableHelloAsync(hello, account, () =>
                 version == _lockVersion && _sources.Contains(session) && Saved(id)?.ProtectedUserKey == account.ProtectedUserKey);
-            return true;
+            return HelloChange.Done;
         }
-        catch (Exception) { return false; }
+        catch (OperationCanceledException) { return HelloChange.Cancelled; }
+        catch (Exception) { return HelloChange.Failed; }
         finally
         {
             HelloBusy = false;

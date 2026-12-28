@@ -8,7 +8,8 @@
   "dismiss": "Đóng",
   "bridge": {
     "appNotRunning": "Veylo chưa chạy — hãy mở Veylo để dùng tiện ích trình duyệt.",
-    "connectionDisabled": "Kết nối này đang tắt trong Veylo › Cài đặt."
+    "connectionDisabled": "Kết nối này đang tắt trong Veylo › Cài đặt.",
+    "notConnected": "Chưa kết nối: vào Veylo › Cài đặt › Trình duyệt, bấm Kết nối."
   },
   "overlay": {
     "fillWithVeylo": "Điền bằng Veylo",

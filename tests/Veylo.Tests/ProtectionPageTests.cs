@@ -590,15 +590,35 @@ public sealed class ProtectionPageTests : IDisposable
         page.Type("hello-password", "incorrect");
         page.Click("hello-enable");
         page.WaitFor(() => page.Has("hello-error"));
+        Assert.Contains(page.App.Text.WrongMasterPassword, page.Text);
         Assert.Null(_hello.Name);
         Assert.False(page.App.IsHelloEnabled(_account.Id));
         _hello.Available = false;
         page.Type("hello-password", SampleVault.Password);
         page.Click("hello-enable");
         page.WaitFor(() => !page.App.HelloBusy);
-        Assert.True(page.Has("hello-error"));
+        Assert.Contains(page.App.Text.HelloNotSetUp, page.Text);
+        Assert.False(page.Has("hello-password"));
         Assert.Null(_hello.Name);
         Assert.False(page.App.IsHelloEnabled(_account.Id));
+    }
+
+    [Fact]
+    public void Without_Windows_Hello_the_password_is_not_asked_for()
+    {
+        var page = Unlocked();
+        _hello.Available = false;
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click("hello-" + _account.Id);
+        Assert.Contains(page.App.Text.HelloNotSetUp, page.Text);
+        Assert.False(page.Has("hello-password"));
+        // Set up in Windows meanwhile: the same box works on the next click.
+        _hello.Available = true;
+        page.Click("hello-" + _account.Id);
+        Assert.DoesNotContain(page.App.Text.HelloNotSetUp, page.Text);
+        page.Type("hello-password", SampleVault.Password);
+        page.Click("hello-enable");
+        page.WaitFor(() => page.App.IsHelloEnabled(_account.Id) && !page.App.HelloBusy);
     }
 
     [Fact]

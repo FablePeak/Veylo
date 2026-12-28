@@ -43,6 +43,17 @@ describe('bridgeDownMessage', () => {
 });
 
 describe('replyErrorMessage', () => {
+  it('says how to connect when the browser does not know Veylo', () => {
+    for (const error of [
+      'Specified native messaging host not found.',
+      'Access to the specified native messaging host is forbidden.',
+      'No such native application io.github.fablepeak.veylo',
+    ]) {
+      expect(isBridgeDown({ ok: false, error })).toBe(true);
+      expect(replyErrorMessage({ error })).toBe(t('bridge.notConnected'));
+    }
+  });
+
   it('maps bridge-down codes to localized copy and keeps other errors', () => {
     expect(replyErrorMessage({ code: 'connection_disabled', error: 'Settings' })).toBe(t('bridge.connectionDisabled'));
     expect(replyErrorMessage({ error: 'Denied' })).toBe('Denied');

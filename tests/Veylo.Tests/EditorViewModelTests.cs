@@ -63,6 +63,8 @@ public sealed class EditorViewModelTests : IAsyncDisposable
         editor.AddWebsite();
         editor.Websites[1].Website = "https://mail.example.com/exact/path";
         editor.Websites[1].Match = UriMatch.Exact;
+        editor.AddWebsite();
+        editor.Websites[2].Website = "https://mail.example.com/other";
 
         Assert.True(await editor.SaveAsync());
 

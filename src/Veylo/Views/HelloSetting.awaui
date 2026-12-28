@@ -15,9 +15,9 @@
             <Button Id="hello-cancel" Class="quiet" IsEnabled="@(!App.HelloBusy)" @onclick="Cancel">@T.Cancel</Button>
         </div>
     }
-    @if (Failed)
+    @if (Problem.Length > 0)
     {
-        <text class="warning" id="hello-error">@T.HelloSetupFailed</text>
+        <text class="warning" id="hello-error">@Problem</text>
     }
 </div>
 
@@ -28,7 +28,7 @@
     public int Revision { get; set; }
 
     [State] bool _editing;
-    [State] bool _failed;
+    [State] string _problem = "";
     [State] string _password = "";
 
     bool Enabled => App.IsHelloEnabled(AccountId);
@@ -37,14 +37,27 @@
     {
         if (App.HelloBusy) return;
         Cancel();
-        if (value == true) Editing = true;
+        if (value == true) _ = BeginAsync();
         else if (Enabled) _ = ChangeAsync(false);
     }
 
     void Cancel() => Reactive.Batch(() =>
     {
-        Editing = Failed = false;
-        Password = "";
+        Editing = false;
+        Password = Problem = "";
+    });
+
+    // Asked first: without Windows Hello the master password would be typed for nothing.
+    async Task BeginAsync()
+    {
+        Editing = true;
+        if (!await App.IsHelloSetUpAsync()) Stop(T.HelloNotSetUp);
+    }
+
+    void Stop(string problem) => Reactive.Batch(() =>
+    {
+        Cancel();
+        Problem = problem;
     });
 
     void Enable()
@@ -56,8 +69,13 @@
     {
         var pending = App.SetHelloAsync(AccountId, enable, Reactive.Untrack(() => Password));
         Password = "";
-        if (await pending) Cancel();
-        else Failed = true;
+        switch (await pending)
+        {
+            case HelloChange.Done or HelloChange.Cancelled: Cancel(); break;
+            case HelloChange.NotSetUp: Stop(T.HelloNotSetUp); break;
+            case HelloChange.WrongPassword: Problem = T.WrongMasterPassword; break;
+            case HelloChange.Failed: Problem = T.HelloSetupFailed; break;
+        }
     }
 
     protected override void OnMount() => App.Locked += Cancel;

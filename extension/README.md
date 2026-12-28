@@ -27,12 +27,20 @@ write the archives. `VEYLO_VERSION` sets the version, as the GitHub workflow doe
 
 1. Take the zip for your browser from a release, or build it.
    - **Chrome, Edge and other Chromium browsers:** unpack the zip into a folder that stays where it is. Open
-     `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick that folder (`.output/chrome-mv3`
+     `chrome://extensions` (`edge://extensions` in Edge), turn on Developer mode, choose "Load unpacked" and pick that folder (`.output/chrome-mv3`
      for your own build). To update, replace the folder's content and press Reload there.
    - **Firefox 140 or later:** open `about:debugging`, This Firefox, "Load Temporary Add-on" and pick the zip
      (`.output/firefox-mv3/manifest.json` for your own build). Firefox forgets it when it closes, because the add-on is
      not signed by Mozilla.
-2. In Veylo, open Settings, turn on "Allow the browser extension" and press Connect next to the browser.
+2. In Veylo, open Settings, turn on "Allow the browser extension" and press Connect next to the browser. It
+   shows the same steps and says "Connected" only after the extension has reached Veylo.
+
+## Suggestions
+
+A login field that takes focus asks the app silently for the logins of the site: no window opens, and nothing shows
+while the vault is locked. The app's answer says whether its setting "Show suggestions when a login field is focused"
+allows the menu. It opens once per focus, above the field when there is room, because the browser's own suggestions are
+drawn below it.
 
 ## Localization
 
@@ -43,7 +51,7 @@ browser's language; there is no setting of its own. Call `t('overlay.noLogins')`
 
 When the app cannot be reached, the native host answers with a stable `code` (`app_not_running`,
 `connection_disabled`) and an English sentence. The extension shows its own translation of the code, see
-`lib/bridge-status.ts`. Other failures show the app's text, which is in the app's language.
+`lib/bridge-status.ts`. It does the same for the browser's own message when Connect has not been pressed in Veylo. Other failures show the app's text, which is in the app's language.
 
 ## The keys
 

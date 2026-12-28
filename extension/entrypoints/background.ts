@@ -193,7 +193,7 @@ function setUpContextMenu() {
         if (reply?.ok) logins = (reply.rows ?? []).filter((r) => !r.provider).map((r) => ({ id: r.id, label: label(r), totp: !!r.totpPeriod }));
         else problem = replyErrorMessage(reply);
       } catch (error) {
-        problem = String((error as Error)?.message ?? error);
+        problem = replyErrorMessage({ error: String((error as Error)?.message ?? error) });
       }
     }
     if (mine !== generation) return;
@@ -204,7 +204,7 @@ function setUpContextMenu() {
     const empty = (parentId: string, title: string) =>
       browser.contextMenus.create({ id: `${parentId}:none`, parentId, title, enabled: false, contexts: ['all'] });
     if (problem || !logins.length) {
-      empty('root', problem ? problem.slice(0, 60) : t('overlay.noLoginsShort'));
+      empty('root', problem ? problem.slice(0, 70) : t('overlay.noLoginsShort'));
       return;
     }
     for (const action of actionDefs) {

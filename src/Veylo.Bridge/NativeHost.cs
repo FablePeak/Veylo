@@ -79,6 +79,10 @@ public static class NativeHost
         new("vivaldi", "Vivaldi", BrowserFamily.Chromium, @"Software\Vivaldi\NativeMessagingHosts"),
     ];
 
+    /// <summary>Where a Chromium browser lists its extensions.</summary>
+    public static string ExtensionsPage(ConnectableBrowser browser) =>
+        browser.Id is "edge" or "brave" or "vivaldi" ? browser.Id + "://extensions" : "chrome://extensions";
+
     public static string ManifestFileName(BrowserFamily family) =>
         family == BrowserFamily.Firefox ? Name + ".firefox.json" : Name + ".chromium.json";
 

@@ -59,13 +59,33 @@ public sealed partial class VietnameseText
     public override string AskUntilLock => "Một lần, đến khi khoá kho";
     public override string BrowserHint => "Gợi ý chỉ hiện tên và tên đăng nhập. Điền và sao chép đều hỏi bạn ở đây trước, và không có gì được lưu khi bạn chưa trả lời. Tiện ích chỉ hoạt động khi Veylo đang chạy.";
     public override string ConnectBrowser => "Kết nối trình duyệt";
-    public override string ConnectHint => "Thêm tiện ích Veylo vào trình duyệt, rồi bấm Kết nối. Kết nối lại nếu bạn chuyển Veylo sang chỗ khác. Nếu Brave hoặc Vivaldi không tìm thấy Veylo, hãy kết nối cả Google Chrome.";
+    public override string ConnectHint => "Kết nối cho phép trình duyệt liên lạc với Veylo. Trình duyệt còn cần có tiện ích Veylo. Kết nối lại nếu bạn chuyển Veylo sang chỗ khác. Nếu Brave hoặc Vivaldi không tìm thấy Veylo, hãy kết nối cả Google Chrome.";
     public override string BrowserIsConnected => "Đã kết nối";
     public override string BrowserIsNotConnected => "Chưa kết nối";
+    public override string BrowserIsWaiting => "Đang chờ tiện ích";
+    public override string BrowserIsOff => "Tiện ích trình duyệt đang tắt ở phần trên";
     public override string BrowserIsOtherCopy => "Đã kết nối với một bản Veylo khác";
     public override string Connect => "Kết nối";
     public override string ConnectNamed(string browser) => $"Kết nối {browser}";
     public override string ConnectFailed => "Không đổi được kết nối. Thư mục của Veylo hoặc registry không cho phép.";
     public override string HostMissing => "Không có Veylo.BrowserHost.exe bên cạnh chương trình, nên không kết nối được trình duyệt.";
+    public override string AddExtension => "Thêm tiện ích vào trình duyệt";
+    public override string AddExtensionHint => "Tiện ích chưa có trên cửa hàng của trình duyệt nào, nên bạn cần tự thêm.";
+    public override string GetExtension => "Tải tiện ích";
+    public override IReadOnlyList<string> ChromiumSteps(string pages) =>
+    [
+        "Tải veylo-extension-…-chrome.zip và giải nén vào một thư mục cố định.",
+        $"Trong trình duyệt, mở {pages} và bật chế độ dành cho nhà phát triển (Developer mode).",
+        "Bấm nút tải tiện ích đã giải nén (Load unpacked) và chọn thư mục đó.",
+        "Mở một trang web bất kỳ. Trạng thái ở trên sẽ đổi thành Đã kết nối.",
+    ];
+    public override IReadOnlyList<string> FirefoxSteps =>
+    [
+        "Tải veylo-extension-…-firefox.zip.",
+        "Trong Firefox, mở about:debugging và chọn Firefox này (This Firefox).",
+        "Bấm nút tải tiện ích tạm thời (Load Temporary Add-on) và chọn tệp zip.",
+        "Mở một trang web bất kỳ. Trạng thái ở trên sẽ đổi thành Đã kết nối.",
+    ];
+    public override string FirefoxForgets => "Firefox quên tiện ích khi đóng. Sau đó hãy nạp lại.";
     public override string BrowserPipeTaken => "Một chương trình khác, hoặc một bản Veylo khác, đang trả lời trình duyệt.";
 }

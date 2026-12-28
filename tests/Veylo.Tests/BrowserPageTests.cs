@@ -3,6 +3,7 @@ using AwAUI.UI;
 using Veylo.Bridge;
 using Veylo.Browser;
 using Veylo.State;
+using Veylo.Updates;
 using Veylo.Vault;
 using Veylo.Vault.Tests;
 using Veylo.ViewModels;
@@ -77,6 +78,19 @@ public sealed class BrowserPageTests : IDisposable
     {
         Command = BrowserCommands.Save, Url = "https://shop.example/join", Username = "new@shop.example", Password = password,
     });
+
+    const string Edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+
+    static string? State(PageHost page, string browser) => page.ById("browser-state-" + browser).TextContent;
+
+    // What the extension of that program sends by itself when a page has loaded.
+    static BridgeReply Call(PageHost page, string? program)
+    {
+        var reply = Answered(page, page.App.Browser.HandleAsync(
+            new() { Command = BrowserCommands.Match, Browser = program, Url = "https://example.com/" }));
+        page.Settle();
+        return reply;
+    }
 
     static BridgeReply Answered(PageHost page, Task<BridgeReply> request)
     {
@@ -200,16 +214,98 @@ public sealed class BrowserPageTests : IDisposable
 
         Assert.True(page.IsDisabled("disconnect-firefox"));
         page.Click("connect-firefox");
-        Assert.Equal("Connected", page.ById("browser-state-firefox").TextContent);
+        Assert.Equal("Waiting for the extension", State(page, "firefox"));
         Assert.Single(_registry.Keys);
 
         // Off but still registered: the app goes on answering, to say that it is off.
         page.Click("browser-enabled");
         Assert.True(_channel.Listening);
+        Assert.Equal("The browser extension is turned off above", State(page, "firefox"));
 
         page.Click("disconnect-firefox");
         Assert.Empty(_registry.Keys);
         Assert.False(_channel.Listening);
+    }
+
+    [Fact]
+    public void A_browser_is_connected_only_once_its_extension_has_called()
+    {
+        var page = Page();
+        page.OpenSettings(SettingsSection.Browser);
+        Assert.False(page.Has("extension-steps"));
+        page.Click("connect-edge");
+        Assert.Equal("Waiting for the extension", State(page, "edge"));
+
+        Call(page, @"C:\Program Files\Mozilla Firefox\firefox.exe");
+        Call(page, @"C:\made-up\other.exe");
+        Call(page, null);
+        Assert.Equal("Waiting for the extension", State(page, "edge"));
+        Assert.True(page.Has("extension-steps"));
+
+        Call(page, Edge);
+        Assert.Equal("Connected", State(page, "edge"));
+        Assert.Equal("Not connected", State(page, "firefox"));
+        Assert.False(page.Has("extension-steps"));
+        Assert.False(page.Has("extension-get"));
+
+        page.Click("disconnect-edge");
+        Assert.Equal("Not connected", State(page, "edge"));
+        page.Click("connect-edge");
+        Assert.Equal("Waiting for the extension", State(page, "edge"));
+        Assert.True(page.Has("extension-steps"));
+    }
+
+    [Fact]
+    public void Only_the_first_call_of_a_browser_draws_the_page_again()
+    {
+        var page = Page();
+        Call(page, Edge);
+        var revision = page.App.Revision;
+        Call(page, Edge);
+        Call(page, @"C:\another folder\msedge.exe");
+        Call(page, @"C:\made-up\other.exe");
+        Assert.Equal(revision, page.App.Revision);
+    }
+
+    [Fact]
+    public void An_extension_that_calls_while_it_is_turned_off_is_remembered()
+    {
+        var page = Page(enabled: false);
+        page.OpenSettings(SettingsSection.Browser);
+        page.Click("connect-edge");
+        Assert.False(page.App.BrowserEnabled);
+        Assert.Equal("The browser extension is turned off above", State(page, "edge"));
+        Assert.True(page.Has("extension-steps"));
+
+        Assert.False(Call(page, Edge).Ok);
+        Assert.Equal("The browser extension is turned off above", State(page, "edge"));
+        Assert.False(page.Has("extension-steps"));
+
+        page.Click("browser-enabled");
+        Assert.Equal("Connected", State(page, "edge"));
+    }
+
+    [Fact]
+    public void The_steps_name_the_waiting_browsers_and_the_button_opens_the_downloads()
+    {
+        var page = Page();
+        page.OpenSettings(SettingsSection.Browser);
+        page.Click("connect-edge");
+        Assert.Contains("open edge://extensions and", page.ById("extension-steps-chromium").TextContent);
+        Assert.False(page.Has("extension-steps-firefox"));
+
+        page.Click("connect-brave");
+        page.Click("connect-firefox");
+        var chromium = page.ById("extension-steps-chromium").TextContent;
+        Assert.StartsWith("Microsoft Edge, Brave", chromium);
+        Assert.Contains("open edge://extensions / brave://extensions and", chromium);
+        Assert.Contains("about:debugging", page.ById("extension-steps-firefox").TextContent);
+
+        Call(page, Edge);
+        Assert.DoesNotContain("edge", page.ById("extension-steps-chromium").TextContent, StringComparison.OrdinalIgnoreCase);
+
+        page.Click("extension-get");
+        Assert.Equal(UpdateFeed.Page, Assert.Single(page.Platform.HeadlessLauncher.LaunchUriCalls));
     }
 
     [Fact]

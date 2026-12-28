@@ -65,7 +65,7 @@ public sealed partial class EnglishText
         new("codes", "One-time codes",
             "A login with an authenticator key shows its code and the seconds left. While you edit a login, the site's QR code can be read from the screen, a picture file or the clipboard."),
         new("browser", "Browser extension",
-            "Take the extension from the download page and load it in your browser, as its README says. Then turn it on in Settings › Browser and press Connect. Filling and copying ask you in Veylo first."),
+            "Turn it on in Settings › Browser and press Connect next to your browser. The steps to add the extension show there until it has reached Veylo. Filling and copying ask you in Veylo first."),
         new("watchtower", "Watchtower",
             "Watchtower lists weak, reused and breached passwords, logins that still use http, and sites that offer two-step login. The breach check sends only the first five characters of a password's fingerprint."),
         new("send", "Send",

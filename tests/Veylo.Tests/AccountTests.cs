@@ -778,15 +778,15 @@ public sealed class AccountTests : IDisposable
     {
         var page = await Connected();
 
-        Assert.False(Finish(page, page.App.AddCertificateAsync("not a certificate"u8.ToArray())));
+        Assert.False(page.App.AddCertificate("not a certificate"u8.ToArray()));
         Assert.Empty(page.App.TrustedCertificates);
 
-        Assert.True(Finish(page, page.App.AddCertificateAsync(Certificate())));
+        Assert.True(page.App.AddCertificate(Certificate()));
         Assert.Single(new SettingsStore(_folder.Path, new FakeProtector()).Load().TrustedCertificates);
         page.OpenSettings(SettingsSection.Server);
         page.WaitFor(() => page.Has("add-certificate"));
 
-        Finish(page, page.App.RemoveCertificateAsync(0));
+        page.App.RemoveCertificate(0);
         Assert.Empty(new SettingsStore(_folder.Path, new FakeProtector()).Load().TrustedCertificates);
     }
 
@@ -794,7 +794,7 @@ public sealed class AccountTests : IDisposable
     public async Task Removing_a_certificate_or_header_asks_first_and_names_it()
     {
         var page = await Connected();
-        Finish(page, page.App.AddCertificateAsync(Certificate()));
+        page.App.AddCertificate(Certificate());
         Finish(page, page.App.SaveHeadersAsync(_account.Id, [new CustomHeader("X-Proxy", "made-up-secret")]));
         page.OpenSettings(SettingsSection.Server);
         page.WaitFor(() => page.Has("add-certificate"));
@@ -816,6 +816,65 @@ public sealed class AccountTests : IDisposable
         page.Click("confirm-remove-header");
         page.WaitFor(() => !page.Text.Contains("X-Proxy", StringComparison.Ordinal));
         Assert.Empty(Finish(page, page.App.HeadersAsync(_account.Id)));
+    }
+
+    [Fact]
+    public async Task A_header_or_certificate_shows_at_once_while_the_server_does_not_answer()
+    {
+        var page = await Connected();
+        page.OpenSettings(SettingsSection.Server);
+        page.WaitFor(() => page.Has("add-certificate"));
+        page.Click("headers-" + _account.Id);
+        page.WaitFor(() => page.Has(_account.Id + "-header-name"));
+        var answered = new TaskCompletionSource();
+        _server.Hold = _ => answered.Task;
+
+        AddHeader(page, "X-First");
+        Assert.Contains("X-First", page.Text);
+        AddHeader(page, "X-Proxy");
+        Assert.Contains("X-Proxy", page.Text);
+        var certificate = Certificate();
+        PickCertificate(page, certificate);
+        Assert.Contains("CN=Made-up CA", page.Text);
+        Assert.False(page.Has("certificate-problem"));
+        PickCertificate(page, certificate);
+        Assert.Contains(page.App.Text.CertificateKnown, page.Text);
+        Assert.Single(page.App.TrustedCertificates);
+
+        answered.SetResult();
+        page.WaitFor(() => _headersSeen.Count > 0);
+        Assert.Equal(["X-First", "X-Proxy"], Finish(page, page.App.HeadersAsync(_account.Id)).Select(header => header.Name));
+    }
+
+    [Fact]
+    public async Task A_header_that_is_not_kept_stays_typed()
+    {
+        var page = await Connected();
+        page.OpenSettings(SettingsSection.Server);
+        page.WaitFor(() => page.Has("add-certificate"));
+        page.Click("headers-" + _account.Id);
+        page.WaitFor(() => page.Has(_account.Id + "-header-name"));
+
+        _secrets.RefusesWrites = true;
+        AddHeader(page, "X-Proxy");
+        Assert.Contains(page.App.Text.SecretStoreFailed, page.Text);
+        _secrets.RefusesWrites = false;
+        page.Click(_account.Id + "-add-header");
+        Assert.DoesNotContain(page.App.Text.SecretStoreFailed, page.Text);
+        Assert.Equal("made-up-secret", Assert.Single(Finish(page, page.App.HeadersAsync(_account.Id))).Value);
+    }
+
+    void AddHeader(PageHost page, string name)
+    {
+        page.Type(_account.Id + "-header-name", name);
+        page.Type(_account.Id + "-header-value", "made-up-secret");
+        page.Click(_account.Id + "-add-header");
+    }
+
+    static void PickCertificate(PageHost page, byte[] data)
+    {
+        page.Platform.HeadlessStorageProvider.EnqueueOpenFiles(new AwAUI.Headless.HeadlessStorageFile("ca.pem", data));
+        page.Click("add-certificate");
     }
 
     static Element Button(PageHost page, string name) =>

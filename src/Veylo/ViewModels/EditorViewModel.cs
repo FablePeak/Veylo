@@ -603,6 +603,8 @@ public sealed class EditorViewModel : ObservableObject
         {
             if (row.Website.Trim().Length == 0) continue;
             var site = siteOnly && row.Match?.UsesFullAddress() != true ? WebsiteSiteOnly.Apply(row.Website) : row.Website;
+            // Two pages of one site become the same address.
+            if (siteOnly && uris.Contains(site)) continue;
             uris.Add(site);
             if (row.Match is { } match) matches.TryAdd(site, match);
         }

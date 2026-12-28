@@ -40,6 +40,9 @@ public sealed class HelloStore(string dataFolder, IDataProtector protector, IHel
         }
     }
 
+    /// <summary>Whether this Windows user has set up Windows Hello, which begins with a Windows PIN.</summary>
+    public Task<bool> AvailableAsync() => credential.AvailableAsync();
+
     // Obtain the unlocked session's key only after the OS prompt, if the same session is still open.
     public async Task EnableAsync(SavedAccount account, Func<byte[]> exportKey)
     {
