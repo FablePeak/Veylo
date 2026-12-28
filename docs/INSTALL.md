@@ -4,8 +4,8 @@ Download Veylo for 64-bit Windows 10 or 11 from the [releases](https://github.co
 
 | File | For |
 | --- | --- |
-| `Veylo-…-win-x64-setup.exe` | Installs Veylo for your Windows user, without administrator rights |
-| `Veylo-…-win-x64.exe` | The program itself. Put it in a folder of your own and start it |
+| `Veylo-…-win-x64-setup.exe` | Installs Veylo for your Windows user, without administrator rights, with an entry in the Start menu and an icon on the desktop |
+| `Veylo-…-win-x64.exe` | The program itself, without installing: no Start menu entry and no icon. Put it in a folder of your own and start it |
 | `Veylo-…-win-x64.zip` | The same program with the license and the notices |
 
 > [!NOTE]

@@ -35,7 +35,8 @@ OutputDir={#Output}
 OutputBaseFilename=Veylo-{#Version}-win-x64-setup
 
 [Tasks]
-Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; On unless the user clears it. 0.1.0 had it off under the name "desktopicon", and Setup repeats the last choice for a name.
+Name: desktopshortcut; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; DestName: "Veylo.Desktop.exe"; Flags: ignoreversion
@@ -44,7 +45,7 @@ Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Veylo"; Filename: "{app}\Veylo.Desktop.exe"
-Name: "{autodesktop}\Veylo"; Filename: "{app}\Veylo.Desktop.exe"; Tasks: desktopicon
+Name: "{autodesktop}\Veylo"; Filename: "{app}\Veylo.Desktop.exe"; Tasks: desktopshortcut
 
 [Run]
 Filename: "{app}\Veylo.Desktop.exe"; Description: "{cm:LaunchProgram,Veylo}"; Flags: nowait postinstall skipifsilent

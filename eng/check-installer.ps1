@@ -15,6 +15,7 @@ if (-not $env:GITHUB_ACTIONS) { throw 'This erases the Veylo data of the signed-
 $folder = Join-Path $env:LOCALAPPDATA 'Programs/Veylo'
 $program = Join-Path $folder 'Veylo.Desktop.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Veylo.lnk'
+$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Veylo.lnk'
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8D0C6B5E-6B0F-4C2B-9A53-2F1D7E94A6C1}_is1'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $data = Join-Path $env:APPDATA 'Veylo'
@@ -38,6 +39,8 @@ function Install-Veylo {
 
 Install-Veylo
 Assert-That (Test-Path $shortcut) 'There is no entry in the Start menu.'
+Assert-That (Test-Path $desktop) 'There is no icon on the desktop.'
+Assert-That ((Get-Item $program).VersionInfo.FileDescription -eq 'Veylo') 'Windows shows the program under another name.'
 Assert-That ((Get-ItemPropertyValue $entry DisplayVersion) -eq $Version) 'The list of installed apps has another version.'
 
 # An update from within the app: the running file is renamed, and the new version waits for the old one to close.
@@ -69,6 +72,7 @@ Assert-That (Test-Path (Join-Path $data 'settings.json')) 'The program saved no 
 Start-Process (Join-Path $folder 'unins000.exe') $quiet -Wait
 Wait-Until { -not (Test-Path $folder) } "The folder was left: $((Get-ChildItem $folder -ErrorAction Ignore).Name -join ', ')"
 Assert-That (-not (Test-Path $shortcut)) 'The entry in the Start menu was left.'
+Assert-That (-not (Test-Path $desktop)) 'The icon on the desktop was left.'
 Assert-That (-not (Test-Path $entry)) 'The entry in the list of installed apps was left.'
 Assert-That ($null -eq (Get-ItemProperty $run).Veylo) 'The start at sign-in was left.'
 Assert-That (Test-Path (Join-Path $data 'settings.json')) 'The data was erased without being asked.'

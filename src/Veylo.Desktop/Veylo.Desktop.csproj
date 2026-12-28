@@ -4,6 +4,11 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Veylo.Desktop</RootNamespace>
+    <!-- What Windows shows for the file, in the search and in Task Manager. The assembly keeps its name: the saved
+         sign-ins in the Credential Manager are found by it. -->
+    <AssemblyTitle>Veylo</AssemblyTitle>
+    <Product>Veylo</Product>
+    <Company>FablePeak</Company>
     <!-- AwAUI disables its hot reload hooks when PublishAot is set, even under dotnet watch. -->
     <PublishAot Condition="'$(Configuration)' != 'Debug' or '$(_IsPublishing)' == 'true'">true</PublishAot>
     <IsAotCompatible>true</IsAotCompatible>
