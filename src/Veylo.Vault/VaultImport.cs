@@ -1,7 +1,11 @@
+using System.Buffers;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Unicode;
 using Veylo.Crypto;
 
 namespace Veylo.Vault;
@@ -42,76 +46,78 @@ public static partial class VaultImport
             throw new ImportException(ImportError.KeePass);
         }
 
-        string text;
-        try
-        {
-            // Replacement characters would silently change a password. Trailing spaces are data in CSV.
-            text = TrimStart(new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data));
-        }
-        catch (DecoderFallbackException)
+        // Replacement characters would silently change a password. Trailing spaces are data in CSV.
+        if (!Utf8.IsValid(data))
         {
             throw new ImportException(ImportError.Unsupported);
         }
-        if (text.Length == 0)
+
+        var text = Trimmed(data);
+        if (text.IsEmpty)
         {
             throw new ImportException(ImportError.Empty);
         }
 
-        if (text[0] == '<')
+        if (text.Span[0] == '<')
         {
-            throw new ImportException(
-                text.Contains("<KeePassFile", StringComparison.Ordinal) ? ImportError.KeePass : ImportError.Unsupported);
+            throw new ImportException(text.Span.IndexOf("<KeePassFile"u8) >= 0 ? ImportError.KeePass : ImportError.Unsupported);
         }
 
-        if (text[0] == '{')
+        if (text.Span[0] == '{')
         {
-            var root = WireJson.ParseObject(Encoding.UTF8.GetBytes(text.TrimEnd('\uFEFF')))
-                ?? throw new ImportException(ImportError.Unsupported);
-            return BitwardenJson(root, password, accountKey);
+            while (text.Span.EndsWith(s_byteOrderMark)) text = text[..^s_byteOrderMark.Length];
+            return BitwardenJson(text, password, accountKey);
         }
 
-        return FromCsv(text);
+        return FromCsv(Encoding.UTF8.GetString(text.Span));
     }
 
-    private static string TrimStart(string text)
+    private static ReadOnlySpan<byte> s_byteOrderMark => [0xEF, 0xBB, 0xBF];
+
+    /// <summary>Without white space and byte order marks at the start.</summary>
+    private static ReadOnlyMemory<byte> Trimmed(ReadOnlyMemory<byte> text)
     {
-        var span = text.AsSpan();
-        while (span.Length > 0 && (char.IsWhiteSpace(span[0]) || span[0] == '\uFEFF'))
+        while (Rune.DecodeFromUtf8(text.Span, out var rune, out var length) == OperationStatus.Done
+            && (Rune.IsWhiteSpace(rune) || rune.Value == '\uFEFF'))
         {
-            span = span[1..];
+            text = text[length..];
         }
 
-        return span.ToString();
+        return text;
     }
 
     // Bitwarden JSON
 
-    private static ImportPreview BitwardenJson(JsonObject root, string? password, SymmetricKeyPair? accountKey)
+    private static ImportPreview BitwardenJson(ReadOnlyMemory<byte> text, string? password, SymmetricKeyPair? accountKey)
     {
-        if (root["encrypted"].Boolean() == true && root["passwordProtected"].Boolean() == true)
+        using var document = WireJson.ParseDocument(text) ?? throw new ImportException(ImportError.Unsupported);
+        var root = document.RootElement;
+        var encrypted = root.Field("encrypted") is { ValueKind: JsonValueKind.True };
+        if (encrypted && root.Field("passwordProtected") is { ValueKind: JsonValueKind.True })
         {
             return PasswordProtected(root, password);
         }
 
         var format = ImportFormat.BitwardenJson;
-        var folderSource = root["folders"].Objects();
-        var itemSource = root["items"].Objects();
-        if (root["encrypted"].Boolean() == true)
+        IReadOnlyList<JsonObject> folderSource = [.. root.Entries("folders").Select(WireJson.Object)];
+        // One at a time: the file can hold many thousands.
+        var itemSource = root.Entries("items").Select(WireJson.Object);
+        if (encrypted)
         {
             if (accountKey is null
-                || (root["encKeyValidation_DO_NOT_EDIT"].Text() is { } check && Opened(check, accountKey) is null))
+                || (root.Field("encKeyValidation_DO_NOT_EDIT").Text() is { } check && Opened(check, accountKey) is null))
             {
                 throw new ImportException(ImportError.OtherAccount);
             }
 
             folderSource = [.. folderSource.Select(folder => (JsonObject)CipherFields.Decrypt(folder, accountKey)!)];
-            itemSource = [.. itemSource.Select(item => AccountDecrypted(item, accountKey))];
+            itemSource = itemSource.Select(item => AccountDecrypted(item, accountKey));
             format = ImportFormat.BitwardenAccountEncrypted;
         }
 
         // Organization exports group by collection; they import as folders, or as collections into an organization.
-        var byCollection = folderSource.Count == 0 && root.ContainsKey("collections");
-        var groups = byCollection ? root["collections"].Objects() : folderSource;
+        var byCollection = folderSource.Count == 0 && root.Field("collections") is not null;
+        IReadOnlyList<JsonObject> groups = byCollection ? [.. root.Entries("collections").Select(WireJson.Object)] : folderSource;
         var folders = groups.Select(group => group["name"].Text() ?? "").ToList();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < groups.Count; i++)
@@ -124,18 +130,19 @@ public static partial class VaultImport
 
         List<ImportedItem> items = [];
         List<ImportProblem> problems = [];
-        for (var i = 0; i < itemSource.Count; i++)
+        var number = 0;
+        foreach (var raw in itemSource)
         {
-            var raw = itemSource[i];
-            if (Importable(raw) is not { } item)
-            {
-                problems.Add(new ImportProblem.UnknownType(i + 1));
-                continue;
-            }
-
+            number++;
             var group = byCollection
                 ? raw["collectionIds"] is JsonArray { Count: > 0 } ids ? ids[0].Text() : null
                 : raw["folderId"].Text();
+            if (Importable(raw) is not { } item)
+            {
+                problems.Add(new ImportProblem.UnknownType(number));
+                continue;
+            }
+
             items.Add(new ImportedItem(item, group is not null && index.TryGetValue(group, out var folder) ? folder : null));
         }
 
@@ -147,23 +154,24 @@ public static partial class VaultImport
         return new ImportPreview(format, folders, items, problems);
     }
 
-    private static ImportPreview PasswordProtected(JsonObject root, string? password)
+    private static ImportPreview PasswordProtected(JsonElement root, string? password)
     {
         if (string.IsNullOrEmpty(password))
         {
             throw new ImportException(ImportError.PasswordRequired);
         }
 
-        if (root["salt"].Text() is not { } salt || root["data"].Text() is not { } data
-            || root["encKeyValidation_DO_NOT_EDIT"].Text() is not { } check)
+        if (root.Field("salt").Text() is not { } salt || root.Field("data") is not { ValueKind: JsonValueKind.String } data
+            || root.Field("encKeyValidation_DO_NOT_EDIT").Text() is not { } check)
         {
             throw new ImportException(ImportError.Unsupported);
         }
 
-        KdfConfig kdf = root["kdfType"].Number() == 1
+        KdfConfig kdf = root.Field("kdfType").Number() == 1
             ? new KdfConfig.Argon2Id(
-                root["kdfIterations"].Number() ?? 3, root["kdfMemory"].Number() ?? 64, root["kdfParallelism"].Number() ?? 4)
-            : new KdfConfig.Pbkdf2(root["kdfIterations"].Number() ?? 600_000);
+                root.Field("kdfIterations").Number() ?? 3, root.Field("kdfMemory").Number() ?? 64,
+                root.Field("kdfParallelism").Number() ?? 4)
+            : new KdfConfig.Pbkdf2(root.Field("kdfIterations").Number() ?? 600_000);
         SymmetricKeyPair key;
         try
         {
@@ -184,13 +192,26 @@ public static partial class VaultImport
 
             try
             {
-                var inner = WireJson.ParseObject(plain) ?? throw new ImportException(ImportError.WrongPassword);
-                return BitwardenJson(inner, password: null, accountKey: null) with { Format = ImportFormat.BitwardenPasswordProtected };
+                return BitwardenJson(plain, password: null, accountKey: null) with { Format = ImportFormat.BitwardenPasswordProtected };
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(plain);
             }
+        }
+    }
+
+    private static ArraySegment<byte>? Opened(JsonElement encrypted, SymmetricKeyPair key)
+    {
+        try
+        {
+            // The text of the file itself, unless a program wrote "+" or "/" as an escape.
+            var text = JsonMarshal.GetRawUtf8Value(encrypted)[1..^1];
+            return LongEncString.Decrypt(text.Contains((byte)'\\') ? Encoding.UTF8.GetBytes(encrypted.GetString()!) : text, key);
+        }
+        catch (CryptoException)
+        {
+            return null;
         }
     }
 
@@ -348,15 +369,18 @@ public static partial class VaultImport
     /// Splits a large import into requests of at most <paramref name="limit"/> items. Items are grouped by folder, and
     /// a folder that fits stays in one batch, so that it is created once.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<ImportedItem>> Batches(IReadOnlyList<ImportedItem> items, int limit = BatchLimit)
+    /// <param name="folders">When given, folders of the same name count as one.</param>
+    public static IReadOnlyList<IReadOnlyList<ImportedItem>> Batches(
+        IReadOnlyList<ImportedItem> items, int limit = BatchLimit, IReadOnlyList<string>? folders = null)
     {
         if (items.Count <= limit)
         {
             return [items];
         }
 
+        var first = FirstOf(folders ?? []);
         List<List<ImportedItem>> batches = [[]];
-        foreach (var group in items.GroupBy(item => item.Folder ?? -1).OrderBy(group => group.Key))
+        foreach (var group in items.GroupBy(item => item.Folder is not { } folder ? -1 : folders is null ? folder : first[folders[folder]]).OrderBy(group => group.Key))
         {
             foreach (var part in group.Chunk(limit))
             {
@@ -387,7 +411,7 @@ public static partial class VaultImport
         SymmetricKeyPair key,
         string? organizationId = null,
         IReadOnlyList<Grouping>? existing = null) =>
-        [.. Batches(items).Select(batch => (
+        [.. Batches(items, folders: folders).Select(batch => (
             organizationId is null
                 ? RequestBody(batch, folders, key, existing)
                 : OrganizationRequestBody(batch, folders, organizationId, key, existing),
@@ -403,24 +427,7 @@ public static partial class VaultImport
         SymmetricKeyPair key,
         IReadOnlyList<Grouping>? existing = null)
     {
-        var (used, relationships) = Grouped(items, folders);
-        var ids = Ids(existing);
-        var ciphers = new JsonArray([.. items.Select(item => (JsonNode?)Encrypted(item, key))]);
-        return WireJson.Bytes(new JsonObject
-        {
-            ["ciphers"] = ciphers,
-            ["folders"] = new JsonArray([.. used.Select(index =>
-            {
-                var folder = new JsonObject { ["name"] = Encrypted(folders[index], key) };
-                if (ids.TryGetValue(folders[index], out var id))
-                {
-                    folder["id"] = id;
-                }
-
-                return (JsonNode)folder;
-            })]),
-            ["folderRelationships"] = relationships,
-        });
+        return Request(items, folders, key, existing, organizationId: null);
     }
 
     /// <summary>
@@ -435,48 +442,93 @@ public static partial class VaultImport
         SymmetricKeyPair key,
         IReadOnlyList<Grouping>? existing = null)
     {
-        var (used, relationships) = Grouped(items, collections);
-        var ids = Ids(existing);
-        var ciphers = new JsonArray([.. items.Select(item =>
-        {
-            var cipher = Encrypted(item, key);
-            cipher["organizationId"] = organizationId;
-            return (JsonNode?)cipher;
-        })]);
-        return WireJson.Bytes(new JsonObject
-        {
-            ["ciphers"] = ciphers,
-            ["collections"] = new JsonArray([.. used.Select(index =>
-            {
-                var collection = new JsonObject
-                {
-                    ["name"] = Encrypted(collections[index], key),
-                    ["organizationId"] = organizationId,
-                    // Vaultwarden 1.30.5 requires both arrays even when no access grants are imported.
-                    ["groups"] = new JsonArray(),
-                    ["users"] = new JsonArray(),
-                };
-                if (ids.TryGetValue(collections[index], out var id))
-                {
-                    collection["id"] = id;
-                }
-
-                return (JsonNode)collection;
-            })]),
-            ["collectionRelationships"] = relationships,
-        });
+        return Request(items, collections, key, existing, organizationId);
     }
 
-    private static JsonObject Encrypted(ImportedItem item, SymmetricKeyPair key)
+    private static byte[] Request(
+        IReadOnlyList<ImportedItem> items,
+        IReadOnlyList<string> folders,
+        SymmetricKeyPair key,
+        IReadOnlyList<Grouping>? existing,
+        string? organizationId)
     {
-        var json = (JsonObject)item.Json.DeepClone();
-        json["folderId"] = null;
-        json["organizationId"] = null;
-        return (JsonObject)CipherFields.Encrypt(json, key)!;
+        var first = FirstOf(folders);
+        var used = items.Select(item => item.Folder).OfType<int>().Select(folder => first[folders[folder]]).Distinct().Order().ToList();
+        var ids = Ids(existing);
+        using var body = new SegmentedBuffer();
+        using (var writer = WireJson.Writer(body))
+        {
+            writer.WriteStartObject();
+            writer.WriteStartArray("ciphers");
+            foreach (var item in items)
+            {
+                // Encrypted, written and forgotten, one at a time.
+                var json = item.Json;
+                json["folderId"] = null;
+                json["organizationId"] = organizationId;
+                CipherFields.Encrypt(json, key)!.WriteTo(writer);
+                if (writer.BytesPending > 64 * 1024) writer.Flush();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteStartArray(organizationId is null ? "folders" : "collections");
+            foreach (var index in used)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("name", Encrypted(folders[index], key));
+                if (organizationId is not null)
+                {
+                    writer.WriteString("organizationId", organizationId);
+                    // Vaultwarden 1.30.5 requires both arrays even when no access grants are imported.
+                    writer.WriteStartArray("groups");
+                    writer.WriteEndArray();
+                    writer.WriteStartArray("users");
+                    writer.WriteEndArray();
+                }
+
+                if (ids.TryGetValue(folders[index], out var id))
+                {
+                    writer.WriteString("id", id);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            var places = used.Index().ToDictionary(entry => entry.Item, entry => entry.Index);
+            writer.WriteStartArray(organizationId is null ? "folderRelationships" : "collectionRelationships");
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (items[i].Folder is { } folder)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("key", i);
+                    writer.WriteNumber("value", places[first[folders[folder]]]);
+                    writer.WriteEndObject();
+                }
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        return body.ToArray();
     }
 
     private static string Encrypted(string text, SymmetricKeyPair key) =>
         EncString.Encrypt(Encoding.UTF8.GetBytes(text), key).ToString();
+
+    /// <summary>The number of the first folder of each name.</summary>
+    private static Dictionary<string, int> FirstOf(IReadOnlyList<string> folders)
+    {
+        Dictionary<string, int> first = [with(StringComparer.Ordinal)];
+        for (var i = 0; i < folders.Count; i++)
+        {
+            first.TryAdd(folders[i], i);
+        }
+
+        return first;
+    }
 
     /// <summary>The ids by name. Of several with one name, the first is used.</summary>
     private static Dictionary<string, string> Ids(IReadOnlyList<Grouping>? existing)
@@ -488,35 +540,6 @@ public static partial class VaultImport
         }
 
         return ids;
-    }
-
-    /// <summary>
-    /// The folders that are used, and which item goes into which of them. Folders of the same name in the file are one.
-    /// </summary>
-    private static (IReadOnlyList<int> Used, JsonArray Relationships) Grouped(
-        IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders)
-    {
-        Dictionary<string, int> first = [with(StringComparer.Ordinal)];
-        for (var i = 0; i < folders.Count; i++)
-        {
-            first.TryAdd(folders[i], i);
-        }
-
-        var used = items.Select(item => item.Folder).OfType<int>().Select(folder => first[folders[folder]]).Distinct().Order().ToList();
-        var relationships = new JsonArray();
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (items[i].Folder is { } folder)
-            {
-                relationships.Add((JsonNode)new JsonObject
-                {
-                    ["key"] = i,
-                    ["value"] = used.IndexOf(first[folders[folder]]),
-                });
-            }
-        }
-
-        return (used, relationships);
     }
 
     /// <summary>The host of a website, with or without a scheme, without "www.". Null when there is none.</summary>

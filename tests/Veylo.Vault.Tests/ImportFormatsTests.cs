@@ -70,6 +70,48 @@ public class ImportFormatsTests
         Assert.Equal(["https://a.test/a,b", "https://b.test"], login["uris"]!.AsArray().Select(uri => (string?)uri!["uri"]));
     }
 
+    /// <summary>A card, a date or an address in a file must not vanish without a word.</summary>
+    [Fact]
+    public void One_pux_keeps_fields_of_every_kind()
+    {
+        var data = Utf8("""
+            {"accounts":[{"vaults":[{"items":[
+              {"categoryUuid":"002","overview":{"title":"Card"},"details":{"sections":[{"fields":[
+                {"title":"number","value":{"creditCardNumber":"4111111111111111"}},
+                {"title":"expires","value":{"monthYear":202812}},
+                {"title":"empty","value":{"monthYear":0}},
+                {"title":"type","value":{"creditCardType":"visa"}},
+                {"title":"born","value":{"date":1000000000}},
+                {"title":"mail","value":{"email":{"email_address":"alex@mail.test","provider":null}}},
+                {"title":"address","value":{"address":{"street":"1 Example St","city":"Sample","zip":""}}},
+                {"title":"key","value":{"sshKey":{"privateKey":"made-up key"}}},
+                {"title":"new kind","value":{"unheardOf":"kept"}},
+                {"title":"other item","value":{"reference":"abc"}}
+              ]}]}}
+            ]}]}]}
+            """);
+
+        var item = Assert.Single(VaultImport.Preview(ImportFiles.Zip(("export.data", data))).Items);
+
+        Assert.Equal(
+            [
+                ("number", "4111111111111111", 1), ("expires", "2028-12", 0), ("type", "visa", 0), ("born", "2001-09-09", 0),
+                ("mail", "alex@mail.test", 0), ("address", "1 Example St, Sample", 0), ("key", "made-up key", 1), ("new kind", "kept", 0),
+            ],
+            item.Json["fields"]!.AsArray().Select(field =>
+                ((string?)field!["name"] ?? "", (string?)field["value"] ?? "", (int)field["type"]!)));
+    }
+
+    [Fact]
+    public void A_bitwarden_csv_field_may_have_several_lines()
+    {
+        var item = Assert.Single(ImportFiles.Preview(
+            "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n"
+            + ",,login,Mail,,\"Codes: one\ntwo\nPIN: 42\",0,,alex,sample,").Items);
+
+        Assert.Equal(["one\ntwo", "42"], item.Json["fields"]!.AsArray().Select(field => (string?)field!["value"]));
+    }
+
     [Fact]
     public void LastPass()
     {

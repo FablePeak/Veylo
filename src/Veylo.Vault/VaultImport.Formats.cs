@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Veylo.Vault;
@@ -69,26 +71,36 @@ public static partial class VaultImport
         ["reprompt"] = 0,
     };
 
-    /// <summary>The folder with this name, added when it is new; null for no name.</summary>
-    private static int? Folder(string name, List<string> folders)
+    /// <summary>The folders of a file, in the order they come up.</summary>
+    private sealed class FolderNames
     {
-        name = name.Trim();
-        if (name.Length == 0)
-        {
-            return null;
-        }
+        private readonly Dictionary<string, int> _known = [with(StringComparer.Ordinal)];
 
-        if (folders.IndexOf(name) is var known and >= 0)
-        {
-            return known;
-        }
+        public List<string> Names { get; } = [];
 
-        folders.Add(name);
-        return folders.Count - 1;
+        /// <summary>The folder with this name, added when it is new; null for no name.</summary>
+        public int? Find(string name)
+        {
+            name = name.Trim();
+            if (name.Length == 0)
+            {
+                return null;
+            }
+
+            if (_known.TryAdd(name, Names.Count))
+            {
+                Names.Add(name);
+            }
+
+            return _known[name];
+        }
     }
 
-    /// <summary>A CSV file, known by its header.</summary>
-    private sealed record Table(IReadOnlyList<string> Header, IReadOnlyList<IReadOnlyList<string>> Rows)
+    /// <summary>A row with its number in the file: the header is row 1.</summary>
+    private readonly record struct Row(int Number, IReadOnlyList<string> Cells);
+
+    /// <summary>A CSV file, known by its header. The rows are read once, one after the other.</summary>
+    private sealed record Table(IReadOnlyList<string> Header, IEnumerable<Row> Rows)
     {
         public bool Has(params ReadOnlySpan<string> names)
         {
@@ -103,13 +115,13 @@ public static partial class VaultImport
             return true;
         }
 
-        public string Value(IReadOnlyList<string> row, string name)
+        public string Value(Row row, string name)
         {
             for (var i = 0; i < Header.Count; i++)
             {
                 if (Header[i] == name)
                 {
-                    return i < row.Count ? row[i] : "";
+                    return i < row.Cells.Count ? row.Cells[i] : "";
                 }
             }
 
@@ -119,15 +131,16 @@ public static partial class VaultImport
 
     private static ImportPreview FromCsv(string text)
     {
-        var rows = Csv.Parse(text);
-        if (rows.Count <= 1)
+        var header = Csv.Rows(text).Take(2).ToList();
+        if (header.Count <= 1)
         {
             throw new ImportException(ImportError.Empty);
         }
 
         var table = new Table(
-            [.. rows[0].Select(name => name.Trim().ToLowerInvariant())],
-            [.. rows.Skip(1).Where(row => !row.All(string.IsNullOrWhiteSpace))]);
+            [.. header[0].Select(name => name.Trim().ToLowerInvariant())],
+            Csv.Rows(text).Index().Skip(1).Where(row => !row.Item.All(string.IsNullOrWhiteSpace))
+                .Select(row => new Row(row.Index + 1, row.Item)));
 
         // Other password managers first: some of their headers also contain the browsers' columns.
         if (!table.Has("login_uri") && OtherCsv(table) is { } other)
@@ -135,16 +148,15 @@ public static partial class VaultImport
             return other.Items.Count > 0 ? other : throw new ImportException(ImportError.Empty);
         }
 
-        List<string> folders = [];
+        var folders = new FolderNames();
         List<ImportedItem> items = [];
         List<ImportProblem> problems = [];
         ImportFormat format;
         if (table.Has("login_uri", "type", "name"))
         {
             format = ImportFormat.BitwardenCsv;
-            for (var i = 0; i < table.Rows.Count; i++)
+            foreach (var row in table.Rows)
             {
-                var row = table.Rows[i];
                 string Value(string name) => table.Value(row, name);
                 var type = Value("type").ToLowerInvariant();
                 JsonObject item;
@@ -159,7 +171,7 @@ public static partial class VaultImport
                         item = NoteItem(Value("name"), Value("notes"));
                         break;
                     default:
-                        problems.Add(new ImportProblem.UnsupportedRow(i + 2, type));
+                        problems.Add(new ImportProblem.UnsupportedRow(row.Number, type));
                         continue;
                 }
 
@@ -172,6 +184,11 @@ public static partial class VaultImport
                     {
                         fields.Add((JsonNode)Field(line[..colon].Trim(), line[(colon + 1)..].Trim(), hidden: false));
                     }
+                    else if (fields is [.., JsonObject last])
+                    {
+                        // The next line of a value that has several.
+                        last["value"] = $"{last["value"].Text()}\n{line.Trim()}";
+                    }
                 }
 
                 if (fields.Count > 0)
@@ -183,7 +200,7 @@ public static partial class VaultImport
                 var folder = table.Has("folder")
                     ? Value("folder")
                     : Value("collections").Split(',', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
-                items.Add(new ImportedItem(item, Folder(folder, folders)));
+                items.Add(new ImportedItem(item, folders.Find(folder)));
             }
         }
         else if (table.Has("title", "url", "username", "password"))
@@ -228,13 +245,13 @@ public static partial class VaultImport
             throw new ImportException(problems.Count == 0 ? ImportError.Empty : ImportError.Unsupported);
         }
 
-        return new ImportPreview(format, folders, items, problems);
+        return new ImportPreview(format, folders.Names, items, problems);
     }
 
     /// <summary>The formats of other password managers; null when the header is not one of them.</summary>
     private static ImportPreview? OtherCsv(Table table)
     {
-        List<string> folders = [];
+        var folders = new FolderNames();
         List<ImportedItem> items = [];
         ImportFormat format;
         if (table.Has("url", "username", "password", "extra", "name", "grouping"))
@@ -243,7 +260,7 @@ public static partial class VaultImport
             foreach (var row in table.Rows)
             {
                 string Value(string name) => table.Value(row, name);
-                var folder = Folder(Value("grouping"), folders);
+                var folder = folders.Find(Value("grouping"));
                 var item = Value("url") == "http://sn"
                     ? NoteItem(Value("name"), Value("extra"), Value("fav") == "1")
                     : LoginItem(
@@ -263,7 +280,7 @@ public static partial class VaultImport
             foreach (var row in table.Rows)
             {
                 string Value(string name) => table.Value(row, name);
-                var folder = Folder(Value("vault"), folders);
+                var folder = folders.Find(Value("vault"));
                 if (Value("type").ToLowerInvariant() == "note")
                 {
                     items.Add(new ImportedItem(NoteItem(Value("name"), Value("note")), folder));
@@ -303,7 +320,7 @@ public static partial class VaultImport
                     LoginItem(
                         Value("title"), [Value("url")], Value("username"), Value("password"), Value("otpsecret"),
                         Value("note"), fields: extra),
-                    Folder(Value("category"), folders)));
+                    folders.Find(Value("category"))));
             }
         }
         else if (table.Has("title", "url", "username", "password") && (table.Has("archived") || table.Has("tags")))
@@ -319,7 +336,7 @@ public static partial class VaultImport
             return null;
         }
 
-        return new ImportPreview(format, folders, items, []);
+        return new ImportPreview(format, folders.Names, items, []);
     }
 
     // 1Password .1pux: a zip file with the items in export.data
@@ -327,26 +344,29 @@ public static partial class VaultImport
     private static ImportPreview OnePux(byte[] data)
     {
         var json = Unpacked(data);
-        JsonObject root;
         try
         {
-            root = WireJson.ParseObject(json) ?? throw new ImportException(ImportError.Unsupported);
+            using var document = WireJson.ParseDocument(json) ?? throw new ImportException(ImportError.Unsupported);
+            return OnePux(document.RootElement);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(json);
         }
+    }
 
-        List<string> folders = [];
+    private static ImportPreview OnePux(JsonElement root)
+    {
+        var folders = new FolderNames();
         List<ImportedItem> items = [];
         List<ImportProblem> problems = [];
         var index = 0;
-        foreach (var account in root["accounts"].Objects())
+        foreach (var account in root.Entries("accounts"))
         {
-            foreach (var vault in account["vaults"].Objects())
+            foreach (var vault in account.Entries("vaults"))
             {
-                var vaultName = (vault["attrs"] as JsonObject)?["name"].Text() ?? "";
-                foreach (var raw in vault["items"].Objects())
+                var vaultName = vault.Field("attrs")?.Field("name").Text() ?? "";
+                foreach (var raw in vault.Entries("items").Select(WireJson.Object))
                 {
                     index++;
                     if (raw["state"].Text() == "archived")
@@ -360,7 +380,7 @@ public static partial class VaultImport
                         continue;
                     }
 
-                    items.Add(new ImportedItem(item, Folder(vaultName, folders)));
+                    items.Add(new ImportedItem(item, folders.Find(vaultName)));
                 }
             }
         }
@@ -371,17 +391,17 @@ public static partial class VaultImport
         }
 
         // One vault (the usual "Personal") needs no folder.
-        if (folders.Count == 1)
+        if (folders.Names.Count == 1)
         {
             foreach (var item in items)
             {
                 item.Folder = null;
             }
 
-            folders = [];
+            return new ImportPreview(ImportFormat.OnePassword1Pux, [], items, problems);
         }
 
-        return new ImportPreview(ImportFormat.OnePassword1Pux, folders, items, problems);
+        return new ImportPreview(ImportFormat.OnePassword1Pux, folders.Names, items, problems);
     }
 
     /// <summary>Null for an item of another category that has nothing to keep.</summary>
@@ -419,15 +439,11 @@ public static partial class VaultImport
                     continue;
                 }
 
-                foreach (var kind in (ReadOnlySpan<string>)["string", "concealed", "email", "url", "phone"])
+                foreach (var (kind, found) in value)
                 {
-                    if (value.TryGetPropertyValue(kind, out var found))
+                    if (OnePuxValue(kind, found) is { Length: > 0 } text)
                     {
-                        if (found.Text() is { Length: > 0 } text)
-                        {
-                            extra.Add((field["title"].Text() ?? "", text, value.ContainsKey("concealed")));
-                        }
-
+                        extra.Add((field["title"].Text() ?? "", text, kind is "concealed" or "creditCardNumber" or "sshKey"));
                         break;
                     }
                 }
@@ -468,6 +484,25 @@ public static partial class VaultImport
 
         return note;
     }
+
+    /// <summary>The value of a field as text. A kind that is not known is kept when it has any.</summary>
+    private static string? OnePuxValue(string kind, JsonNode? value) => (kind, value) switch
+    {
+        // Seconds since 1970, at noon or midnight UTC of the day.
+        ("date", _) when value.Number() is { } seconds =>
+            DateTimeOffset.FromUnixTimeSeconds(seconds).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        // 202812 is December 2028.
+        ("monthYear", _) => value.Number() is { } month and > 0
+            ? FormattableString.Invariant($"{month / 100:0000}-{month % 100:00}")
+            : null,
+        // They only name another item or an attached document.
+        ("file" or "reference", _) => null,
+        ("email", JsonObject email) => email["email_address"].Text(),
+        ("sshKey", JsonObject ssh) => ssh["privateKey"].Text(),
+        (_, JsonObject parts) => string.Join(", ", parts.Select(part => part.Value.Text()).Where(part => !string.IsNullOrWhiteSpace(part))),
+        (_, JsonValue) => value.Text() ?? value.ToJsonString(),
+        _ => null,
+    };
 
     /// <summary><c>export.data</c> of the zip file, held in memory. Nothing is written to disk.</summary>
     private static byte[] Unpacked(byte[] data)

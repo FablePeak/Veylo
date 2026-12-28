@@ -38,19 +38,28 @@ public sealed partial record SyncResponse(
         }
         catch (WireFormatException error)
         {
-            throw new ApiException(new ApiError.UnexpectedResponse(-1, "sync payload: " + error.Message));
+            throw Unreadable(error);
         }
     }
+
+    internal static ApiException Unreadable(WireFormatException error) =>
+        new(new ApiError.UnexpectedResponse(-1, "sync payload: " + error.Message));
 
     internal static SyncResponse Read(WireObject json) => new(
         ProfileData.Read(json.RequiredObject("profile")),
         json.RequiredObjects("ciphers", Cipher.Read),
-        json.OptionalObjects("folders", static folder => new Folder(folder.RequiredString("id"), folder.RequiredString("name"))),
-        json.OptionalObjects("collections", static collection => new Collection(
-            collection.RequiredString("id"), collection.RequiredString("organizationId"), collection.RequiredString("name"),
-            collection.OptionalBool("readOnly"), collection.OptionalBool("manage"))),
+        ReadFolders(json),
+        ReadCollections(json),
         Tolerate(() => json.OptionalObjects("sends", SendResponse.Read)),
         Tolerate(() => json.Optional("domains", DomainData.Read)));
+
+    internal static IReadOnlyList<Folder> ReadFolders(WireObject json) =>
+        json.OptionalObjects("folders", static folder => new Folder(folder.RequiredString("id"), folder.RequiredString("name"))) ?? [];
+
+    internal static IReadOnlyList<Collection> ReadCollections(WireObject json) =>
+        json.OptionalObjects("collections", static collection => new Collection(
+            collection.RequiredString("id"), collection.RequiredString("organizationId"), collection.RequiredString("name"),
+            collection.OptionalBool("readOnly"), collection.OptionalBool("manage"))) ?? [];
 
     private static T? Tolerate<T>(Func<T?> read)
         where T : class

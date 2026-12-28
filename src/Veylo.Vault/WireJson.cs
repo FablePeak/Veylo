@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -29,10 +30,47 @@ internal static class WireJson
         }
     }
 
+    /// <summary>
+    /// The same for a file with many items: each is made an object only when it is needed. Null when it is not one.
+    /// </summary>
+    public static JsonDocument? ParseDocument(ReadOnlyMemory<byte> utf8)
+    {
+        try
+        {
+            var document = JsonDocument.Parse(utf8, s_strict);
+            if (document.RootElement.ValueKind == JsonValueKind.Object) return document;
+            document.Dispose();
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The entries when the field is a list of objects and nothing else; otherwise none.</summary>
+    public static IEnumerable<JsonElement> Entries(this JsonElement value, string name) =>
+        value.Field(name) is { ValueKind: JsonValueKind.Array } list
+            && list.EnumerateArray().All(entry => entry.ValueKind == JsonValueKind.Object)
+            ? list.EnumerateArray()
+            : [];
+
+    public static JsonObject Object(this JsonElement value) => ParseObject(JsonMarshal.GetRawUtf8Value(value))!;
+
+    public static JsonElement? Field(this JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var field) ? field : null;
+
+    public static string? Text(this JsonElement? value) => value is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
+
+    public static int? Number(this JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Number } number && number.TryGetInt32(out var whole) ? whole : null;
+
+    public static Utf8JsonWriter Writer(IBufferWriter<byte> output) => new(output, s_writer);
+
     public static byte[] Bytes(JsonNode node)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer, s_writer))
+        using (var writer = Writer(buffer))
         {
             node.WriteTo(writer);
         }
@@ -50,6 +88,20 @@ internal static class WireJson
         JsonArray value => new JsonArray([.. value.Select(Normalized)]),
         _ => node?.DeepClone(),
     };
+
+    /// <summary>The object itself when all its keys start in lower case, as newer servers send them; else a changed copy.</summary>
+    public static JsonObject CamelCased(JsonObject value)
+    {
+        return IsCamelCased(value) ? value : NormalizedObject(value);
+
+        static bool IsCamelCased(JsonNode? node) => node switch
+        {
+            JsonObject fields => fields.All(field => (field.Key.Length == 0 || char.ToLowerInvariant(field.Key[0]) == field.Key[0])
+                && IsCamelCased(field.Value)),
+            JsonArray list => list.All(IsCamelCased),
+            _ => true,
+        };
+    }
 
     public static JsonObject NormalizedObject(JsonObject value)
     {

@@ -100,7 +100,8 @@ public sealed class ImportViewModel : ObservableObject
     public void SetSkipDuplicates(bool skip)
     {
         SkipDuplicates = skip;
-        Count();
+        Include();
+        Touch();
     }
 
     public void SetFilePassword(string password)
@@ -150,18 +151,17 @@ public sealed class ImportViewModel : ObservableObject
         Busy = true;
         Error = null;
         Touch();
-        // Closing the dialog can clear the original while the preview is being prepared.
-        var copy = data.ToArray();
+        // Taken over while it is read: closing the dialog meanwhile must not clear it, and a second copy costs memory.
+        _data = null;
         try
         {
-            var preview = await source.PreviewImportAsync(copy, NeedsPassword ? FilePassword : null);
+            var preview = await source.PreviewImportAsync(data, NeedsPassword ? FilePassword : null);
             if (!Closed)
             {
                 Preview = preview;
                 Stage = ImportStage.Preview;
                 NeedsPassword = false;
                 FilePassword = "";
-                Forget();
             }
         }
         catch (ImportException refused) when (refused.Error == ImportError.PasswordRequired)
@@ -178,7 +178,9 @@ public sealed class ImportViewModel : ObservableObject
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(copy);
+            // Kept only for another try, with the right password.
+            if (NeedsPassword && !Closed) _data = data;
+            else CryptographicOperations.ZeroMemory(data);
             Busy = false;
         }
 
@@ -297,20 +299,22 @@ public sealed class ImportViewModel : ObservableObject
                         break;
                 }
             }
-
-            Included = SkipDuplicates ? [.. preview.Items.Where(item => !_duplicates.Contains(item))] : preview.Items;
-        }
-        else
-        {
-            Included = [];
         }
 
+        Include();
         Touch();
     }
 
+    void Include() => Included = Preview is not { } preview || Source is null ? []
+        : SkipDuplicates ? [.. preview.Items.Where(item => !_duplicates.Contains(item))]
+        : preview.Items;
+
     static async Task<byte[]> ReadAsync(Stream stream)
     {
-        using var contents = new MemoryStream();
+        if (stream.CanSeek && stream.Length > VaultImport.MaxFileBytes) throw new ImportException(ImportError.TooLarge);
+        // Of the right size from the start, so that no smaller copies of the secrets stay behind.
+        using var contents = new MemoryStream(stream.CanSeek ? (int)stream.Length : 0);
+        byte[]? result = null;
         var buffer = new byte[81_920];
         try
         {
@@ -321,11 +325,12 @@ public sealed class ImportViewModel : ObservableObject
                 contents.Write(buffer, 0, read);
             }
 
-            return contents.ToArray();
+            result = contents.GetBuffer().Length == contents.Length ? contents.GetBuffer() : contents.ToArray();
+            return result;
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(contents.GetBuffer());
+            if (result != contents.GetBuffer()) CryptographicOperations.ZeroMemory(contents.GetBuffer());
             CryptographicOperations.ZeroMemory(buffer);
         }
     }

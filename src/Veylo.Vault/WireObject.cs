@@ -104,6 +104,11 @@ internal readonly struct WireObject
     public IReadOnlyList<T> RequiredObjects<T>(string name, Func<WireObject, T> read) =>
         ReadObjects(Required(name), name, read);
 
+    /// <summary>The entries of a list that is read one by one.</summary>
+    public JsonElement.ArrayEnumerator RequiredElements(string name) => Required(name) is { ValueKind: JsonValueKind.Array } list
+        ? list.EnumerateArray()
+        : throw new WireFormatException($"'{name}' is not a list");
+
     private static IReadOnlyList<T> ReadObjects<T>(JsonElement value, string name, Func<WireObject, T> read)
     {
         if (value.ValueKind != JsonValueKind.Array) throw new WireFormatException($"'{name}' is not a list");

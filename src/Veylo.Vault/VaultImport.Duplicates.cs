@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using Veylo.Crypto;
 
 namespace Veylo.Vault;
@@ -47,26 +47,29 @@ public static partial class VaultImport
 
         return item =>
         {
-            var ids = item.PasskeyCredentialIds;
+            var json = item.Json;
+            var login = json["login"] as JsonObject;
+            var password = login?["password"].Text();
+            var ids = ImportedItem.PasskeyIds(login);
             if (ids.Count > 0)
             {
-                return Compared(item, [.. passkeys
+                return Compared(password, [.. passkeys
                     .Where(held => ids.All(id => held.Ids.Contains(CredentialKey(id))))
                     .Select(held => held.Password)]);
             }
 
-            return Compared(item, named.GetValueOrDefault((
+            return Compared(password, named.GetValueOrDefault((
                 item.Type,
-                item.Name.ToUpperInvariant(),
-                item.Username ?? "",
-                item.Website is { } website ? Host(website) : null)) ?? []);
+                (json["name"].Text() ?? "").ToUpperInvariant(),
+                login?["username"].Text() ?? "",
+                ImportedItem.FirstWebsite(login) is { } website ? Host(website) : null)) ?? []);
         };
     }
 
     /// <param name="passwords">Those of the existing items that are the same one but for the password.</param>
-    private static ImportMatch Compared(ImportedItem item, IReadOnlyList<string> passwords) =>
+    private static ImportMatch Compared(string? password, IReadOnlyList<string> passwords) =>
         passwords.Count == 0 ? ImportMatch.New
-        : item.Password is not { Length: > 0 } password || passwords.Contains(password) ? ImportMatch.Held
+        : password is not { Length: > 0 } || passwords.Contains(password) ? ImportMatch.Held
         : ImportMatch.OtherPassword;
 
     /// <summary>
@@ -75,23 +78,23 @@ public static partial class VaultImport
     /// </summary>
     public static IReadOnlyList<ImportedItem> Repeated(IReadOnlyList<ImportedItem> items, IReadOnlyList<string> folders)
     {
-        // Hashes, so that no second copy of the passwords stays in memory.
-        HashSet<(string? Folder, string Contents)> seen = [];
-        List<ImportedItem> repeated = [];
-        foreach (var item in items)
+        HashSet<ImportedItem> seen = [with(new SameContents(folders))];
+        return [.. items.Where(item => !seen.Add(item))];
+    }
+
+    private sealed class SameContents(IReadOnlyList<string> folders) : IEqualityComparer<ImportedItem>
+    {
+        public bool Equals(ImportedItem? x, ImportedItem? y) =>
+            x is not null && y is not null && Folder(x) == Folder(y) && x.Contents.SequenceEqual(y.Contents);
+
+        public int GetHashCode(ImportedItem item)
         {
-            var contents = WireJson.Bytes(item.Json);
-            var isNew = seen.Add((
-                item.Folder is { } folder ? folders[folder] : null,
-                Convert.ToHexString(SHA256.HashData(contents))));
-            CryptographicOperations.ZeroMemory(contents);
-            if (!isNew)
-            {
-                repeated.Add(item);
-            }
+            var hash = new HashCode();
+            hash.AddBytes(item.Contents);
+            return hash.ToHashCode();
         }
 
-        return repeated;
+        private string? Folder(ImportedItem item) => item.Folder is { } folder ? folders[folder] : null;
     }
 
     /// <summary>A credential id as raw bytes: the same one may be stored as a GUID or as <c>b64.</c> text.</summary>

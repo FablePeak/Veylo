@@ -2,29 +2,49 @@ using System.Text.Json.Nodes;
 
 namespace Veylo.Vault;
 
-/// <summary>One item read from an import file, in Bitwarden's export shape with plain values. It holds secrets.</summary>
+/// <summary>
+/// One item read from an import file, in Bitwarden's export shape with plain values. It holds secrets, as compact JSON:
+/// a file can have many thousands of items, and a tree of objects takes about ten times as much memory.
+/// </summary>
 public sealed class ImportedItem
 {
-    public ImportedItem(JsonObject json, int? folder = null) => (Json, Folder) = (json, folder);
+    private readonly byte[] _json;
 
-    public JsonObject Json { get; }
+    public ImportedItem(JsonObject json, int? folder = null)
+    {
+        _json = WireJson.Bytes(json);
+        Type = json["type"].Number() ?? 0;
+        Folder = folder;
+    }
+
+    /// <summary>The item as a new object on every call.</summary>
+    public JsonObject Json => WireJson.ParseObject(_json)!;
+
+    internal ReadOnlySpan<byte> Contents => _json;
 
     /// <summary>Index into <see cref="ImportPreview.Folders"/>.</summary>
     public int? Folder { get; set; }
 
-    public int Type => Json["type"].Number() ?? 0;
+    public int Type { get; }
 
     public string Name => Json["name"].Text() ?? "";
 
-    public string? Username => (Json["login"] as JsonObject)?["username"].Text();
+    public string? Username => Login?["username"].Text();
 
-    public string? Password => (Json["login"] as JsonObject)?["password"].Text();
+    public string? Password => Login?["password"].Text();
 
     /// <summary>The first website, as written.</summary>
-    public string? Website => (Json["login"] as JsonObject)?["uris"].Objects() is { Count: > 0 } uris ? uris[0]["uri"].Text() : null;
+    public string? Website => FirstWebsite(Login);
 
-    public IReadOnlyList<string> PasskeyCredentialIds =>
-        [.. ((Json["login"] as JsonObject)?["fido2Credentials"].Objects() ?? [])
+    public IReadOnlyList<string> PasskeyCredentialIds => PasskeyIds(Login);
+
+    private JsonObject? Login => Json["login"] as JsonObject;
+
+    internal static string? FirstWebsite(JsonObject? login) =>
+        login?["uris"].Objects() is { Count: > 0 } uris ? uris[0]["uri"].Text() : null;
+
+    internal static IReadOnlyList<string> PasskeyIds(JsonObject? login) =>
+        [.. (login?["fido2Credentials"].Objects() ?? [])
             .Select(credential => credential["credentialId"].Text()).OfType<string>()];
 
     public override string ToString() => nameof(ImportedItem);

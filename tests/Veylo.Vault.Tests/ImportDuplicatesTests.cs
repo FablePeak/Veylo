@@ -16,9 +16,12 @@ public sealed class ImportDuplicatesTests
         IsDeleted = deleted,
     };
 
-    private static ImportedItem Imported(string name, string? username, string? uri, params string[] passkeys)
+    private static ImportedItem Imported(string name, string? username, string? uri, params string[] passkeys) =>
+        WithPassword(null, name, username, uri, passkeys);
+
+    private static ImportedItem WithPassword(string? password, string name, string? username, string? uri, params string[] passkeys)
     {
-        var login = new JsonObject { ["username"] = username };
+        var login = new JsonObject { ["username"] = username, ["password"] = password };
         if (uri is not null) login["uris"] = new JsonArray(new JsonObject { ["uri"] = uri });
         if (passkeys.Length > 0)
         {
@@ -101,8 +104,7 @@ public sealed class ImportDuplicatesTests
         Assert.True(IsHeld(held, Imported("Other name", "sam", null, "b64.AQID")));
         Assert.False(IsHeld(held, Imported("Mail", "alex", "https://example.com/", "b64.BAUG")));
 
-        var other = Imported("Mail", "alex", null, "b64.AQID");
-        other.Json["login"]!["password"] = "made-up-2";
+        var other = WithPassword("made-up-2", "Mail", "alex", null, "b64.AQID");
         Assert.Equal(ImportMatch.OtherPassword, VaultImport.MatchIn([held with { Password = "made-up-1" }])(other));
     }
 
@@ -115,8 +117,7 @@ public sealed class ImportDuplicatesTests
     [InlineData(null, ImportMatch.Held)]
     public void A_login_with_another_password_is_not_a_duplicate(string? password, ImportMatch match)
     {
-        var item = Imported("Mail", "alex", "https://example.com/");
-        item.Json["login"]!["password"] = password;
+        var item = WithPassword(password, "Mail", "alex", "https://example.com/");
 
         Assert.Equal(match, VaultImport.MatchIn([
             Existing() with { Password = "made-up-1" }, Existing() with { Id = "c2", Password = "made-up-2" }])(item));

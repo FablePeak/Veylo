@@ -70,7 +70,9 @@ public class ImportExportTests
         var rows = Csv.Parse("a,b,c\r\n\"x, y\",\"say \"\"hi\"\"\",\"line1\nline2\"\n,,\n");
 
         Assert.Equal([["a", "b", "c"], ["x, y", "say \"hi\"", "line1\nline2"], ["", "", ""]], rows);
-        Assert.Equal(rows, Csv.Parse(Csv.Write(rows)));
+        var written = new System.Buffers.ArrayBufferWriter<byte>();
+        foreach (var row in rows) Csv.Write(row, written);
+        Assert.Equal(rows, Csv.Parse(Encoding.UTF8.GetString(written.WrittenSpan)));
     }
 
     [Fact]
@@ -271,6 +273,34 @@ public class ImportExportTests
         Assert.Equal(12_000, batches.Sum(batch => batch.Count));
         Assert.Single(batches, batch => batch.Any(item => item.Folder == 0));
         Assert.Single(VaultImport.Batches([.. items.Take(10)], 5_000));
+    }
+
+    /// <summary>In two requests the server would make the folder twice.</summary>
+    [Fact]
+    public void Folders_of_one_name_are_sent_together()
+    {
+        ImportedItem[] items = [.. Enumerable.Range(0, 9).Select(index => new ImportedItem(
+            new JsonObject { ["type"] = 2, ["name"] = $"n{index}" }, index % 3))];
+
+        var batches = VaultImport.Batches(items, 6, ["Work", "Home", "Work"]);
+
+        Assert.Equal([6, 3], batches.Select(batch => batch.Count).OrderDescending());
+        Assert.Single(batches, batch => batch.Any(item => item.Folder is 0 or 2));
+    }
+
+    /// <summary>The writer of whole files and the one of a decoded vault must not drift apart.</summary>
+    [Fact]
+    public void A_password_protected_file_opens_to_the_plain_one()
+    {
+        var plain = Encoding.UTF8.GetBytes("""{"encrypted":false,"folders":[],"items":[{"type":2,"name":"Note \u00e9"}]}""");
+        var locked = VaultExport.PasswordProtected(plain, "made-up", new KdfConfig.Pbkdf2(5_000));
+
+        Assert.Equal(["Note \u00e9"], VaultImport.Preview(locked, "made-up").Items.Select(item => item.Name));
+        Assert.Equal(
+            ImportError.WrongPassword, Assert.Throws<ImportException>(() => VaultImport.Preview(locked, "other")).Error);
+        // Some programs write a slash as an escape.
+        var escaped = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(locked).Replace("/", "\\/", StringComparison.Ordinal));
+        Assert.Single(VaultImport.Preview(escaped, "made-up").Items);
     }
 
     /// <summary>Upstream <c>ImportDeliveryTests</c>.</summary>
