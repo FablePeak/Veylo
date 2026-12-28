@@ -48,7 +48,8 @@ Set-ItemProperty $entry DisplayVersion '0.0.0'
 $old = Start-Process $program '--demo' -PassThru
 Wait-Until { $old.Refresh(); $old.MainWindowHandle -ne 0 } 'The installed program opened no window.'
 $left = "$program.01234567.old"
-Rename-Item $program (Split-Path $left -Leaf)
+# Something else, such as a virus scanner, may hold the new file for a moment.
+Wait-Until { try { Rename-Item $program (Split-Path $left -Leaf); $true } catch [IO.IOException] { $false } } 'The running program could not be renamed.'
 Copy-Item $left $program
 $new = Start-Process $program "--after-update $($old.Id)" -PassThru
 Start-Sleep -Seconds 2
