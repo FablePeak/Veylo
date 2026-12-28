@@ -61,7 +61,11 @@ public sealed class Keyring : IDisposable
             return known;
         }
 
-        return OpenKey(itemKey, owner) is { } opened ? _itemKeys.GetOrAdd((organizationId, itemKey), opened) : null;
+        if (OpenKey(itemKey, owner) is not { } opened) return null;
+        var kept = _itemKeys.GetOrAdd((organizationId, itemKey), opened);
+        // Another thread opened the same key first.
+        if (!ReferenceEquals(kept, opened)) opened.Dispose();
+        return kept;
     }
 
     public void Dispose()

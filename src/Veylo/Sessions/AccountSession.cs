@@ -79,6 +79,10 @@ public sealed partial class AccountSession : IVaultSource
     private Keyring? _keyring;
     private SyncResponse.ProfileData? _profile;
     private byte[] _payload = [];
+
+    /// <summary>Whether the store has <see cref="_payload"/> too.</summary>
+    private bool _isStored;
+
     private Dictionary<string, CipherMeta> _ciphers = [with(StringComparer.Ordinal)];
     private IReadOnlyDictionary<string, CipherFingerprint> _fingerprints = new Dictionary<string, CipherFingerprint>();
 
@@ -146,6 +150,7 @@ public sealed partial class AccountSession : IVaultSource
         try
         {
             Load(cache, changed: null);
+            _isStored = true;
         }
         catch (ApiException)
         {
@@ -188,8 +193,9 @@ public sealed partial class AccountSession : IVaultSource
 
                 var data = await client.SyncDataAsync(cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
-                Load(data, changed: null);
-                Saved(data, revision);
+                // Mostly nothing changed, above all after unlocking: then there is nothing to decrypt or to save.
+                if (_payload.Length == 0 || !_payload.AsSpan().SequenceEqual(data)) Load(data, changed: null);
+                Saved(revision);
                 await StartLiveSyncAsync(client);
             }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -248,7 +254,7 @@ public sealed partial class AccountSession : IVaultSource
             var data = SyncPayload.ReplacingCiphers(_payload, changes)
                 ?? throw new ApiException(new ApiError.UnexpectedResponse(-1, "cipher"));
             Load(data, new HashSet<string>([.. ids, .. removed], StringComparer.Ordinal));
-            Saved(data, revision);
+            Saved(revision);
             Changed?.Invoke();
         }
         catch (ApiException error) when (error.Error is ApiError.Http { Status: -1 })
@@ -802,6 +808,7 @@ public sealed partial class AccountSession : IVaultSource
         _keyring = vault.Keyring;
         _profile = vault.Sync.Profile;
         _payload = data;
+        _isStored = false;
         _ciphers = vault.Sync.Ciphers.DistinctBy(cipher => cipher.Id)
             .ToDictionary(cipher => cipher.Id, CipherMeta.Of, StringComparer.Ordinal);
         _fingerprints = vault.Fingerprints;
@@ -814,9 +821,10 @@ public sealed partial class AccountSession : IVaultSource
         DomainRules = vault.DomainRules;
     }
 
-    private void Saved(byte[] data, string? revision)
+    private void Saved(string? revision)
     {
-        _services.Store.SaveCache(data, Id, _userKey);
+        // One that could not be saved is tried again at the next sync.
+        if (!_isStored) _isStored = _services.Store.SaveCache(_payload, Id, _userKey);
         _knownRevision = revision;
         LastSynced = _services.Time.GetUtcNow();
         Problem = SyncProblem.None;

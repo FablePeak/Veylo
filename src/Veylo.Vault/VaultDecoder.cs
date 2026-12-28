@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Veylo.Crypto;
 
 namespace Veylo.Vault;
@@ -124,37 +125,27 @@ public static class VaultDecoder
         var hidden = 0;
         Dictionary<string, CipherFingerprint> fingerprints = [with(capacity: sync.Ciphers.Count)];
         var items = new List<VaultItem>(sync.Ciphers.Count);
-        foreach (var cipher in sync.Ciphers)
+        // Each item is decrypted on its own, and that is most of the time of an unlock: every core takes a part.
+        var decoded = new (VaultItem? Item, CipherFingerprint? Fingerprint)[sync.Ciphers.Count];
+        ForEach(decoded.Length, index => decoded[index] = Decoded(sync.Ciphers[index]));
+        for (var index = 0; index < decoded.Length; index++)
+        {
+            var (item, fingerprint) = decoded[index];
+            if (fingerprint is not null) fingerprints[sync.Ciphers[index].Id] = fingerprint;
+            if (item is not null) items.Add(item);
+            else hidden++;
+        }
+
+        (VaultItem? Item, CipherFingerprint? Fingerprint) Decoded(SyncResponse.Cipher cipher)
         {
             var fingerprint = CipherFingerprint.Of(cipher, organizationKeys);
-            if (unchanged?.GetValueOrDefault(cipher.Id) is { } kept)
-            {
-                if (fingerprint is not null && keyring.Key(cipher) is not null)
-                {
-                    fingerprints[cipher.Id] = fingerprint;
-                }
-
-                items.Add(kept);
-                continue;
-            }
-
-            if (keyring.Key(cipher) is not { } key)
-            {
-                hidden++;
-                continue;
-            }
-
-            if (fingerprint is not null)
-            {
-                fingerprints[cipher.Id] = fingerprint;
-                if (reusable is not null && reusable.TryGetValue(cipher.Id, out var cached) && cached.Fingerprint == fingerprint)
-                {
-                    items.Add(cached.Item);
-                    continue;
-                }
-            }
-
-            items.Add(Item(cipher, key, accountId));
+            var key = keyring.Key(cipher);
+            if (unchanged?.GetValueOrDefault(cipher.Id) is { } kept) return (kept, key is null ? null : fingerprint);
+            if (key is null) return (null, null);
+            return fingerprint is not null && reusable is not null
+                && reusable.TryGetValue(cipher.Id, out var cached) && cached.Fingerprint == fingerprint
+                    ? (cached.Item, fingerprint)
+                    : (Item(cipher, key, accountId), fingerprint);
         }
 
         items.Sort((one, other) => VaultOrder.Names.Compare(one.Name, other.Name));
@@ -200,6 +191,26 @@ public static class VaultDecoder
             Sends = Sends(sync.Sends ?? [], userKey, accountId),
             Sync = sync,
         };
+    }
+
+    /// <summary>Runs the work for every index, on several threads when there is much of it.</summary>
+    private static void ForEach(int count, Action<int> work)
+    {
+        if (count < 64)
+        {
+            for (var index = 0; index < count; index++) work(index);
+            return;
+        }
+
+        try
+        {
+            Parallel.For(0, count, work);
+        }
+        catch (AggregateException error)
+        {
+            // As the caller would see it without the threads.
+            ExceptionDispatchInfo.Throw(error.InnerExceptions[0]);
+        }
     }
 
     private static List<Grouping> Organizations(SyncResponse sync, Keyring keyring, string accountId)

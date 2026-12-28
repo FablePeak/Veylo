@@ -52,6 +52,42 @@ public class VaultDecoderTests
     }
 
     [Fact]
+    public void A_vault_large_enough_for_several_threads_decodes_as_a_small_one()
+    {
+        const int count = 600;
+        using var key = Key();
+        using var other = OrganizationKey();
+        // Some items have the user key, some share one key of their own, and some have a key that does not open.
+        var shared = EncString.Wrap(other.Combined(), key).ToString();
+        var broken = EncString.Wrap(other.Combined(), other).ToString();
+        JsonObject[] ciphers =
+        [
+            .. Enumerable.Range(0, count).Select(index =>
+            {
+                var cipher = SampleVault.Login(index % 3 == 1 ? other : key, $"c{index}", $"Item {index}", $"password-{index / 2}");
+                if (index % 3 != 0) cipher["key"] = index % 3 == 1 ? shared : broken;
+                return cipher;
+            }),
+        ];
+        var payload = SampleVault.Payload(key, ciphers);
+
+        using var vault = VaultDecoder.Decode(payload, key);
+
+        int[] opened = [.. Enumerable.Range(0, count).Where(index => index % 3 != 2)];
+        Assert.Equal(count / 3, vault.HiddenCount);
+        Assert.Equal(opened.Select(index => ($"c{index}", $"Item {index}", (string?)$"password-{index / 2}")),
+            vault.Items.Select(item => (item.Id, item.Name, item.Password)));
+        Assert.Equal(opened.Select(index => $"c{index}").Order(), vault.Fingerprints.Keys.Order());
+
+        // The next sync keeps every item that did not change.
+        var reusable = vault.Items.ToDictionary(item => item.Id, item => new DecodedItem(vault.Fingerprints[item.Id], item));
+        ciphers[0]["name"] = Enc("Item 0 renamed", key);
+        using var next = VaultDecoder.Decode(SampleVault.Payload(key, ciphers.Select(cipher => (JsonObject)cipher.DeepClone())), key, "", null, reusable);
+        Assert.Equal("Item 0 renamed", next.Items[0].Name);
+        Assert.All(vault.Items.Zip(next.Items).Skip(1), pair => Assert.Same(pair.First, pair.Second));
+    }
+
+    [Fact]
     public void Folders_and_reuse_counts_are_worked_out()
     {
         using var key = Key();

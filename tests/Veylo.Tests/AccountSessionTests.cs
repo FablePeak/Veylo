@@ -133,6 +133,51 @@ public sealed class AccountSessionTests : IDisposable
     });
 
     [Fact]
+    public void A_sync_that_brings_nothing_new_leaves_the_items_and_the_file() => UiThread.Run(async () =>
+    {
+        var (session, _) = await Resumed();
+        var items = session.Items;
+        var file = Path.Combine(_folder.Path, "Accounts", _account.Id, "vault.json");
+        var saved = File.ReadAllBytes(file);
+        _refuse = request => request.Url.AbsolutePath.EndsWith("/sync", StringComparison.Ordinal) ? 500 : null;
+        await Assert.ThrowsAsync<ApiException>(() => session.RefreshAsync());
+        _refuse = static _ => null;
+
+        await session.RefreshAsync();
+
+        Assert.Same(items, session.Items);
+        Assert.Equal(saved, File.ReadAllBytes(file));
+        Assert.Equal(SyncProblem.None, session.Problem);
+
+        _ciphers.Add(SampleVault.Login(TestCrypto.Key(), "c2", "News"));
+        await session.RefreshAsync();
+        Assert.Equal(["Mail", "News"], session.Items.Select(item => item.Name));
+        Assert.Equal(Payload(), _store.LoadCache(_account.Id, TestCrypto.Key()));
+        await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void A_vault_that_could_not_be_saved_is_saved_by_the_next_sync() => UiThread.Run(async () =>
+    {
+        _store.SaveCache(Payload(), _account.Id, TestCrypto.Key());
+        var (session, _) = await Resumed();
+        var file = Path.Combine(_folder.Path, "Accounts", _account.Id, "vault.json");
+        _ciphers.Add(SampleVault.Login(TestCrypto.Key(), "c2", "News"));
+        using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await session.RefreshAsync();
+        }
+
+        Assert.Equal(2, session.Items.Count);
+        Assert.NotEqual(Payload(), _store.LoadCache(_account.Id, TestCrypto.Key()));
+
+        await session.RefreshAsync();
+
+        Assert.Equal(Payload(), _store.LoadCache(_account.Id, TestCrypto.Key()));
+        await session.DisposeAsync();
+    });
+
+    [Fact]
     public void An_expired_sign_in_keeps_the_saved_vault() => UiThread.Run(async () =>
     {
         _store.SaveCache(Payload(), _account.Id, TestCrypto.Key());

@@ -39,7 +39,8 @@ var gen2 = GC.CollectionCount(2);
 var last = initial;
 var lastIndex = GC.GetGCMemoryInfo().Index;
 var watch = Stopwatch.StartNew();
-var start = GC.GetAllocatedBytesForCurrentThread();
+// Of every thread: a large vault is decrypted on several.
+var start = GC.GetTotalAllocatedBytes(precise: true);
 for (var i = 0; i < Iterations; i++)
 {
     Refresh();
@@ -51,7 +52,7 @@ for (var i = 0; i < Iterations; i++)
     foreach (var duration in info.PauseDurations)
         if (duration > TimeSpan.Zero) pauses.Add(duration.TotalMilliseconds);
 }
-var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+var allocated = GC.GetTotalAllocatedBytes(precise: true) - start;
 watch.Stop();
 current.Dispose();
 pauses.Sort();
