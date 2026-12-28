@@ -1,5 +1,5 @@
 <div class="name-cell">
-    <ItemTile Kind="Kind" Name="@Name" Store="@Store" Host="@Host" Environment="@Environment" />
+    @Tiles.Item(Kind, Name, false, Store, Host, Environment)
     <text class="name">@Name</text>
     <div class="name-mark">
         @if (Favorite)

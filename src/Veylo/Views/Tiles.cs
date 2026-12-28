@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using AwAUI.UI;
+using Veylo.Icons;
 using Veylo.Vault;
 
 namespace Veylo.Views;
@@ -11,6 +13,20 @@ internal static class Tiles
 
     static readonly string[] Big =
         ["tile tile-1 large", "tile tile-2 large", "tile tile-3 large", "tile tile-4 large", "tile tile-5 large"];
+
+    // A row that comes into view only needs a component for a live website icon.
+    public static Node Item(ItemKind kind, string name, bool large, IconStore? store, string host, ServerEnvironment? environment) =>
+        store is not null && host.Length > 0 && environment is not null
+            ? new SiteIcon { Key = host, Kind = kind, Name = name, Large = large, Store = store, Host = host, Environment = environment }
+            : Plain(kind, name, large);
+
+    public static Div Plain(ItemKind kind, string name, bool large)
+    {
+        var tile = new Div { Class = Class(kind, name, large), AriaHidden = true };
+        if (kind == ItemKind.Login && Letter(name) is { } letter) tile.Attributes["data-letter"] = letter;
+        else tile.Children.Add(new AppIcon { Icon = Icons.Of(kind) });
+        return tile;
+    }
 
     /// <summary>The first letter or digit of a name as a capital; null for a name without one.</summary>
     public static string? Letter(string name)

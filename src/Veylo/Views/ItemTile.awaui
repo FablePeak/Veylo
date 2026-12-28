@@ -1,13 +1,6 @@
 @* What stands before the name of an item: the website's icon, else the first letter of a login or the icon of the type. *@
 
-@if (Store is not null && Host.Length > 0 && Environment is not null)
-{
-    <SiteIcon @key="Host" Kind="Kind" Name="@Name" Large="Large" Store="@Store" Host="@Host" Environment="@Environment" />
-}
-else
-{
-    <PlainTile Kind="Kind" Name="@Name" Large="Large" />
-}
+@Tiles.Item(Kind, Name, Large, Store, Host, Environment)
 
 @code {
     public ItemKind Kind { get; set; }

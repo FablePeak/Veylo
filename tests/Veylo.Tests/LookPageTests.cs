@@ -104,7 +104,7 @@ public sealed class LookPageTests : IDisposable
     [Fact]
     public void Without_website_icons_a_login_has_a_letter_and_the_others_the_icon_of_their_type()
     {
-        Assert.Equal("M", PageHost.Descendants(Tile("Mail")).Single().GetAttribute("data-letter"));
+        Assert.Equal("M", Tile("Mail").GetAttribute("data-letter"));
         Assert.Empty(Icons("Mail"));
         Assert.Equal(Veylo.Views.Icons.Document(IconName.CreditCard, false), Assert.Single(Icons("Travel card")).Document);
 

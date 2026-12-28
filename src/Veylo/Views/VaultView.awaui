@@ -384,15 +384,26 @@
 
     Node NameOf(VaultItem item)
     {
-        var account = App.Sources.FirstOrDefault(source => source.Account.Id == item.AccountId)?.Account;
+        var store = ShowIcons ? App.Services.Icons : null;
+        ServerEnvironment? environment = null;
+        if (store is not null && item.Host is { Length: > 0 })
+        {
+            var sources = App.Sources;
+            for (var i = 0; i < sources.Count; i++)
+            {
+                if (sources[i].Account.Id != item.AccountId) continue;
+                environment = sources[i].Account.Environment;
+                break;
+            }
+        }
         return new NameCell
         {
             Kind = item.Kind,
             Favorite = item.Favorite,
-            Store = ShowIcons ? App.Services.Icons : null,
+            Store = store,
             Name = item.Name,
             Host = item.Host ?? "",
-            Environment = account?.Environment,
+            Environment = environment,
         };
     }
 

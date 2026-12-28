@@ -108,6 +108,35 @@ public sealed class IconStoreTests : IDisposable
     });
 
     [Fact]
+    public void A_busy_grid_skips_rows_removed_or_locked_while_waiting_for_a_slot() => UiThread.Run(async () =>
+    {
+        using var store = Store();
+        _holdIcons = true;
+        var loads = Enumerable.Range(0, IconStore.MaxRowLoads)
+            .Select(i => store.RequestForRowAsync($"host{i}.test", TestAccounts.Server, CancellationToken.None))
+            .ToArray();
+        await PendingAsync(loads.Length);
+
+        using var removed = new CancellationTokenSource();
+        var skipped = store.RequestForRowAsync("gone.test", TestAccounts.Server, removed.Token);
+        var waiting = store.RequestForRowAsync("visible.test", TestAccounts.Server, CancellationToken.None);
+        var locked = store.RequestForRowAsync("locked.test", TestAccounts.Server, CancellationToken.None);
+        removed.Cancel();
+        await skipped;
+        Assert.Equal(IconStore.MaxRowLoads, _downloads);
+
+        _pending[0].SetResult(null);
+        await PendingAsync(loads.Length + 1);
+        Assert.Equal(IconStore.MaxRowLoads + 1, _downloads);
+        store.ClearMemory();
+        foreach (var held in _pending.Skip(1)) held.SetResult(null);
+        await Task.WhenAll(loads);
+        await Task.WhenAll(waiting, locked);
+        Assert.Equal(IconStore.MaxRowLoads + 1, _downloads);
+        Assert.Equal(0, store.Count);
+    });
+
+    [Fact]
     public void Many_hosts_stay_within_the_budget_and_turning_icons_off_hides_them() => UiThread.Run(async () =>
     {
         using var store = Store(side: 64);

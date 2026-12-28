@@ -23,6 +23,15 @@ public sealed class PaletteLogicTests
     };
 
     [Fact]
+    public void Search_folds_multiple_websites_without_changing_the_original_addresses()
+    {
+        var item = Item("Mail") with { Uris = ["", "https://one.test", "https://two.test/Đăng", ""] };
+        Assert.Equal(["https://one.test", "https://two.test/dang"], SearchableItem.Of(item).Websites);
+        Assert.Equal(["https://one.test", "https://two.test/Đăng"], item.Websites);
+        Assert.Equal(["https://fallback.test"], (item with { Uris = [""], Uri = "https://fallback.test" }).Websites);
+    }
+
+    [Fact]
     public void Scopes_leave_the_query_and_unknown_ones_stay_text()
     {
         var query = PaletteQuery.Parse("> #work login: git", ["Work", "Home"], []);

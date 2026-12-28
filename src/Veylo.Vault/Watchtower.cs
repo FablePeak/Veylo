@@ -36,9 +36,17 @@ public static class Watchtower
     /// <summary>Under 10 characters, or under 14 with fewer than 3 kinds of character.</summary>
     public static bool IsWeak(string password)
     {
-        var length = new StringInfo(password).LengthInTextElements;
+        // Stop at the threshold. StringInfo.LengthInTextElements builds an index for
+        // the whole string, even for passwords far longer than fourteen characters.
+        if (password.Length < 10) return true;
+        var remaining = password.AsSpan();
+        var length = 0;
+        while (!remaining.IsEmpty)
+        {
+            if (++length == 14) return false;
+            remaining = remaining[StringInfo.GetNextTextElementLength(remaining)..];
+        }
         if (length < 10) return true;
-        if (length >= 14) return false;
 
         bool lower = false, upper = false, number = false, other = false;
         foreach (var rune in password.EnumerateRunes())
@@ -54,7 +62,18 @@ public static class Watchtower
 
     /// <summary>A plain <c>http</c> website on a public host; an address of the local network is fine.</summary>
     public static bool IsInsecure(string website) =>
-        Uri.TryCreate(website.Trim(), UriKind.Absolute, out var url) && ServerAddress.IsPublicPlainHttp(url);
+        website.AsSpan().TrimStart().StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+        && Uri.TryCreate(website.Trim(), UriKind.Absolute, out var url) && ServerAddress.IsPublicPlainHttp(url);
+
+    internal static bool HasInsecureWebsite(VaultItem item)
+    {
+        var sites = item.Websites;
+        for (var i = 0; i < sites.Count; i++)
+        {
+            if (IsInsecure(sites[i])) return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// When the current password was set: the server's record, else when the one before it was replaced, else when
@@ -107,7 +126,7 @@ public static class Watchtower
         if (Exposure(password, breaches) > 0) return WatchtowerIssue.Breached;
         if (item.ReuseCount > 0) return WatchtowerIssue.Reused;
         if (IsWeak(password)) return WatchtowerIssue.Weak;
-        return item.Websites.Any(IsInsecure) ? WatchtowerIssue.Insecure : null;
+        return HasInsecureWebsite(item) ? WatchtowerIssue.Insecure : null;
     }
 
     public static int Exposure(string? password, IReadOnlyDictionary<string, int>? breaches) =>
@@ -156,7 +175,7 @@ public sealed class WatchtowerReport
 
         report.Add(WatchtowerIssue.Breached, [.. logins.Where(item => Watchtower.Exposure(item.Password, breaches) > 0)]);
         report.Add(WatchtowerIssue.Weak, [.. logins.Where(item => Watchtower.IsWeak(item.Password!))]);
-        report.Add(WatchtowerIssue.Insecure, [.. logins.Where(item => item.Websites.Any(Watchtower.IsInsecure))]);
+        report.Add(WatchtowerIssue.Insecure, [.. logins.Where(Watchtower.HasInsecureWebsite)]);
         report.Add(WatchtowerIssue.TwoFactor,
         [
             .. logins.Where(item => item.Totp is null && !item.HasPasskey && item.Host is { } host
@@ -179,9 +198,7 @@ public sealed class WatchtowerReport
 
         report.Add(WatchtowerIssue.Duplicate,
         [
-            .. logins.Where(item => !item.IsArchived && DuplicateKey(item) is not null)
-                .GroupBy(item => DuplicateKey(item)!.Value)
-                .Where(group => group.Count() > 1)
+            .. Repeated(logins, static item => item.IsArchived ? null : DuplicateKey(item))
                 .Select(group => group.OrderByDescending(item => item.Revised).ToArray())
                 .OrderBy(group => group[0].Name, names)
                 .SelectMany(group => group),
@@ -189,8 +206,8 @@ public sealed class WatchtowerReport
 
         report.ReuseGroups =
         [
-            .. logins.GroupBy(item => (item.AccountId, item.Password!))
-                .Where(group => group.Count() > 1 && !OnlyCopies(group))
+            .. Repeated<(string, string)>(logins, static item => (item.AccountId, item.Password!))
+                .Where(group => !OnlyCopies(group))
                 .Select(group => new ReuseGroup(
                     group.Min(item => item.Id)!, [.. group.OrderBy(item => item.Name, names)]))
                 .OrderByDescending(group => group.Items.Count)
@@ -212,11 +229,40 @@ public sealed class WatchtowerReport
         if (items.Count > 0) _issues[issue] = items;
     }
 
-    /// <summary>One login saved more than once is not reuse to fix: keep one and trash the rest.</summary>
-    private static bool OnlyCopies(IEnumerable<VaultItem> group)
+    // Most keys occur once. Keep only an index for those, and allocate a group on the
+    // second occurrence. Walking the first indices preserves the order of tied groups.
+    private static IEnumerable<List<VaultItem>> Repeated<TKey>(VaultItem[] items, Func<VaultItem, TKey?> keyOf)
+        where TKey : struct
     {
-        var keys = group.Select(DuplicateKey).Distinct().ToList();
-        return keys is [not null];
+        Dictionary<TKey, int>? first = null;
+        List<VaultItem>?[]? groups = null;
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (keyOf(items[i]) is not { } key) continue;
+            first ??= [with(capacity: items.Length)];
+            if (first.TryAdd(key, i)) continue;
+
+            var index = first[key];
+            groups ??= new List<VaultItem>?[items.Length];
+            (groups[index] ??= [items[index]]).Add(items[i]);
+        }
+
+        if (groups is null) yield break;
+        foreach (var group in groups)
+        {
+            if (group is not null) yield return group;
+        }
+    }
+
+    /// <summary>One login saved more than once is not reuse to fix: keep one and trash the rest.</summary>
+    private static bool OnlyCopies(List<VaultItem> group)
+    {
+        if (DuplicateKey(group[0]) is not { } first) return false;
+        for (var i = 1; i < group.Count; i++)
+        {
+            if (DuplicateKey(group[i]) != first) return false;
+        }
+        return true;
     }
 
     /// <summary>The same login of one vault: its site (without <c>www.</c>) and username. Null without both.</summary>

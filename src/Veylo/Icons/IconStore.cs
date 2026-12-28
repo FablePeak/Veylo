@@ -19,6 +19,7 @@ public sealed class IconStore(
     public const string KeyName = "icon-cache-key";
 
     public const int DefaultMemoryBudget = 6 * 1024 * 1024;
+    internal const int MaxRowLoads = 6;
 
     const string NoIconHost = "veylo-no-icon.invalid";
     const int SmallestIcon = 8;
@@ -30,6 +31,7 @@ public sealed class IconStore(
     readonly Dictionary<string, Task> _requests = [with(comparer: StringComparer.Ordinal)];
     readonly HashSet<string> _missing = [with(comparer: StringComparer.Ordinal)];
     readonly Dictionary<string, Task<byte[]?>> _placeholders = [with(comparer: StringComparer.Ordinal)];
+    readonly SemaphoreSlim _rowLoads = new(MaxRowLoads, MaxRowLoads);
     CancellationTokenSource _generation = new();
     long _clock;
 
@@ -48,6 +50,36 @@ public sealed class IconStore(
         if (!isEnabled() || !_images.TryGetValue(host, out var entry)) return null;
         entry.Used = ++_clock;
         return entry.Data;
+    }
+
+    // Rows for the same host can all listen for Changed without scheduling another load.
+    internal bool NeedsRequest(string host) =>
+        isEnabled() && !_images.ContainsKey(host) && !_missing.Contains(host) && !_requests.ContainsKey(host);
+
+    // Only a mounted row should wait for a slot. Once started, a request can be shared with
+    // other rows or the details pane and belongs to the store until it finishes or the vault locks.
+    internal async Task RequestForRowAsync(string host, ServerEnvironment environment, CancellationToken removed)
+    {
+        if (!NeedsRequest(host)) return;
+        var generation = _generation.Token;
+        try
+        {
+            await _rowLoads.WaitAsync(removed);
+        }
+        catch (OperationCanceledException) when (removed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!removed.IsCancellationRequested && !generation.IsCancellationRequested)
+                await RequestAsync(host, environment);
+        }
+        finally
+        {
+            _rowLoads.Release();
+        }
     }
 
     /// <summary>Loads the icon from disk or from the server, once. Failures are silent.</summary>

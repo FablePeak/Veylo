@@ -763,10 +763,10 @@
     .tile-4 { background-color: var(--v-tile-4); color: var(--v-ink-4); }
     .tile.site { background-color: #FFFFFF; box-shadow: inset 0 0 0 1px var(--aw-border); }
     /* Drawn, not written: the name beside it says it already. */
-    .tile-letter::before { content: attr(data-letter); font-size: 13px; line-height: 28px; font-weight: 700; }
+    .tile[data-letter]::before { content: attr(data-letter); font-size: 13px; line-height: 28px; font-weight: 700; }
     .tile.large { width: 52px; height: 52px; border-radius: 14px; }
     .tile.large > .app-icon { width: 26px; height: 26px; }
-    .tile.large .tile-letter::before { font-size: 24px; line-height: 52px; }
+    .tile.large[data-letter]::before { font-size: 24px; line-height: 52px; }
 
     /* ---- motion: opacity and place only. In: quick, then settling. Out: shorter. ---- */
     .aw-combobox-popup[data-state="open"], .aw-menu-content, .aw-menu-flyout-content, .aw-popup[part="content"], .aw-tooltip[part="content"] {

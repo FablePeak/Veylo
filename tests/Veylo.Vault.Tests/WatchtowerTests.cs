@@ -40,6 +40,9 @@ public sealed class WatchtowerTests
     [InlineData("abcdefghij123", true)] // 13, two kinds
     [InlineData("abcdefghij1234", false)] // 14, two kinds
     [InlineData("aaaaaaaaaaaaaa", false)] // 14, one kind
+    [InlineData("aaaaaaaaaaaaa\u0301", true)] // 13 with a combining accent
+    [InlineData("aaaaaaaaaaaa\r\n", true)] // CRLF counts as one text element
+    [InlineData("aaaaaaaaaaaaa🦉", false)]
     [InlineData("", true)]
     public void A_password_is_weak_under_10_characters_or_under_14_with_fewer_than_3_kinds(string password, bool weak) =>
         Assert.Equal(weak, Watchtower.IsWeak(password));
@@ -47,6 +50,7 @@ public sealed class WatchtowerTests
     [Theory]
     [InlineData("http://example.com/login", true)]
     [InlineData("HTTP://Example.COM", true)]
+    [InlineData("  Http://example.com/login  ", true)]
     [InlineData("https://example.com", false)]
     [InlineData("example.com", false)]
     [InlineData("ssh://example.com", false)]
@@ -131,6 +135,18 @@ public sealed class WatchtowerTests
         var group = Assert.Single(report.ReuseGroups);
         Assert.Equal(["one", "two"], group.Items.Select(item => item.Id));
         Assert.Equal("one", group.Id);
+    }
+
+    [Fact]
+    public void Repeated_groups_keep_the_first_occurrence_order_when_names_tie()
+    {
+        var a = Login("a", site: "https://example.com", user: "alex") with { Name = "Mail" };
+        var b = a with { Id = "b", Host = "other.example", Password = "Another!Strong#One9" };
+        var rows = new[] { a, b, b with { Id = "c" }, a with { Id = "d" }, a with { Id = "e" } };
+
+        var report = WatchtowerReport.Of(rows, s_now);
+        Assert.Equal(["a", "d", "e", "b", "c"], Ids(report, WatchtowerIssue.Duplicate));
+        Assert.Empty(report.ReuseGroups);
     }
 
     [Fact]

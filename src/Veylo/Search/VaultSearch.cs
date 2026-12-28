@@ -14,7 +14,22 @@ public sealed class SearchableItem
         Name = TextFold.Fold(item.Name);
         Username = item.Username is { } user ? TextFold.Fold(user) : "";
         Host = item.Host is { } host ? TextFold.Fold(host) : "";
-        Websites = [.. item.Websites.Select(TextFold.Fold)];
+        Websites = FoldWebsites(item.Websites);
+    }
+
+    // Most URLs are already lowercase ASCII. Keep the login's read-only list unless a
+    // search spelling differs, then copy once for all the sites on that login.
+    static IReadOnlyList<string> FoldWebsites(IReadOnlyList<string> sites)
+    {
+        string[]? changed = null;
+        for (var i = 0; i < sites.Count; i++)
+        {
+            var folded = TextFold.Fold(sites[i]);
+            if (folded == sites[i]) continue;
+            changed ??= [.. sites];
+            changed[i] = folded;
+        }
+        return changed ?? sites;
     }
 
     public string Name { get; }

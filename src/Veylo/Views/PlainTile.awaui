@@ -1,15 +1,4 @@
-@if (Kind == ItemKind.Login && Tiles.Letter(Name) is { } letter)
-{
-    <div class="@ClassName" aria-hidden="true">
-        <div class="tile-letter" data-letter="@letter"></div>
-    </div>
-}
-else
-{
-    <div class="@ClassName" aria-hidden="true">
-        <AppIcon Icon="Icons.Of(Kind)" />
-    </div>
-}
+@Tiles.Plain(Kind, Name, Large)
 
 @code {
     public ItemKind Kind { get; set; }
@@ -17,6 +6,4 @@ else
     public string Name { get; set; } = "";
 
     public bool Large { get; set; }
-
-    string ClassName => Tiles.Class(Kind, Name, Large);
 }

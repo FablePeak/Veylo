@@ -203,8 +203,16 @@ public sealed record VaultItem
     {
         get
         {
-            string[] list = [.. Uris.Where(site => site.Length > 0)];
-            return list.Length > 0 ? list : Uri is { Length: > 0 } first ? [first] : [];
+            // Decoded logins normally have no blank entries. Search and Watchtower both
+            // read this list for every login, so only copy it when filtering is necessary.
+            var sites = Uris;
+            for (var i = 0; i < sites.Count; i++)
+            {
+                if (sites[i].Length != 0) continue;
+                sites = [.. Uris.Where(site => site.Length > 0)];
+                break;
+            }
+            return sites.Count > 0 ? sites : Uri is { Length: > 0 } first ? [first] : [];
         }
     }
 

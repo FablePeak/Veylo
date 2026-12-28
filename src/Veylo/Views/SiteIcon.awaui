@@ -1,4 +1,3 @@
-@{ _ = Arrived; }
 @if (Store.Get(Host) is { } data)
 {
     <div class="@(Bare ? "site-icon" : Large ? "tile site large" : "tile site")" aria-hidden="true">
@@ -13,12 +12,13 @@ else if (Bare)
 }
 else
 {
-    <PlainTile Kind="Kind" Name="@Name" Large="Large" />
+    @Tiles.Plain(Kind, Name, Large)
 }
 
 @code {
-    [State] int _arrived;
     IconStore? _watched;
+    IDisposable? _delay;
+    CancellationTokenSource? _waiting;
 
     /// <summary>The item: its tile stands there until the website's icon is known.</summary>
     public ItemKind Kind { get; set; }
@@ -31,6 +31,7 @@ else
     public bool Bare { get; set; }
 
     int Size => Bare ? 16 : Large ? 32 : 18;
+    bool InGrid => !Large && !Bare;
 
     public IconStore Store { get; set; } = null!;
     public string Host { get; set; } = "";
@@ -40,18 +41,50 @@ else
     {
         _watched = Store;
         _watched.Changed += OnIcon;
-        // Does nothing when the icon is already here, and finishes after this draw otherwise.
-        _ = Store.RequestAsync(Host, Environment);
+        if (!Store.NeedsRequest(Host)) return;
+
+        // A grid row can pass through the entire viewport during a fast turn of the wheel.
+        // Keep the letter tile until it has stayed long enough to be read.
+        if (InGrid && Root?.Clock is { } clock)
+            _delay = clock.Schedule(TimeSpan.FromMilliseconds(180), Request);
+        else Request();
+    }
+
+    void Request()
+    {
+        _delay = null;
+        if (Root?.Host?.Dispatcher is not { } dispatcher) return;
+        // A Win32 paint can mount us without a synchronization context. The cache and
+        // its Changed handlers must still run on the UI thread after every await.
+        using var ui = AwAUI.Threading.DispatcherSynchronizationContext.Install(dispatcher);
+        if (!InGrid) _ = Store.RequestAsync(Host, Environment);
+        else
+        {
+            _waiting = new CancellationTokenSource();
+            _ = Store.RequestForRowAsync(Host, Environment, _waiting.Token);
+        }
     }
 
     protected override void OnUnmount()
     {
+        StopWaiting();
         if (_watched is not null) _watched.Changed -= OnIcon;
+    }
+
+    void StopWaiting()
+    {
+        _delay?.Dispose();
+        _delay = null;
+        _waiting?.Cancel();
+        _waiting?.Dispose();
+        _waiting = null;
     }
 
     void OnIcon(string? host)
     {
-        if (host is null || host == Host) Arrived++;
+        if (host is not null && host != Host) return;
+        StopWaiting();
+        Invalidate();
     }
 }
 
