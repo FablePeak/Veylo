@@ -1,6 +1,10 @@
 <div class="before-vault">
 <div class="centered">
-    @{ _ = Revision.State.Value; }
+    @{
+        _ = Revision.State.Value;
+        // The form of the step before is gone, and with it the focus that was in it.
+        UseEffect(() => { LeaveForm(); return null; }, Step);
+    }
     <div class="card door">
         <DoorSide T="@T" Look="@Look" Busy="@SignIn.IsBusy" Still="@App.ReduceMotion" />
         <div @key="@Step" class="door-form" @onfocusin="EnterForm" @onfocusout="LeaveForm">

@@ -481,6 +481,27 @@ public sealed class SignInPageTests : IDisposable
         Assert.True(EyesOpen());
     }
 
+    [Fact]
+    public void The_owl_looks_ahead_again_when_the_step_with_the_focus_is_gone()
+    {
+        _wantsTwoStep = true;
+        var page = Open();
+        page.Type("email", SampleVault.Email);
+        page.Type("password", SampleVault.Password);
+        Assert.Equal("door-side away", Side());
+
+        // Sent from the box, so that the focus is still in it when the form is replaced.
+        page.Window.TypeKey(PhysicalKey.Enter);
+        page.WaitFor(() => page.Has("code"));
+        Assert.Equal("door-side", Side());
+
+        page.Click("back");
+        page.WaitFor(() => page.Has("password"));
+        Assert.Equal("door-side", Side());
+
+        string Side() => page.All().Single(e => e.HasClass("door-side")).GetAttribute("class") ?? "";
+    }
+
     [Theory]
     [InlineData(true, false, true)]
     [InlineData(true, true, false)]
