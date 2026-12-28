@@ -515,19 +515,14 @@ public sealed class SignInPageTests : IDisposable
         var eye = page.All().First(e => e.HasClass("owl-eye")).GetBoundingClientRect();
         var submit = page.ById("submit").GetBoundingClientRect();
         HashSet<Color> eyes = [], buttons = [];
-        // The clock of the page is the real one, and the first page of a test run can take longer than the motion does.
-        // So the page is left and opened again, more than once if the computer is busy.
-        for (var visit = 0; visit < 5 && (eyes.Count < 2 || buttons.Count < 2); visit++)
+        page.Click("settings");
+        page.Click("settings-done");
+        for (var i = 0; i < 40; i++)
         {
-            page.Click("settings");
-            page.Click("settings-done");
-            for (var i = 0; i < 40; i++)
-            {
-                // The middle of an eye, and the button.
-                eyes.Add(page.Window.Framebuffer!.GetPixel((int)(eye.X + eye.Width / 2), (int)(eye.Y + eye.Height / 2)));
-                buttons.Add(page.Window.Framebuffer!.GetPixel((int)submit.X + 40, (int)(submit.Y + submit.Height / 2)));
-                page.Wait(TimeSpan.FromMilliseconds(16));
-            }
+            // The middle of an eye, and the button.
+            eyes.Add(page.Window.Framebuffer!.GetPixel((int)(eye.X + eye.Width / 2), (int)(eye.Y + eye.Height / 2)));
+            buttons.Add(page.Window.Framebuffer!.GetPixel((int)submit.X + 40, (int)(submit.Y + submit.Height / 2)));
+            page.Wait(TimeSpan.FromMilliseconds(16));
         }
 
         Assert.Equal(motion, eyes.Count > 1);
