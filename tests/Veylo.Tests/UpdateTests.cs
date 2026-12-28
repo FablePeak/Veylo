@@ -99,11 +99,11 @@ public sealed class UpdateTests : IDisposable
         {
             Sessions = new()
             {
-                Store = new AccountStore(_folder.Path, new MemorySecretStore()),
+                Store = new AccountStore(_folder.Path, new MemorySecretStore(), new FakeProtector()),
                 MakeClient = (_, _) => throw new InvalidOperationException("These tests make no request."),
             },
             Time = _time,
-            Settings = new SettingsStore(_folder.Path),
+            Settings = new SettingsStore(_folder.Path, new FakeProtector()),
             SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
             Clipboard = new FakeClipboard(),
             Updates = new UpdateFeed(_github),
@@ -235,7 +235,7 @@ public sealed class UpdateTests : IDisposable
         var page = About();
         page.Click("update-daily");
         Assert.False(page.App.ChecksForUpdates);
-        Assert.False(new SettingsStore(_folder.Path).Load().CheckForUpdates);
+        Assert.False(new SettingsStore(_folder.Path, new FakeProtector()).Load().CheckForUpdates);
 
         _time.Advance(TimeSpan.FromDays(2));
         page.Settle();

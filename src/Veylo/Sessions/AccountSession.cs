@@ -138,7 +138,7 @@ public sealed partial class AccountSession : IVaultSource
     /// <summary>Shows the saved vault, if there is one and it opens. No network is needed.</summary>
     public void OpenCache()
     {
-        if (_services.Store.LoadCache(Id) is not { } cache)
+        if (_services.Store.LoadCache(Id, _userKey) is not { } cache)
         {
             return;
         }
@@ -313,7 +313,7 @@ public sealed partial class AccountSession : IVaultSource
     {
         try
         {
-            if (await _services.Store.RefreshTokenAsync(Id, _closed) is not { } token)
+            if (await _services.Store.RefreshTokenAsync(Id, _userKey, _closed) is not { } token)
             {
                 Report(SyncProblem.SignInExpired);
                 return;
@@ -322,13 +322,22 @@ public sealed partial class AccountSession : IVaultSource
             _headers ??= await _services.Store.HeadersAsync(Id, _closed);
             var client = _client ??= _services.MakeClient(Account.Environment, _headers);
             client.Restore(token);
-            await _services.Store.SetRefreshTokenAsync(await client.RefreshAccessTokenAsync(_closed), Id, _closed);
+            await RenewAsync(client);
             await RefreshAsync();
         }
         catch (ApiException error)
         {
             Report(Classify(error));
         }
+    }
+
+    /// <summary>Gets a new access token and keeps the refresh token that came with it.</summary>
+    private async Task RenewAsync(VaultClient client)
+    {
+        var token = await client.RefreshAccessTokenAsync(_closed);
+        // Closing clears the key that seals the token.
+        _closed.ThrowIfCancellationRequested();
+        await _services.Store.SetRefreshTokenAsync(token, Id, _userKey, _closed);
     }
 
     /// <summary>Checks for changes soon: several calls in a row make one check.</summary>
@@ -807,7 +816,7 @@ public sealed partial class AccountSession : IVaultSource
 
     private void Saved(byte[] data, string? revision)
     {
-        _services.Store.SaveCache(data, Id);
+        _services.Store.SaveCache(data, Id, _userKey);
         _knownRevision = revision;
         LastSynced = _services.Time.GetUtcNow();
         Problem = SyncProblem.None;
@@ -868,12 +877,12 @@ public sealed partial class AccountSession : IVaultSource
             try
             {
                 var client = Client();
-                if (await _services.Store.RefreshTokenAsync(Id, _closed) is { } stored)
+                if (await _services.Store.RefreshTokenAsync(Id, _userKey, _closed) is { } stored)
                 {
                     client.Restore(stored);
                 }
 
-                await _services.Store.SetRefreshTokenAsync(await client.RefreshAccessTokenAsync(_closed), Id, _closed);
+                await RenewAsync(client);
                 await WorkAsync();
             }
             catch (Exception retry) when (retry is ApiException or OperationCanceledException)

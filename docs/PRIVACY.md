@@ -23,8 +23,8 @@ Sign-in pages (SSO), websites and Send links open in your browser; the browser m
 
 | Where | What |
 | --- | --- |
-| Veylo's data folder under `%APPDATA%` | Each account's settings (server and email are readable), the encrypted vault as the server sent it, and optional PIN and Windows Hello data. App settings, ids of recent items, search filters. Website icons, encrypted. The two-step site list |
-| Windows Credential Manager | The sign-in token, extra server headers, and the key that encrypts the website icons |
+| Veylo's data folder under `%APPDATA%` | Sealed for your Windows user: each account's settings with server and email, the vault, which also needs your unlocked account to read, and the app settings with ids of recent items and search filters. Optional PIN and Windows Hello data. Website icons, encrypted. The two-step site list |
+| Windows Credential Manager | The sign-in token, which also needs your unlocked account to read, extra server headers, and the key that encrypts the website icons |
 | Where you choose | Exports and saved attachments, **not encrypted unless you choose an encrypted export** |
 | Temporary folder | An attachment you open, deleted when the vault locks. File downloads and large uploads also use encrypted temporary files, deleted when closed. Allow about one file’s size per transfer, or two for a rename. The demo holds large files this way until you delete them or exit |
 | Clipboard | Copies stay out of clipboard history. Veylo tries to clear them after 30 seconds by default, on lock and on exit. A remote desktop or clipboard tool can still take a copy |

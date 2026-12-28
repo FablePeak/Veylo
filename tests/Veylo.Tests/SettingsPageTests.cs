@@ -29,11 +29,11 @@ public sealed class SettingsPageTests : IDisposable
             DemoSources = demo ? [new SampleVaultSource(new ManualTime())] : [],
             Sessions = demo ? null : new()
             {
-                Store = new AccountStore(_folder.Path, new MemorySecretStore()),
+                Store = new AccountStore(_folder.Path, new MemorySecretStore(), new FakeProtector()),
                 MakeClient = (_, _) => throw new InvalidOperationException("These tests make no request."),
             },
             Time = new ManualTime(),
-            Settings = new SettingsStore(_folder.Path),
+            Settings = new SettingsStore(_folder.Path, new FakeProtector()),
             SystemCulture = System.Globalization.CultureInfo.GetCultureInfo(language),
             Clipboard = new FakeClipboard(),
             StartAtLogin = login ?? _login,
@@ -42,7 +42,7 @@ public sealed class SettingsPageTests : IDisposable
         return _page = new PageHost(app, motion: motion);
     }
 
-    AppSettings Saved() => new SettingsStore(_folder.Path).Load();
+    AppSettings Saved() => new SettingsStore(_folder.Path, new FakeProtector()).Load();
 
     [Theory]
     [InlineData(SettingsSection.General, "language")]

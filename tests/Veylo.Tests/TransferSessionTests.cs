@@ -22,7 +22,7 @@ public sealed class TransferSessionTests : IDisposable
 
     public TransferSessionTests()
     {
-        _store = new AccountStore(_folder.Path, _secrets);
+        _store = new AccountStore(_folder.Path, _secrets, new FakeProtector());
         _store.Save(_account);
     }
 
@@ -51,7 +51,7 @@ public sealed class TransferSessionTests : IDisposable
 
     private async Task<(AccountSession Session, FakeServer Server)> Resumed()
     {
-        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
         var server = new FakeServer(Answer);
         var session = new AccountSession(_account, TestCrypto.Key(), new SessionServices
         {

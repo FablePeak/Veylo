@@ -44,7 +44,7 @@ public sealed class SearchPageTests : IDisposable
     {
         DemoSources = [_source],
         Time = new ManualTime(),
-        Settings = new SettingsStore(_folder.Path),
+        Settings = new SettingsStore(_folder.Path, new FakeProtector()),
         SystemCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US"),
     });
 

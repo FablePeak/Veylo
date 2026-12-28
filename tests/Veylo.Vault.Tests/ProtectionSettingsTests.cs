@@ -9,7 +9,7 @@ public sealed class ProtectionSettingsTests : IDisposable
     [Fact]
     public void The_defaults_are_upstreams()
     {
-        var settings = new SettingsStore(_folder.Path).Load();
+        var settings = new SettingsStore(_folder.Path, new FakeProtector()).Load();
 
         Assert.Equal(15, settings.AutoLockMinutes);
         Assert.Equal(TimeoutAction.Lock, settings.TimeoutAction);
@@ -21,7 +21,7 @@ public sealed class ProtectionSettingsTests : IDisposable
     [Fact]
     public void The_protection_settings_are_kept()
     {
-        var store = new SettingsStore(_folder.Path);
+        var store = new SettingsStore(_folder.Path, new FakeProtector());
         var changed = store.Load() with
         {
             AutoLockMinutes = 0,
@@ -33,7 +33,7 @@ public sealed class ProtectionSettingsTests : IDisposable
 
         store.Save(changed);
 
-        var read = new SettingsStore(_folder.Path).Load();
+        var read = new SettingsStore(_folder.Path, new FakeProtector()).Load();
         Assert.Equal(0, read.AutoLockMinutes);
         Assert.Equal(TimeoutAction.LogOut, read.TimeoutAction);
         Assert.False(read.LockOnSleep);
@@ -44,7 +44,7 @@ public sealed class ProtectionSettingsTests : IDisposable
     [Fact]
     public void An_accounts_own_timeout_stays_when_it_is_saved_again()
     {
-        var store = new AccountStore(_folder.Path, new MemorySecretStore());
+        var store = new AccountStore(_folder.Path, new MemorySecretStore(), new FakeProtector());
         var account = TestAccounts.Saved();
         store.Save(account);
 

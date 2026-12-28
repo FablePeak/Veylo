@@ -9,7 +9,7 @@ public sealed class AccountStoreTests : IDisposable
     private readonly TemporaryFolder _folder = new();
     private readonly MemorySecretStore _secrets = new();
 
-    private AccountStore Store => new(_folder.Path, _secrets);
+    private AccountStore Store => new(_folder.Path, _secrets, new FakeProtector());
 
     public void Dispose() => _folder.Dispose();
 
@@ -23,15 +23,15 @@ public sealed class AccountStoreTests : IDisposable
         foreach (var account in new[] { good, damaged })
         {
             Store.Save(account);
-            await Store.SetRefreshTokenAsync("made-up", account.Id);
+            await Store.SetRefreshTokenAsync("made-up", account.Id, TestCrypto.Key());
         }
 
         File.WriteAllText(PathOf(damaged.Id, "account.json"), "{");
         await Store.EraseAllAsync();
 
         Assert.Empty(Directory.GetDirectories(Path.Combine(_folder.Path, "Accounts")));
-        Assert.Null(await Store.RefreshTokenAsync(good.Id));
-        Assert.Null(await Store.RefreshTokenAsync(damaged.Id));
+        Assert.Null(await Store.RefreshTokenAsync(good.Id, TestCrypto.Key()));
+        Assert.Null(await Store.RefreshTokenAsync(damaged.Id, TestCrypto.Key()));
     }
 
     [Fact]
@@ -101,12 +101,12 @@ public sealed class AccountStoreTests : IDisposable
     {
         var account = TestAccounts.Saved();
         Store.Save(account);
-        Assert.True(Store.SaveCache(SampleVault.Payload(Key(), [SampleVault.Login(Key(), "c1", "Mail")]), account.Id));
+        Assert.True(Store.SaveCache(SampleVault.Payload(Key(), [SampleVault.Login(Key(), "c1", "Mail")]), account.Id, TestCrypto.Key()));
 
         // A new store, as after a restart: nothing but the files.
-        var store = new AccountStore(_folder.Path, new MemorySecretStore());
+        var store = new AccountStore(_folder.Path, new MemorySecretStore(), new FakeProtector());
         using var key = store.Unlock(account.Id, SampleVault.Password)!;
-        using var vault = VaultDecoder.Decode(store.LoadCache(account.Id)!, key);
+        using var vault = VaultDecoder.Decode(store.LoadCache(account.Id, TestCrypto.Key())!, key);
 
         Assert.Equal("Mail", Assert.Single(vault.Items).Name);
         Assert.Null(store.Unlock(account.Id, "wrong password"));
@@ -118,8 +118,8 @@ public sealed class AccountStoreTests : IDisposable
         var account = TestAccounts.Saved("owner@example.com");
         using var key = Key();
         Store.Save(account);
-        Store.SaveCache(SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Secret bank item", "s3cret-password")]), account.Id);
-        _ = Store.SetRefreshTokenAsync("REFRESH-TOKEN-VALUE", account.Id);
+        Store.SaveCache(SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Secret bank item", "s3cret-password")]), account.Id, TestCrypto.Key());
+        _ = Store.SetRefreshTokenAsync("REFRESH-TOKEN-VALUE", account.Id, TestCrypto.Key());
         _ = Store.SetHeadersAsync([new CustomHeader("CF-Access-Client-Secret", "HEADER-VALUE")], account.Id);
 
         var written = string.Concat(Directory.EnumerateFiles(_folder.Path, "*", SearchOption.AllDirectories)
@@ -130,9 +130,8 @@ public sealed class AccountStoreTests : IDisposable
             Assert.DoesNotContain(secret, written);
         }
 
-        // The sample's username is an email of an item, not the account's.
-        Assert.DoesNotContain(SampleVault.Email, written.Replace($"\"email\":\"{SampleVault.Email}\",\"key\"", "", StringComparison.Ordinal));
-        Assert.Contains("owner@example.com", written); // The account's own email is kept, as accepted.
+        Assert.DoesNotContain(SampleVault.Email, written);
+        Assert.DoesNotContain("owner@example.com", written);
         Assert.Equal(["account.json", "vault.json"], Directory.EnumerateFiles(Path.Combine(_folder.Path, "Accounts", account.Id))
             .Select(Path.GetFileName).Order()!);
     }
@@ -142,7 +141,7 @@ public sealed class AccountStoreTests : IDisposable
     {
         var account = TestAccounts.Saved();
         Store.Save(account);
-        Store.SaveCache(Utf8("old payload"), account.Id);
+        Store.SaveCache(Utf8("old payload"), account.Id, TestCrypto.Key());
         var file = PathOf(account.Id, "vault.json");
 
         Assert.Throws<IOException>(() => AtomicFile.Write(file, stream =>
@@ -151,7 +150,7 @@ public sealed class AccountStoreTests : IDisposable
             throw new IOException("The disk went away.");
         }));
 
-        Assert.Equal("old payload", File.ReadAllText(file));
+        Assert.Equal("old payload", Encoding.UTF8.GetString(Store.LoadCache(account.Id, TestCrypto.Key())!));
         Assert.Equal(["account.json", "vault.json"], Directory.EnumerateFiles(Path.GetDirectoryName(file)!).Select(Path.GetFileName).Order()!);
     }
 
@@ -189,14 +188,14 @@ public sealed class AccountStoreTests : IDisposable
     {
         var account = TestAccounts.Saved();
         Store.Save(account);
-        Store.SaveCache(Utf8("old payload"), account.Id);
+        Store.SaveCache(Utf8("old payload"), account.Id, TestCrypto.Key());
 
         using (File.Open(PathOf(account.Id, "vault.json"), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.False(Store.SaveCache(Utf8("new payload"), account.Id));
+            Assert.False(Store.SaveCache(Utf8("new payload"), account.Id, TestCrypto.Key()));
         }
 
-        Assert.Equal("old payload", Encoding.UTF8.GetString(Store.LoadCache(account.Id)!));
+        Assert.Equal("old payload", Encoding.UTF8.GetString(Store.LoadCache(account.Id, TestCrypto.Key())!));
     }
 
     [Fact]
@@ -204,7 +203,7 @@ public sealed class AccountStoreTests : IDisposable
     {
         var account = TestAccounts.Saved();
         Store.Save(account);
-        await Store.SetRefreshTokenAsync("token", account.Id);
+        await Store.SetRefreshTokenAsync("token", account.Id, TestCrypto.Key());
         await Store.SetHeadersAsync([new CustomHeader("X-Test", "1")], account.Id);
 
         await Store.EraseAsync(account.Id);
@@ -222,7 +221,7 @@ public sealed class AccountStoreTests : IDisposable
         store.Save(account);
         var written = new TaskCompletionSource();
         _secrets.Writing = () => written.Task;
-        var renewing = store.SetRefreshTokenAsync("late", account.Id);
+        var renewing = store.SetRefreshTokenAsync("late", account.Id, TestCrypto.Key());
 
         await store.EraseAsync(account.Id);
         written.SetResult();
@@ -235,8 +234,8 @@ public sealed class AccountStoreTests : IDisposable
 
         // Signing in again is a new start.
         store.Save(account);
-        await store.SetRefreshTokenAsync("new", account.Id);
-        Assert.Equal("new", await store.RefreshTokenAsync(account.Id));
+        await store.SetRefreshTokenAsync("new", account.Id, TestCrypto.Key());
+        Assert.Equal("new", await store.RefreshTokenAsync(account.Id, TestCrypto.Key()));
         Assert.True(store.SaveKey(account));
     }
 
@@ -252,8 +251,8 @@ public sealed class AccountStoreTests : IDisposable
         }
 
         Assert.False(store.IsErased(account.Id));
-        await store.SetRefreshTokenAsync("token", account.Id);
-        Assert.Equal("token", await store.RefreshTokenAsync(account.Id));
+        await store.SetRefreshTokenAsync("token", account.Id, TestCrypto.Key());
+        Assert.Equal("token", await store.RefreshTokenAsync(account.Id, TestCrypto.Key()));
     }
 
     [Fact]
@@ -276,8 +275,8 @@ public sealed class AccountStoreTests : IDisposable
     public async Task Only_an_account_id_names_a_folder(string id)
     {
         Assert.Null(Store.Load(id));
-        Assert.Null(Store.LoadCache(id));
-        Assert.Throws<ArgumentException>(() => Store.SaveCache([], id));
+        Assert.Null(Store.LoadCache(id, TestCrypto.Key()));
+        Assert.Throws<ArgumentException>(() => Store.SaveCache([], id, TestCrypto.Key()));
         await Store.EraseAsync(id);
     }
 
@@ -294,12 +293,12 @@ public sealed class AccountStoreTests : IDisposable
     [Fact]
     public void The_device_identifier_is_made_once()
     {
-        var settings = new SettingsStore(_folder.Path).Load();
+        var settings = new SettingsStore(_folder.Path, new FakeProtector()).Load();
 
-        Assert.Equal(settings.DeviceIdentifier, new SettingsStore(_folder.Path).Load().DeviceIdentifier);
+        Assert.Equal(settings.DeviceIdentifier, new SettingsStore(_folder.Path, new FakeProtector()).Load().DeviceIdentifier);
         Assert.True(Guid.TryParse(settings.DeviceIdentifier, out _));
-        new SettingsStore(_folder.Path).Save(settings with { Language = "vi", WebsiteIcons = false });
-        var again = new SettingsStore(_folder.Path).Load();
+        new SettingsStore(_folder.Path, new FakeProtector()).Save(settings with { Language = "vi", WebsiteIcons = false });
+        var again = new SettingsStore(_folder.Path, new FakeProtector()).Load();
         Assert.Equal(("vi", false, settings.DeviceIdentifier), (again.Language, again.WebsiteIcons, again.DeviceIdentifier));
     }
 }

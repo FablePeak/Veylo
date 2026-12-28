@@ -86,7 +86,7 @@ public sealed partial class AccountSession
             var token = await client.RefreshAccessTokenAsync();
             try
             {
-                await _services.Store.SetRefreshTokenAsync(token, Id);
+                await _services.Store.SetRefreshTokenAsync(token, Id, _userKey);
             }
             catch (Exception)
             {
@@ -217,8 +217,9 @@ public sealed partial class AccountSession
         try
         {
             var login = await client.LoginAsync(account.Email, password);
-            login.UserKey.Dispose();
-            await _services.Store.SetRefreshTokenAsync(login.RefreshToken, account.Id);
+            // This session, and its key, may be closed by now.
+            using var userKey = login.UserKey;
+            await _services.Store.SetRefreshTokenAsync(login.RefreshToken, account.Id, userKey);
             return _services.Store.IsErased(account.Id) ? new SecurityOutcome.LoggedOut() : new SecurityOutcome.Done();
         }
         catch (Exception)
@@ -231,7 +232,7 @@ public sealed partial class AccountSession
             // Whatever failed, the token kept here is of the ended sign-in.
             try
             {
-                await _services.Store.SetRefreshTokenAsync(null, account.Id);
+                await _services.Store.RemoveRefreshTokenAsync(account.Id);
             }
             catch (Exception)
             {

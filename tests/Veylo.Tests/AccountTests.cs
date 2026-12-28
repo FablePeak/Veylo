@@ -39,7 +39,7 @@ public sealed class AccountTests : IDisposable
     public AccountTests()
     {
         _server = new(Answer);
-        _store = new AccountStore(_folder.Path, _secrets);
+        _store = new AccountStore(_folder.Path, _secrets, new FakeProtector());
         Add(_account);
     }
 
@@ -53,7 +53,7 @@ public sealed class AccountTests : IDisposable
     void Add(SavedAccount account)
     {
         _store.Save(account);
-        _store.SaveCache(Payload(account.Email), account.Id);
+        _store.SaveCache(Payload(account.Email), account.Id, TestCrypto.Key());
     }
 
     byte[] Payload(string email)
@@ -115,7 +115,7 @@ public sealed class AccountTests : IDisposable
             Time = _time,
         },
         Time = _time,
-        Settings = new SettingsStore(_folder.Path),
+        Settings = new SettingsStore(_folder.Path, new FakeProtector()),
         Clipboard = _clipboard,
         Web = _server,
         TwoFactor = new TwoFactorDirectory(Path.Combine(_folder.Path, "2fa.json"), _server, _time),
@@ -128,7 +128,7 @@ public sealed class AccountTests : IDisposable
     {
         foreach (var account in (SavedAccount[])[_account, .. others])
         {
-            Done(_store.SetRefreshTokenAsync("REFRESH-" + account.Email, account.Id));
+            Done(_store.SetRefreshTokenAsync("REFRESH-" + account.Email, account.Id, TestCrypto.Key()));
         }
 
         var app = Model();
@@ -214,7 +214,7 @@ public sealed class AccountTests : IDisposable
         Assert.True(Opens(NewPassword));
         Assert.False(Opens(SampleVault.Password));
         Assert.Equal(cache, Cache());
-        Assert.Equal("SECOND", await _store.RefreshTokenAsync(_account.Id));
+        Assert.Equal("SECOND", await _store.RefreshTokenAsync(_account.Id, TestCrypto.Key()));
         page.Settle();
         Assert.Contains("is changed", page.ById("security-notice").TextContent);
     }
@@ -303,7 +303,7 @@ public sealed class AccountTests : IDisposable
 
         Assert.IsType<SecurityOutcome.SignInAgain>(outcome);
         Assert.Equal(1, Sent("/accounts/security-stamp"));
-        Assert.Null(await _store.RefreshTokenAsync(_account.Id));
+        Assert.Null(await _store.RefreshTokenAsync(_account.Id, TestCrypto.Key()));
         page.Settle();
         Assert.Contains("sign in", page.ById("security-notice").TextContent);
     }
@@ -326,7 +326,7 @@ public sealed class AccountTests : IDisposable
 
         Assert.IsType<SecurityOutcome.Refused>(outcome);
         Assert.False(page.App.IsUnlocked(_account.Id));
-        Assert.Equal("REFRESH-" + _account.Email, await _store.RefreshTokenAsync(_account.Id));
+        Assert.Equal("REFRESH-" + _account.Email, await _store.RefreshTokenAsync(_account.Id, TestCrypto.Key()));
     }
 
     bool IsSaved => Directory.Exists(Path.Combine(_folder.Path, "Accounts", _account.Id));
@@ -417,7 +417,7 @@ public sealed class AccountTests : IDisposable
         page.WaitFor(() => old.IsCompleted);
         Assert.True(old.IsFaulted);
         page.WaitFor(() => session.CanWrite);
-        Assert.Equal("SECOND", await _store.RefreshTokenAsync(_account.Id));
+        Assert.Equal("SECOND", await _store.RefreshTokenAsync(_account.Id, TestCrypto.Key()));
     }
 
     // Sign-in requests
@@ -782,12 +782,12 @@ public sealed class AccountTests : IDisposable
         Assert.Empty(page.App.TrustedCertificates);
 
         Assert.True(Finish(page, page.App.AddCertificateAsync(Certificate())));
-        Assert.Single(new SettingsStore(_folder.Path).Load().TrustedCertificates);
+        Assert.Single(new SettingsStore(_folder.Path, new FakeProtector()).Load().TrustedCertificates);
         page.OpenSettings(SettingsSection.Server);
         page.WaitFor(() => page.Has("add-certificate"));
 
         Finish(page, page.App.RemoveCertificateAsync(0));
-        Assert.Empty(new SettingsStore(_folder.Path).Load().TrustedCertificates);
+        Assert.Empty(new SettingsStore(_folder.Path, new FakeProtector()).Load().TrustedCertificates);
     }
 
     [Fact]

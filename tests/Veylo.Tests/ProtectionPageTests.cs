@@ -27,12 +27,12 @@ public sealed class ProtectionPageTests : IDisposable
     public ProtectionPageTests()
     {
         _server = new(request => _answer(request));
-        _store = new AccountStore(_folder.Path, _secrets);
+        _store = new AccountStore(_folder.Path, _secrets, new FakeProtector());
         _store.Save(_account);
         using var key = TestCrypto.Key();
         var bank = SampleVault.Login(key, "c2", "Bank", "made-up-bank");
         bank["reprompt"] = 1;
-        _store.SaveCache(SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Mail", "made-up-mail"), bank]), _account.Id);
+        _store.SaveCache(SampleVault.Payload(key, [SampleVault.Login(key, "c1", "Mail", "made-up-mail"), bank]), _account.Id, TestCrypto.Key());
     }
 
     public void Dispose()
@@ -50,7 +50,7 @@ public sealed class ProtectionPageTests : IDisposable
             Time = _time,
         },
         Time = _time,
-        Settings = new SettingsStore(_folder.Path),
+        Settings = new SettingsStore(_folder.Path, new FakeProtector()),
         Clipboard = _clipboard,
         Web = _web ?? _server,
         TwoFactor = new TwoFactorDirectory(Path.Combine(_folder.Path, "2fa.json"), _server, _time),
@@ -185,7 +185,7 @@ public sealed class ProtectionPageTests : IDisposable
         page.App.SetClipboardSeconds(120);
         page.App.SetHideFromCapture(true);
 
-        var saved = new SettingsStore(_folder.Path).Load();
+        var saved = new SettingsStore(_folder.Path, new FakeProtector()).Load();
 
         Assert.Equal((5, false, 120, true),
             (saved.AutoLockMinutes, saved.LockOnSleep, saved.ClipboardSeconds, saved.HideFromCapture));
@@ -357,8 +357,8 @@ public sealed class ProtectionPageTests : IDisposable
     public async Task A_lock_closes_the_Send_form_and_empties_the_generator_history()
     {
         // A Send can be made only while the server answers.
-        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
-        var saved = System.Text.Encoding.UTF8.GetString(_store.LoadCache(_account.Id)!);
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
+        var saved = System.Text.Encoding.UTF8.GetString(_store.LoadCache(_account.Id, TestCrypto.Key())!);
         _answer = request => new Reply(200, request.Url.AbsolutePath switch
         {
             var path when path.EndsWith("/connect/token", StringComparison.Ordinal) =>
@@ -385,8 +385,8 @@ public sealed class ProtectionPageTests : IDisposable
     [Fact]
     public async Task Opening_Watchtower_on_a_saved_account_asks_neither_the_server_nor_anything_but_the_2FA_list()
     {
-        await _store.SetRefreshTokenAsync("REFRESH", _account.Id);
-        var saved = System.Text.Encoding.UTF8.GetString(_store.LoadCache(_account.Id)!);
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
+        var saved = System.Text.Encoding.UTF8.GetString(_store.LoadCache(_account.Id, TestCrypto.Key())!);
         _answer = request => new Reply(200, request.Url.AbsolutePath switch
         {
             var path when path.EndsWith("/connect/token", StringComparison.Ordinal) =>

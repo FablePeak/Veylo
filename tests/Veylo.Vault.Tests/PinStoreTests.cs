@@ -9,7 +9,7 @@ public sealed class PinStoreTests : IDisposable
     private readonly FakeProtector _protector = new();
     private readonly SavedAccount _account = TestAccounts.Saved();
 
-    public PinStoreTests() => new AccountStore(_folder.Path, new MemorySecretStore()).Save(_account);
+    public PinStoreTests() => new AccountStore(_folder.Path, new MemorySecretStore(), new FakeProtector()).Save(_account);
 
     public void Dispose() => _folder.Dispose();
 

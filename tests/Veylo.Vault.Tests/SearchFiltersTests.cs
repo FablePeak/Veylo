@@ -124,7 +124,7 @@ public sealed class SearchFiltersTests
     public void Are_kept_in_the_settings_file()
     {
         using var folder = new TemporaryFolder();
-        var store = new SettingsStore(folder.Path);
+        var store = new SettingsStore(folder.Path, new FakeProtector());
         Assert.True(store.Load().Filters.IsEmpty);
         var filters = new SearchFilters { Type = ItemKind.SshKey, Folder = "Work/Servers", HasCode = true, HasIssue = true };
 
