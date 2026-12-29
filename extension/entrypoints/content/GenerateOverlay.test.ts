@@ -210,10 +210,8 @@ describe('GenerateOverlay', () => {
     await tick(5);
     const card = host.querySelector<HTMLElement>('.menu.gen')!;
     const handle = host.querySelector<HTMLElement>('.gen-drag')!;
-    // Seed a known place so the test does not depend on jsdom layout.
-    card.style.left = '40px';
-    card.style.top = '80px';
-    // Solid owns style on re-render; dispatch drag which writes left/top via menuPos + direct DOM.
+    // Under the confirm field (0, 200, 300 x 40), which has no room above.
+    expect([card.style.left, card.style.top]).toEqual(['8px', '246px']);
     handle.dispatchEvent(
       new PointerEvent('pointerdown', {
         button: 0,
@@ -244,11 +242,7 @@ describe('GenerateOverlay', () => {
     );
     await tick(0);
 
-    const left = Number.parseFloat(card.style.left);
-    const top = Number.parseFloat(card.style.top);
-    expect(left).toBeGreaterThan(40); // moved +X
-    expect(top).toBeLessThan(80); // moved -Y
     // Release must keep the place (no snap-back to the pre-drag spot).
-    expect(left).not.toBe(40);
+    expect([card.style.left, card.style.top]).toEqual(['88px', '176px']);
   });
 });

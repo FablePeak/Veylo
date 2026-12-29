@@ -101,6 +101,18 @@ describe('generateMenuPlace', () => {
     expect(p.left).toBe(menuLeftNearIcon(iconLeft, 280, false, 1200));
   });
 
+  it('takes the rectangle of an element, whose numbers are getters of its prototype', () => {
+    class ElementRect {
+      get left() { return field.left; }
+      get right() { return field.right; }
+      get top() { return field.top; }
+      get bottom() { return field.bottom; }
+    }
+    expect(generateMenuPlace(new ElementRect(), null, 280, 110, viewport, false)).toEqual(
+      generateMenuPlace(field, null, 280, 110, viewport, false),
+    );
+  });
+
   it('anchors the menu to the icon after the viewport pulls that icon inward', () => {
     const narrow = { width: 500, height: 800 };
     const edge = { left: 400, right: 490, top: 300, bottom: 340 };

@@ -147,9 +147,9 @@ export function generateMenuPlace(
   rtl: boolean,
   gap = 6,
 ): { left: string; vertical: MenuVertical } {
-  const iconLeft = Number.parseFloat(
-    iconPosition({ ...field, height: field.bottom - field.top }, rtl, viewport.width).left,
-  );
+  // Not a spread copy: the numbers of a DOMRect are getters of its prototype, which a copy lacks.
+  const { left, right, top, bottom } = field;
+  const iconLeft = Number.parseFloat(iconPosition({ left, right, top, height: bottom - top }, rtl, viewport.width).left);
   return {
     left: menuLeftNearIcon(iconLeft, width, rtl, viewport.width),
     vertical: menuVerticalGenerate(field, confirm, height, viewport.height, gap),
