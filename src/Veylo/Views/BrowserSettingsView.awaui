@@ -45,10 +45,27 @@
 @if (NativeHost.Browsers.Any(IsWaiting))
 {
     <text class="section-title" id="extension-steps">@T.AddExtension</text>
-    <text class="hint">@T.AddExtensionHint</text>
-    <div class="row">
-        <Button Id="extension-get" IsAccent="true" @onclick="GetExtension">@T.GetExtension</Button>
-    </div>
+    @foreach (var browser in NativeHost.Browsers.Where(browser => browser.Store is not null && IsWaiting(browser)))
+    {
+        var steps = T.StoreSteps(browser.Title);
+        <div @key="browser.Id" class="group" id="@($"extension-steps-{browser.Id}")">
+            <text>@browser.Title</text>
+            @for (var i = 0; i < steps.Count; i++)
+            {
+                <text @key="i">@($"{i + 1}. {steps[i]}")</text>
+            }
+            <div class="row">
+                <Button Id="@($"extension-store-{browser.Id}")" IsAccent="true" @onclick="() => OpenStore(browser)">@T.GetExtensionFor(browser.Title)</Button>
+            </div>
+        </div>
+    }
+    @if (Families.Any(family => Waiting(family).Count > 0))
+    {
+        <text class="hint">@T.AddExtensionHint</text>
+        <div class="row">
+            <Button Id="extension-get" IsAccent="true" @onclick="GetExtension">@T.GetExtension</Button>
+        </div>
+    }
     @foreach (var family in Families)
     {
         var waiting = Waiting(family);
@@ -113,8 +130,9 @@
 
     bool IsWaiting(ConnectableBrowser browser) => State(browser) == ConnectionState.Connected && !App.HasHeardFrom(browser);
 
+    // Those whose store does not have the extension: it is added by hand.
     List<ConnectableBrowser> Waiting(BrowserFamily family) =>
-        [.. NativeHost.Browsers.Where(browser => browser.Family == family && IsWaiting(browser))];
+        [.. NativeHost.Browsers.Where(browser => browser.Family == family && browser.Store is null && IsWaiting(browser))];
 
     static string FamilyId(BrowserFamily family) => family == BrowserFamily.Firefox ? "firefox" : "chromium";
 
@@ -123,6 +141,8 @@
         : T.ChromiumSteps(string.Join(" / ", waiting.Select(NativeHost.ExtensionsPage).Distinct()));
 
     void GetExtension() => _ = Platform.Launcher.LaunchUriAsync(UpdateFeed.Page);
+
+    void OpenStore(ConnectableBrowser browser) => _ = Platform.Launcher.LaunchUriAsync(browser.Store!);
 
     void Set(ConnectableBrowser browser, bool connect) => Failed = !App.SetBrowserConnection(browser, connect);
 }

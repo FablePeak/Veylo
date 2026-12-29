@@ -286,23 +286,45 @@ public sealed class BrowserPageTests : IDisposable
     }
 
     [Fact]
-    public void The_steps_name_the_waiting_browsers_and_the_button_opens_the_downloads()
+    public void Edge_gets_the_extension_from_its_store()
     {
         var page = Page();
         page.OpenSettings(SettingsSection.Browser);
         page.Click("connect-edge");
-        Assert.Contains("open edge://extensions and", page.ById("extension-steps-chromium").TextContent);
+        Assert.Contains("Press \"Get it for Microsoft Edge\"", page.ById("extension-steps-edge").TextContent);
+        Assert.False(page.Has("extension-steps-chromium"));
+        Assert.False(page.Has("extension-get"));
+
+        page.Click("extension-store-edge");
+        var store = Assert.Single(page.Platform.HeadlessLauncher.LaunchUriCalls);
+        // AwAUI opens no scheme of a browser, such as microsoft-edge.
+        Assert.Equal(Uri.UriSchemeHttps, store.Scheme);
+        // The host answers the very extension that the page installs.
+        Assert.Contains(store.OriginalString.Split('/')[^1], NativeHost.StoreExtensionIds);
+
+        Call(page, Edge);
+        Assert.False(page.Has("extension-steps-edge"));
+    }
+
+    [Fact]
+    public void The_steps_name_the_waiting_browsers_and_the_button_opens_the_downloads()
+    {
+        var page = Page();
+        page.OpenSettings(SettingsSection.Browser);
+        page.Click("connect-vivaldi");
+        Assert.Contains("open vivaldi://extensions and", page.ById("extension-steps-chromium").TextContent);
         Assert.False(page.Has("extension-steps-firefox"));
 
         page.Click("connect-brave");
+        page.Click("connect-edge");
         page.Click("connect-firefox");
         var chromium = page.ById("extension-steps-chromium").TextContent;
-        Assert.StartsWith("Microsoft Edge, Brave", chromium);
-        Assert.Contains("open edge://extensions / brave://extensions and", chromium);
+        Assert.StartsWith("Brave, Vivaldi", chromium);
+        Assert.Contains("open brave://extensions / vivaldi://extensions and", chromium);
         Assert.Contains("about:debugging", page.ById("extension-steps-firefox").TextContent);
 
-        Call(page, Edge);
-        Assert.DoesNotContain("edge", page.ById("extension-steps-chromium").TextContent, StringComparison.OrdinalIgnoreCase);
+        Call(page, @"C:\made-up\vivaldi.exe");
+        Assert.DoesNotContain("vivaldi", page.ById("extension-steps-chromium").TextContent, StringComparison.OrdinalIgnoreCase);
 
         page.Click("extension-get");
         Assert.Equal(UpdateFeed.Page, Assert.Single(page.Platform.HeadlessLauncher.LaunchUriCalls));

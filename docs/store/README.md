@@ -1,6 +1,6 @@
 # Publish the extension in the stores
 
-What the Chrome Web Store and Microsoft Edge Add-ons ask for, ready to paste. The listing texts are in [listing.en.md](listing.en.md) and [listing.vi.md](listing.vi.md), the pictures in [images](images).
+What the Chrome Web Store and Microsoft Edge Add-ons ask for, ready to paste. The extension is in [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/veylo/bcmebdfjjbajbojegojenboookcmjmjd) since 2026-12-29, and not yet in the Chrome Web Store. The listing texts are in [listing.en.md](listing.en.md) and [listing.vi.md](listing.vi.md), the pictures in [images](images).
 
 ## Order
 
@@ -15,7 +15,7 @@ What the Chrome Web Store and Microsoft Edge Add-ons ask for, ready to paste. Th
 3. Add the ID to `StoreExtensionIds` in `src/Veylo.Bridge/NativeHost.cs`, and release Veylo. The one of Edge is there; the one of Chrome is not yet. Without this, the browser refuses to let the store's extension reach the app. A browser that is already connected gets the new IDs when the new version of Veylo starts.
 4. Try the published version of Veylo with `--demo` as the notes for the reviewer say.
 5. Upload the package of the same version, fill in the forms and submit.
-6. Once a store has published it, change the steps that say the extension is in no store: `AddExtensionHint` and the steps after it in Veylo's texts (English and Vietnamese), [INSTALL.md](../INSTALL.md) and [the extension's README](../../extension/README.md).
+6. Once a store has published it, give the browser its page in `Browsers` in the same file: Settings then shows a button to the store instead of the steps by hand. Change [INSTALL.md](../INSTALL.md) and [the extension's README](../../extension/README.md) too.
 
 Every later upload needs a higher version.
 

@@ -28,6 +28,9 @@ public key, which a store replaces with its own. [docs/store](../docs/store/READ
 
 ## Install it
 
+In Edge, install it from [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/veylo/bcmebdfjjbajbojegojenboookcmjmjd)
+and go on with step 2. For another browser, or for your own build:
+
 1. Take the zip for your browser from a release, or build it.
    - **Chrome, Edge and other Chromium browsers:** unpack the zip into a folder that stays where it is. Open
      `chrome://extensions` (`edge://extensions` in Edge), turn on Developer mode, choose "Load unpacked" and pick that folder (`.output/chrome-mv3`

@@ -72,8 +72,15 @@ public sealed partial class VietnameseText
     public override string ConnectFailed => "Không đổi được kết nối. Thư mục của Veylo hoặc registry không cho phép.";
     public override string HostMissing => "Không có Veylo.BrowserHost.exe bên cạnh chương trình, nên không kết nối được trình duyệt.";
     public override string AddExtension => "Thêm tiện ích vào trình duyệt";
-    public override string AddExtensionHint => "Tiện ích chưa có trên cửa hàng của trình duyệt nào, nên bạn cần tự thêm.";
+    public override string AddExtensionHint => "Với các trình duyệt dưới đây, tiện ích chưa có trên cửa hàng, nên bạn cần tự thêm.";
     public override string GetExtension => "Tải tiện ích";
+    public override string GetExtensionFor(string browser) => $"Tải cho {browser}";
+    public override IReadOnlyList<string> StoreSteps(string browser) =>
+    [
+        $"Bấm \"{GetExtensionFor(browser)}\". Nếu trang mở trong trình duyệt khác, hãy chép địa chỉ sang {browser}.",
+        "Chọn nút cài (Get) trên trang đó.",
+        "Mở một trang web bất kỳ. Trạng thái ở trên sẽ đổi thành Đã kết nối.",
+    ];
     public override IReadOnlyList<string> ChromiumSteps(string pages) =>
     [
         "Tải veylo-extension-…-chrome.zip và giải nén vào một thư mục cố định.",

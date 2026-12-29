@@ -75,6 +75,8 @@ public abstract partial class AppText
     public abstract string AddExtension { get; }
     public abstract string AddExtensionHint { get; }
     public abstract string GetExtension { get; }
+    public abstract string GetExtensionFor(string browser);
+    public abstract IReadOnlyList<string> StoreSteps(string browser);
 
     /// <param name="pages">The addresses of the browsers' extension pages.</param>
     public abstract IReadOnlyList<string> ChromiumSteps(string pages);

@@ -30,9 +30,11 @@ Then sign in with your account on `bitwarden.com`, `bitwarden.eu` or your own se
 
 ## Browser extension
 
-The [extension](../extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox. It is not in any browser's store, so you load it yourself:
+The [extension](../extension/README.md) fills and saves logins in Chrome, Edge, other Chromium browsers and Firefox.
 
-1. Download `veylo-extension-…-chrome.zip` or `veylo-extension-…-firefox.zip` from the [releases](https://github.com/FablePeak/Veylo/releases), and load it as [its README](../extension/README.md#install-it) says.
+1. Add the extension:
+   - **Edge:** install it from [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/veylo/bcmebdfjjbajbojegojenboookcmjmjd). It needs Veylo 0.2.7 or later, and Edge keeps it up to date. If you added the extension by hand before, remove that one in `edge://extensions`, so that there are not two.
+   - **Other browsers:** it is not in their stores yet. Download `veylo-extension-…-chrome.zip` or `veylo-extension-…-firefox.zip` from the [releases](https://github.com/FablePeak/Veylo/releases), and load it as [its README](../extension/README.md#install-it) says.
 2. In Veylo, open Settings › Browser and turn on "Allow the browser extension".
 3. Press **Connect** next to your browser. It says "Waiting for the extension", with the steps for your browser below, and changes to "Connected" when the extension has reached Veylo. Open any web page if it keeps waiting.
 

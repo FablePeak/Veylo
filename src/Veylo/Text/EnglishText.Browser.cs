@@ -72,8 +72,15 @@ public sealed partial class EnglishText
     public override string ConnectFailed => "Couldn't change the connection. Veylo's folder or the registry didn't allow it.";
     public override string HostMissing => "Veylo.BrowserHost.exe isn't beside this program, so no browser can be connected.";
     public override string AddExtension => "Add the extension to the browser";
-    public override string AddExtensionHint => "The extension is in no browser's store, so you add it by hand.";
+    public override string AddExtensionHint => "For the browsers below, the extension isn't in a store yet, so you add it by hand.";
     public override string GetExtension => "Get the extension";
+    public override string GetExtensionFor(string browser) => $"Get it for {browser}";
+    public override IReadOnlyList<string> StoreSteps(string browser) =>
+    [
+        $"Press \"{GetExtensionFor(browser)}\". If the page opens in another browser, copy its address to {browser}.",
+        "Choose Get on that page.",
+        "Open any web page. The state above changes to Connected.",
+    ];
     public override IReadOnlyList<string> ChromiumSteps(string pages) =>
     [
         "Download veylo-extension-…-chrome.zip and unzip it to a folder that stays where it is.",

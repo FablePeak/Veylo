@@ -9,7 +9,8 @@ public enum BrowserFamily
 }
 
 /// <summary>A browser that can be connected, and where in the user's registry it looks for hosts.</summary>
-public sealed record ConnectableBrowser(string Id, string Title, BrowserFamily Family, string RegistryPath);
+/// <param name="Store">The extension in the browser's own store; null while it is not there.</param>
+public sealed record ConnectableBrowser(string Id, string Title, BrowserFamily Family, string RegistryPath, Uri? Store = null);
 
 public enum ConnectionState
 {
@@ -43,12 +44,12 @@ public static class NativeHost
     /// <summary>Follows from the public <c>key</c> in <c>extension/wxt.config.ts</c>.</summary>
     public const string ChromeExtensionId = "dadkddpagjdhamdmfgcibobbkgeijfaa";
 
+    /// <summary>Given by Microsoft Edge Add-ons.</summary>
+    const string EdgeExtensionId = "bcmebdfjjbajbojegojenboookcmjmjd";
+
     /// <summary>The IDs the stores gave the extension: each store signs it with a key of its own.</summary>
     // TODO: the ID of the Chrome Web Store, once the extension is there; see docs/store/README.md.
-    public static IReadOnlyList<string> StoreExtensionIds { get; } =
-    [
-        "bcmebdfjjbajbojegojenboookcmjmjd", // Microsoft Edge Add-ons
-    ];
+    public static IReadOnlyList<string> StoreExtensionIds { get; } = [EdgeExtensionId];
 
     /// <summary>Every extension a Chromium browser may start the host for.</summary>
     public static IReadOnlyList<string> ChromiumExtensionIds { get; } = [ChromeExtensionId, .. StoreExtensionIds];
@@ -82,7 +83,8 @@ public static class NativeHost
     public static IReadOnlyList<ConnectableBrowser> Browsers { get; } =
     [
         new("chrome", "Google Chrome", BrowserFamily.Chromium, @"Software\Google\Chrome\NativeMessagingHosts"),
-        new("edge", "Microsoft Edge", BrowserFamily.Chromium, @"Software\Microsoft\Edge\NativeMessagingHosts"),
+        new("edge", "Microsoft Edge", BrowserFamily.Chromium, @"Software\Microsoft\Edge\NativeMessagingHosts",
+            new Uri($"https://microsoftedge.microsoft.com/addons/detail/veylo/{EdgeExtensionId}")),
         new("firefox", "Firefox", BrowserFamily.Firefox, @"Software\Mozilla\NativeMessagingHosts"),
         new("chromium", "Chromium", BrowserFamily.Chromium, @"Software\Chromium\NativeMessagingHosts"),
         new("brave", "Brave", BrowserFamily.Chromium, @"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts"),
