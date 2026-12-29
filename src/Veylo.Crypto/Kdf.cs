@@ -11,6 +11,9 @@ namespace Veylo.Crypto;
 /// </summary>
 public static class Kdf
 {
+    // Argon2 divides its work into lanes so that they run side by side; without this they run one after the other.
+    private static readonly TaskFactory s_lanes = new(TaskScheduler.Default);
+
     /// <summary>
     /// Only the legacy fallback, the email, is normalized. A salt the server provides is case-sensitive.
     /// </summary>
@@ -74,7 +77,7 @@ public static class Kdf
             .WithMemoryAsKB(memoryKiB)
             .WithParallelism(parallelism)
             .Build();
-        var generator = new Argon2BytesGenerator();
+        var generator = new Argon2BytesGenerator(s_lanes);
         generator.Init(parameters);
         var output = new byte[32];
         generator.GenerateBytes(password, output);
