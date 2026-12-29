@@ -80,7 +80,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## AwAUI
 
-The user interface framework (NuGet packages `AwAUI.*` and the `awaui.cli` tool). <https://github.com/AwAUI/AwAUI>, commit `786fa17c0035f5f0d703293d30c8cec3a66f742d`. The repository states the MIT License; the NuGet packages declare none.
+The user interface framework (NuGet packages `AwAUI.*` and the `awaui.cli` tool). <https://github.com/AwAUI/AwAUI>, commit `fcfd2bfaa01a3bb81a24bc522a16bae57586f450`. The repository states the MIT License; the NuGet packages declare none.
 
 The copies of AwAUI's documentation in `.agents/awaui` have no license stated on awaui.com. Settle this before the repository is made public.
 

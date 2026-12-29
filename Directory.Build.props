@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AwAUIVersion>0.3.27</AwAUIVersion>
+    <AwAUIVersion>0.3.32</AwAUIVersion>
   </PropertyGroup>
 </Project>

@@ -17,8 +17,8 @@ sealed class PageHost : IDisposable
     readonly SynchronizationContext? _previous = SynchronizationContext.Current;
     readonly Queue _queue = new();
     readonly HeadlessPlatform _platform = new();
-    // The page's time passes only in Wait and WaitFor. AwAUI's own clock is the real one, even without a screen: on a
-    // busy computer a single slow frame would skip a whole animation.
+    // The page's time passes only in Wait and WaitFor. AwAUI's own clock would let it pass in every frame, also in those of
+    // Settle.
     readonly ManualUIClock _clock = new();
     readonly HeadlessWindow _window;
     readonly UIHost _host;
