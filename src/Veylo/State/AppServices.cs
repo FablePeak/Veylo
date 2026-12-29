@@ -9,6 +9,16 @@ using Veylo.Vault;
 
 namespace Veylo.State;
 
+/// <summary>What the system needs to show notifications of the app, to say which one was clicked and to drop them.</summary>
+public interface INotificationSupport : IDisposable
+{
+    /// <param name="clicked">Gets the notification's id and the button's, null beside the buttons. Called on any thread.</param>
+    void Listen(Action<string, string?> clicked);
+
+    /// <summary>Takes a notification off the screen and out of the system's list.</summary>
+    void Close(string notification);
+}
+
 /// <summary>Whether the app starts when the user signs in.</summary>
 public interface IStartAtLogin
 {
@@ -48,6 +58,9 @@ public sealed class AppServices
 
     /// <summary>Looks at the screen for a QR code; null where that is not possible.</summary>
     public IScreenCapture? Screen { get; init; }
+
+    /// <summary>Lets Windows show the app's notifications and tell of clicks on them; null where that is not needed.</summary>
+    public INotificationSupport? NotificationSupport { get; init; }
 
     /// <summary>Reads the page a browser has open; null where that is not possible.</summary>
     public IOpenPageReader? OpenPage { get; init; }

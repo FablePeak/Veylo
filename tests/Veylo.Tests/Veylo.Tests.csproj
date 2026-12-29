@@ -2,6 +2,8 @@
   <PropertyGroup>
     <RootNamespace>Veylo.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- For the source-generated calls into Windows (LibraryImport). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Veylo\Veylo.csproj" />
@@ -17,6 +19,9 @@
   <!-- The desktop program itself cannot be referenced: it is an executable with a window. -->
   <ItemGroup>
     <Compile Include="..\..\src\Veylo.Desktop\DpapiProtector.cs" Link="Desktop\DpapiProtector.cs" />
+    <Compile Include="..\..\src\Veylo.Desktop\NotificationClicks.cs" Link="Desktop\NotificationClicks.cs" />
+    <Compile Include="..\..\src\Veylo.Desktop\NotificationName.cs" Link="Desktop\NotificationName.cs" />
+    <Compile Include="..\..\src\Veylo.Desktop\OpenMenu.cs" Link="Desktop\OpenMenu.cs" />
     <Compile Include="..\..\src\Veylo.Desktop\RegistryText.cs" Link="Desktop\RegistryText.cs" />
   </ItemGroup>
   <!-- The made-up server, data and clock that the tests of the vault library use. -->

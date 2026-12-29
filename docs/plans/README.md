@@ -26,15 +26,26 @@ These are built, but not tried live.
 
 ## Not checked yet
 
-- **Locking**: on sleep and on a remote disconnect, with secondary windows open. Hiding from capture over remote desktop.
-- **Windows**: start at sign-in, forced colors, a screen reader, Win+V after a copy.
-- **Mouse**: dragging rows and right-click menus with a physical mouse.
-- **Palette**: over an elevated window, on another virtual desktop, on a monitor of another scale.
+- **Locking**: on sleep and on a remote disconnect, with secondary windows open. Hiding from capture works for
+  screenshots; over remote desktop it is not tried.
+- **Windows**: start at sign-in, forced colors, and a screen reader read aloud. The controls of the main pages and of the
+  settings have names.
+- **Mouse**: a physical mouse. Dragging a row to a folder works with simulated input. The right-click menus of the tray
+  icon and in the browser are not tried.
+- **Palette**: on a monitor of another scale, and after Alt alone was pressed in a program that runs as administrator.
 - **SSH**: signing in to a real server from an item.
-- **QR codes**: one of a real service read from the screen. From a picture file it works.
-- **Browser extension**: the connection in Firefox, Chromium, Chrome, Brave and Vivaldi, filling on real sites, and saving
-  through a Windows notification. Detecting the open page in Brave and Vivaldi.
+- **QR codes**: one of a real service read from the screen. From a picture file it works, and so does a made-up
+  code from the screen.
+- **Browser extension**: the connection in Firefox, Chrome, Brave and Vivaldi. In Chromium it works, with filling on one
+  real site and saving through a Windows notification; other real sites are not tried. Detecting the open page in Brave
+  and Vivaldi.
 - **Import**: fresh exports of the other password managers.
+
+## Waiting for AwAUI
+
+- **Notifications**: AwAUI 0.3.32 does not register the app's name, pass on clicks or remove a notification, so
+  `NotificationName`, `NotificationClicks` and `NotificationHistory` do it. They can go once
+  [issue 319](https://github.com/AwAUI/AwAUI/issues/319) is solved.
 
 ## Not planned
 

@@ -48,6 +48,8 @@ sealed partial class ForegroundWindow : IForegroundWindow
 
     public void Activate(nint window) => SetForegroundWindow(window);
 
+    public void CloseMenu() => OpenMenu.Close(GetForegroundWindow());
+
     public unsafe string? ScreenName(nint window)
     {
         const uint Nearest = 2;

@@ -25,6 +25,9 @@ public interface IForegroundWindow
 
     void Activate(nint window);
 
+    /// <summary>Closes the menu selected in the program in front. With one, Windows lets no other window come there.</summary>
+    void CloseMenu();
+
     /// <returns>The name Windows gives the screen that shows most of the window, or null.</returns>
     string? ScreenName(nint window);
 }
@@ -57,6 +60,7 @@ public sealed class QuickAccess : IDisposable
 
     // The logins a notification was shown for.
     readonly HashSet<string> _notified = [with(StringComparer.Ordinal)];
+    bool _listening;
     readonly SynchronizationContext? _ui = SynchronizationContext.Current;
 
     public QuickAccess(AppModel app, Application application, Window main, Action quit, IForegroundWindow? foreground)
@@ -82,6 +86,13 @@ public sealed class QuickAccess : IDisposable
     /// <summary>Follows the settings: the shortcuts, and the tray menu in the chosen language.</summary>
     void Apply()
     {
+        // Well before the first notification: Windows takes a few seconds to know the name.
+        if (_app.BrowserEnabled && !_listening)
+        {
+            _listening = true;
+            _app.Services.NotificationSupport?.Listen(Clicked);
+        }
+
         HashSet<HotKeyAction> failed = [];
         var service = _application.Platform.HotKeys;
         if (service.IsSupported)
@@ -130,9 +141,15 @@ public sealed class QuickAccess : IDisposable
         {
             case HotKeyAction.Palette:
                 if (_palette is not null) ClosePalette();
-                else OpenPalette();
+                else
+                {
+                    _foreground?.CloseMenu();
+                    OpenPalette();
+                }
+
                 break;
             case HotKeyAction.Show:
+                _foreground?.CloseMenu();
                 ShowMain();
                 break;
             case HotKeyAction.Generate:
@@ -182,7 +199,7 @@ public sealed class QuickAccess : IDisposable
         foreach (var answered in _notified.Where(id => !waiting.ContainsKey(id)).ToList())
         {
             _notified.Remove(answered);
-            _ = QuietlyAsync(() => service.CloseAsync(NotificationId(answered)));
+            CloseNotification(answered);
         }
 
         foreach (var (id, save) in waiting)
@@ -205,7 +222,6 @@ public sealed class QuickAccess : IDisposable
             Id = NotificationId(save.Id),
             Title = save.Title(text),
             Body = save.Username.Length > 0 ? save.Username + " · " + text.FromYourBrowser(save.Host) : text.FromYourBrowser(save.Host),
-            Payload = save.Id,
         };
         if (service.Capabilities.HasFlag(NotificationCapabilities.Actions))
         {
@@ -216,13 +232,15 @@ public sealed class QuickAccess : IDisposable
         await service.ShowAsync(request, CancellationToken.None);
     }
 
+    void OnNotification(NotificationActivatedEventArgs args) => Clicked(args.NotificationId, args.ActionId);
+
     // A click on the notification, or on one of its buttons. It may arrive on any thread.
-    void OnNotification(NotificationActivatedEventArgs args)
+    void Clicked(string notification, string? action)
     {
         void Answer()
         {
-            if (_app.Browser.PendingSaves.FirstOrDefault(save => save.Id == args.Payload) is not { } save) return;
-            if (args.ActionId is "save" or "not-now") _app.AnswerSave(save, args.ActionId == "save");
+            if (_app.Browser.PendingSaves.FirstOrDefault(save => NotificationId(save.Id) == notification) is not { } save) return;
+            if (action is "save" or "not-now") _app.AnswerSave(save, action == "save");
             else
             {
                 ShowMain();
@@ -232,6 +250,12 @@ public sealed class QuickAccess : IDisposable
 
         if (_ui is null || _ui == SynchronizationContext.Current) Answer();
         else _ui.Post(_ => Answer(), null);
+    }
+
+    void CloseNotification(string save)
+    {
+        _ = QuietlyAsync(() => _application.Platform.Notifications.CloseAsync(NotificationId(save)));
+        _app.Services.NotificationSupport?.Close(NotificationId(save));
     }
 
     static string NotificationId(string save) => "login-save-" + save;
@@ -411,6 +435,9 @@ public sealed class QuickAccess : IDisposable
         _app.ApprovalChanged -= OnApprovalChanged;
         _app.Browser.PendingSavesChanged -= OnSavesChanged;
         _application.Platform.Notifications.Activated -= OnNotification;
+        // Nobody is left to answer them.
+        foreach (var id in _notified) CloseNotification(id);
+        _app.Services.NotificationSupport?.Dispose();
         _main.ClosingRequested -= OnMainClosing;
         foreach (var (_, registration) in _hotKeys.Values) registration?.Dispose();
         _hotKeys.Clear();
