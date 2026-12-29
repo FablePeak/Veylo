@@ -120,6 +120,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
     {
         Phase = phase;
         Touch();
+        FreeMemorySoon();
     }
 
     public void SetLanguage(string? language)
@@ -208,7 +209,13 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
 
         var version = _lockVersion;
         var key = await Task.Run(() => sessions.Store.Unlock(accountId, password));
-        if (key is null) return false;
+        if (key is null)
+        {
+            // Argon2 works in tens of megabytes, also for a wrong password.
+            FreeMemorySoon();
+            return false;
+        }
+
         return TryOpen(account, key, version);
     }
 
@@ -345,6 +352,7 @@ public sealed partial class AppModel : ObservableObject, IAsyncDisposable
         _codeTimer = null;
         _codeTick = null;
         StopBrowser();
+        StopMemoryTimers();
         // A value waiting to be cleared does not outlive the app.
         await ClearClipboardAsync(retries: 0);
         foreach (var source in _sources.ToList())

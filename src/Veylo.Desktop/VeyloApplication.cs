@@ -188,6 +188,8 @@ sealed class VeyloApplication : Application
             StartAtLogin = StartAtLogin(),
             Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, protector) : null,
             Hello = new HelloStore(DataFolder, protector, new WindowsHello()),
+            // Aggressive also hands the emptied parts of the heap back to Windows.
+            FreeMemory = () => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true),
         };
     }
 

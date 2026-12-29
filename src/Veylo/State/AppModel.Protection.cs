@@ -394,7 +394,12 @@ public sealed partial class AppModel
         {
             if (!TryOpen(account, unlocked.Key, version)) throw new OperationCanceledException();
         }
-        else Touch();
+        else
+        {
+            FreeMemorySoon();
+            Touch();
+        }
+
         return result;
     }
 

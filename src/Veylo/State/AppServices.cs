@@ -86,6 +86,9 @@ public sealed class AppServices
     /// <summary>Whether this is the account's master password; null checks the saved account.</summary>
     public Func<string, string, bool>? CheckMasterPassword { get; init; }
 
+    /// <summary>Gives unused memory back to the system; null leaves it to the runtime.</summary>
+    public Action? FreeMemory { get; init; }
+
     public CultureInfo SystemCulture { get; init; } = CultureInfo.CurrentUICulture;
 
     /// <summary>The vaults the demo starts with.</summary>

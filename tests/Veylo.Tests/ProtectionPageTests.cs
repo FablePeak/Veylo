@@ -21,6 +21,7 @@ public sealed class ProtectionPageTests : IDisposable
     readonly FakeServer _server;
     Func<Received, Reply> _answer = _ => new Reply(200, "{}");
     HttpMessageHandler? _web;
+    int _freed;
     readonly SavedAccount _account = TestAccounts.Saved();
     PageHost? _page;
 
@@ -56,6 +57,7 @@ public sealed class ProtectionPageTests : IDisposable
         TwoFactor = new TwoFactorDirectory(Path.Combine(_folder.Path, "2fa.json"), _server, _time),
         Pins = new PinStore(_folder.Path, new FakeProtector()),
         Hello = new HelloStore(_folder.Path, new FakeProtector(), _hello),
+        FreeMemory = () => _freed++,
         SystemCulture = CultureInfo.GetCultureInfo("en-US"),
     });
 
@@ -103,6 +105,63 @@ public sealed class ProtectionPageTests : IDisposable
 
         Assert.IsType<AppPhase.Locked>(page.App.Phase);
         Assert.Empty(page.App.Sources);
+    }
+
+    [Fact]
+    public void Memory_is_given_back_twice_after_locking()
+    {
+        var page = Unlocked();
+        Pass(page, TimeSpan.FromMinutes(5));
+        Assert.Equal(0, _freed);
+
+        Lock(page);
+        Pass(page, AppModel.FreeMemoryAfter[0] - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(0, _freed);
+        Pass(page, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, _freed);
+        Pass(page, AppModel.FreeMemoryAfter[1] - AppModel.FreeMemoryAfter[0]);
+        Assert.Equal(2, _freed);
+
+        // A locked app then rests.
+        Pass(page, TimeSpan.FromHours(1));
+        Assert.Equal(2, _freed);
+    }
+
+    [Fact]
+    public void Memory_is_given_back_when_the_app_starts_locked()
+    {
+        Pass(Open(), AppModel.FreeMemoryAfter[0]);
+
+        Assert.Equal(1, _freed);
+    }
+
+    [Fact]
+    public void Unlocking_again_leaves_the_memory_alone()
+    {
+        var page = Unlocked();
+        Lock(page);
+        Pass(page, AppModel.FreeMemoryAfter[0]);
+        Unlock(page);
+
+        Pass(page, TimeSpan.FromMinutes(5));
+
+        Assert.IsType<AppPhase.Vault>(page.App.Phase);
+        Assert.Equal(1, _freed);
+    }
+
+    [Fact]
+    public void Memory_is_given_back_after_a_wrong_password()
+    {
+        var page = Open();
+        Pass(page, AppModel.FreeMemoryAfter[1]);
+        _freed = 0;
+        page.Type("unlock-password", "wrong");
+        page.Click("unlock");
+        page.WaitFor(() => page.Text.Contains(page.App.Text.WrongMasterPassword));
+
+        Pass(page, AppModel.FreeMemoryAfter[0]);
+
+        Assert.Equal(1, _freed);
     }
 
     [Fact]
