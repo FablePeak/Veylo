@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid
 import { browser } from 'wxt/browser';
 import { shouldRequestTotpCopy } from '../../lib/after-fill';
 import { replyErrorMessage } from '../../lib/bridge-status';
-import { fillOtp, generateTargets, isRTL, otpTargets, passwordFields, setValue, usernameFor, visible } from '../../lib/dom';
+import { fillOtp, generateTargets, isRTL, loneUsernameFields, otpTargets, passwordFields, setValue, usernameFor, visible } from '../../lib/dom';
 import { t } from '../../lib/i18n';
 import { iconPosition, menuLeft, menuVertical } from '../../lib/overlay-layout';
 import type { Row } from '../../lib/protocol';
@@ -67,7 +67,10 @@ const groupOf = (row: Row) => (row.passkey ? 'passkeys' : 'passwords');
 const groupLabel = (group: ReturnType<typeof groupOf>) =>
   group === 'passkeys' ? t('overlay.passkeys') : t('overlay.passwords');
 
-/** `pw`: the password field of a login form. `otp`: the field, or row of one-digit boxes, for a one-time code. */
+/**
+ * `pw`: the password field of a login form. `otp`: the field, or row of one-digit boxes, for a one-time code. Neither:
+ * the username field of a sign-in that asks for the password on its next step.
+ */
 type Target = { field: HTMLInputElement; pw?: HTMLInputElement; otp?: HTMLInputElement[] };
 /** `at`: when the rows were fetched, so a code that has since rolled over is fetched again. */
 type Menu = {
@@ -153,6 +156,7 @@ export default function Overlay() {
       const first = boxes[0];
       if (first && !found.has(first)) found.set(first, { field: first, otp: boxes });
     }
+    for (const user of loneUsernameFields()) if (!found.has(user)) found.set(user, { field: user });
     setTargets([...found.values()]);
     scanProviderButtons();
     setTick((n) => n + 1);
@@ -342,8 +346,10 @@ export default function Overlay() {
         revealed: true,
       });
     }
-    // Ask the app to copy with this fill when there is no OTP field (setting + totp live in the app).
-    const copyTotp = shouldRequestTotpCopy(!!target.otp || otpTargets().length > 0);
+    // Ask the app to copy with this fill when there is no OTP field (setting + totp live in the app). Not with a
+    // username alone: the code comes after the password, whose fill copies it.
+    const usernameOnly = !target.pw && !target.otp;
+    const copyTotp = !usernameOnly && shouldRequestTotpCopy(!!target.otp || otpTargets().length > 0);
     const filled = await send({
       command: 'fill',
       query: row.id,
@@ -375,10 +381,12 @@ export default function Overlay() {
     try {
       if (target.otp) {
         if (filled.totp) fillOtp(target.otp, filled.totp);
-      } else {
-        const { field, pw } = target;
-        setValue(pw ? usernameFor(pw) : field, filled.username);
-        setValue(pw || passwordFields().find(visible), filled.password);
+      } else if (usernameOnly) {
+        // The password waits for the page that asks for it: it never goes into a field that is out of sight.
+        setValue(target.field, filled.username);
+      } else if (target.pw) {
+        setValue(usernameFor(target.pw), filled.username);
+        setValue(target.pw, filled.password);
         // A page that asks for the code on the same form gets it too.
         const code = otpTargets()[0];
         if (filled.totp && code) fillOtp(code, filled.totp);

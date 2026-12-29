@@ -42,6 +42,11 @@ while the vault is locked. The app's answer says whether its setting "Show sugge
 allows the menu. It opens once per focus, above the field when there is room, because the browser's own suggestions are
 drawn below it.
 
+A sign-in may ask for the username first and for the password on its next step, as Microsoft and Google do. The username
+field then counts when the page marks it `autocomplete="username"`, and an email field when its form or the page's
+address says that it signs in. Only the username is filled there; the password and the one-time code wait for the step
+that asks for the password.
+
 ## Localization
 
 The strings are in `locales/` (`en` is the source of truth, `vi` has the same keys). The extension follows the

@@ -148,6 +148,48 @@ function makesAccount(scope: ParentNode): boolean {
   );
 }
 
+const SIGNIN_PATH = /\/(log-?in|sign-?in)\b/i;
+
+/**
+ * What a form without a password field is for. Its submit button and headings say so; a "Create account" next to
+ * "Next" does not, since sign-in pages have that too (login.live.com).
+ */
+function firstStepIntent(scope: ParentNode): 'signup' | 'signin' | 'unknown' {
+  const label = (b: Element) =>
+    `${b.textContent || ''} ${(b as HTMLInputElement).value || ''} ${b.getAttribute('aria-label') || ''}`;
+  const buttons = [
+    ...scope.querySelectorAll<HTMLElement>('button, input[type="submit"], input[type="button"], [role="button"]'),
+  ].filter(visible);
+  const submits = buttons.filter((b) => (b as HTMLButtonElement).type === 'submit' && !ASIDE_HINT.test(label(b)));
+  const headings = [...scope.querySelectorAll('h1, h2, h3, legend')].map((h) => h.textContent || '');
+  const lead = [...submits.map(label), ...headings].join(' ');
+  if (SIGNIN_HINT.test(lead)) return 'signin';
+  if (ACCOUNT_HINT.test(lead) || /\/(sign-?up|register|join|create-account)\b/i.test(location.pathname)) return 'signup';
+  if (!submits.length && buttons.length && buttons.every((b) => ACCOUNT_HINT.test(label(b)))) return 'signup';
+  return 'unknown';
+}
+
+/**
+ * The username field of a sign-in that asks for the password on its next step (Microsoft, Google). Such a page has no
+ * password field, or keeps it out of sight. A field marked `autocomplete="username"` counts unless its form makes an
+ * account. An email field, which may as well belong to a newsletter, counts only when its form says that it signs in,
+ * or when it is the only one on a page whose address says so.
+ */
+export function loneUsernameFields(): HTMLInputElement[] {
+  const fields = (selector: string) =>
+    [...document.querySelectorAll<HTMLInputElement>(selector)].filter(
+      (i) => i.type !== 'password' && visible(i) && !i.readOnly && !visiblePasswords(fieldScope(i)).length,
+    );
+  const marked = fields('input[autocomplete~="username" i]').filter((i) => firstStepIntent(fieldScope(i)) !== 'signup');
+  if (marked.length) return marked;
+  const emails = fields('input[type="email" i], input[autocomplete~="email" i]');
+  const onlyOne = emails.length === 1 && SIGNIN_PATH.test(location.pathname) && !visiblePasswords(document).length;
+  return emails.filter((i) => {
+    const intent = firstStepIntent(fieldScope(i));
+    return intent === 'signin' || (onlyOne && intent === 'unknown');
+  });
+}
+
 /**
  * A password field to generate for, the field that confirms it (filled with the same value), and on a sign-up the
  * username or email field next to it (offered your emails or a new username).

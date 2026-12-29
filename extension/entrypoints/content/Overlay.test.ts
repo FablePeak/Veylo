@@ -88,6 +88,46 @@ describe('Overlay when a login field takes focus', () => {
   });
 });
 
+describe('Overlay on a sign-in that asks for the password on its next step', () => {
+  const twoSteps = async () => {
+    document.body.innerHTML =
+      '<form><input type=email name=u autocomplete="username webauthn"><input type=password name=p style="display:none"><input type=submit value=Next></form>';
+    const host = document.createElement('div');
+    document.body.append(host);
+    dispose = render(() => createComponent(Overlay, {}), host);
+    field('u').focus();
+    await tick();
+    return host;
+  };
+
+  it('shows the logins on the username field and fills only the username', async () => {
+    const host = await twoSteps();
+    expect(host.querySelectorAll('.key')).toHaveLength(1);
+    expect(rows(host)).toBe(2);
+    host.querySelector<HTMLElement>('.row')!.click();
+    await tick();
+    expect(field('u').value).toBe('me@example.com');
+    expect(field('p').value).toBe('');
+    // The one-time code is copied with the password, not before it.
+    expect(app.requests.at(-1)).toMatchObject({ command: 'fill', query: 'a', copyTotp: false });
+  });
+
+  it('offers the password once the page shows its field', async () => {
+    const host = await twoSteps();
+    host.querySelector<HTMLElement>('.row')!.click();
+    await tick(450); // the fill has let go of the focus
+    field('u').style.display = 'none';
+    field('p').style.display = '';
+    field('p').focus();
+    await tick(300);
+    expect(rows(host)).toBe(2);
+    host.querySelector<HTMLElement>('.row')!.click();
+    await tick();
+    expect(field('p').value).toBe('made-up');
+    expect(app.requests.at(-1)).toMatchObject({ command: 'fill', copyTotp: true });
+  });
+});
+
 const keys = async (html: string) => {
   document.body.innerHTML = html;
   const host = document.createElement('div');

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { generatePasswordFields, generateTargets, isGeneratePasswordField, otpTargets, wantsEmail } from './dom';
+import { generatePasswordFields, generateTargets, isGeneratePasswordField, loneUsernameFields, otpTargets, wantsEmail } from './dom';
 
 // jsdom has no layout; `visible()` needs a non-zero box.
 HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
@@ -102,6 +102,62 @@ describe('isGeneratePasswordField', () => {
     const found = generatePasswordFields();
     expect(found).toHaveLength(1);
     expect(found[0]!.autocomplete).toBe('new-password');
+  });
+});
+
+describe('loneUsernameFields', () => {
+  const ids = (html: string) => {
+    document.body.innerHTML = html;
+    return loneUsernameFields().map((input) => input.id);
+  };
+
+  it('finds the username of a sign-in whose password field is out of sight (Microsoft)', () => {
+    document.body.innerHTML = `<form>
+      <input id="i0116" name="loginfmt" type="email" autocomplete="username webauthn">
+      <input id="i0118" name="passwd" type="password" aria-hidden="true">
+      <input type="submit" value="Next">
+    </form>`;
+    document.getElementById('i0118')!.getBoundingClientRect = () => new DOMRect(0, 0, 10, 13);
+    expect(loneUsernameFields().map((input) => input.id)).toEqual(['i0116']);
+  });
+
+  it('is not misled by a "Create an account" next to the submit button (login.live.com)', () => {
+    expect(ids(`<form><h1>Sign in</h1><input id="a" type="email" autocomplete="username webauthn">
+      <button type="button">Forgot your username?</button><button type="submit">Next</button>
+      <span role="button">Create an account</span></form>`)).toEqual(['a']);
+    expect(ids(`<div><input id="b" autocomplete="username"><button type="button">Next</button>
+      <button type="button">Create account</button></div>`)).toEqual(['b']);
+  });
+
+  it('finds it when the page has no password field, with or without a form', () => {
+    expect(ids('<form><input id="a" type="email" autocomplete="username"><button>Next</button></form>')).toEqual(['a']);
+    expect(ids('<div><input id="b" autocomplete="Username"><button>Continue</button></div>')).toEqual(['b']);
+  });
+
+  it('leaves the username of a form that shows its password field to that field', () => {
+    expect(ids('<form><input id="a" autocomplete="username"><input type="password"><button>Log in</button></form>')).toEqual([]);
+  });
+
+  it('takes an email field that is not marked when its form or the address says sign in', () => {
+    expect(ids('<form><h1>Log in or sign up</h1><input id="a" type="email" autocomplete="email"><button>Continue</button></form>')).toEqual(['a']);
+    const email = '<form><input id="a" type="email"><button>Continue</button></form>';
+    expect(ids(email)).toEqual([]);
+    history.replaceState(null, '', '/log-in');
+    expect(ids(email)).toEqual(['a']);
+    // Two of them: no telling which one signs in.
+    expect(ids(`${email}<form><input id="n" type="email"><button>Subscribe</button></form>`)).toEqual([]);
+    history.replaceState(null, '', '/');
+  });
+
+  it('ignores fields that are not marked as a username: search, newsletter', () => {
+    expect(ids('<form><input id="q" type="search"></form><form><input id="n" type="email" autocomplete="email"></form>')).toEqual([]);
+  });
+
+  it('ignores a sign-up and a username that cannot be changed', () => {
+    expect(ids('<form><input id="a" autocomplete="username"><button type="submit">Create account</button></form>')).toEqual([]);
+    expect(ids('<form><h1>Create your account</h1><input id="a" autocomplete="username"><button type="submit">Next</button></form>')).toEqual([]);
+    expect(ids('<div><input id="a" autocomplete="username"><button type="button">Sign up</button></div>')).toEqual([]);
+    expect(ids('<form><input id="a" autocomplete="username" readonly><button type="submit">Next</button></form>')).toEqual([]);
   });
 });
 
