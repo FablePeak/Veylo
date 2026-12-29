@@ -9,15 +9,24 @@ public static class Base64Text
     public static byte[]? Decode(ReadOnlySpan<char> text)
     {
         if (text.IsEmpty) return [];
-        if (text.Length % 4 != 0 || text.ContainsAny(' ', '\t') || text.ContainsAny('\r', '\n'))
-        {
-            return null;
-        }
-
-        var padding = text[^1] != '=' ? 0 : text[^2] == '=' ? 2 : 1;
-        var buffer = new byte[text.Length / 4 * 3 - padding];
-        return Convert.TryFromBase64Chars(text, buffer, out var written) && written == buffer.Length ? buffer : null;
+        if (!IsWellFormed(text)) return null;
+        var buffer = new byte[DecodedLength(text)];
+        return TryDecode(text, buffer, out _) ? buffer : null;
     }
+
+    /// <summary>The same into a buffer of the caller. False also when the buffer is too short.</summary>
+    public static bool TryDecode(ReadOnlySpan<char> text, Span<byte> destination, out int written)
+    {
+        written = 0;
+        if (text.IsEmpty) return true;
+        return IsWellFormed(text) && DecodedLength(text) is var length && length <= destination.Length
+            && Convert.TryFromBase64Chars(text, destination[..length], out written) && written == length;
+    }
+
+    static bool IsWellFormed(ReadOnlySpan<char> text) => text.Length % 4 == 0 && !text.ContainsAny(" \t\r\n");
+
+    static int DecodedLength(ReadOnlySpan<char> text) =>
+        text.Length / 4 * 3 - (text[^1] != '=' ? 0 : text[^2] == '=' ? 2 : 1);
 
     /// <summary>Base64url, with or without padding.</summary>
     public static byte[]? DecodeUrl(string text)

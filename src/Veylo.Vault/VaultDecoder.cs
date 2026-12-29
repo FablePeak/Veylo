@@ -256,6 +256,12 @@ public static class VaultDecoder
     /// <summary>An encrypted text in the clear, or null when it is missing or does not open.</summary>
     private static string? Open(string? value, SymmetricKeyPair key)
     {
+        using var decryptor = new TextDecryptor(key);
+        return Open(value, decryptor);
+    }
+
+    private static string? Open(string? value, TextDecryptor decryptor)
+    {
         if (value is null)
         {
             return null;
@@ -263,7 +269,7 @@ public static class VaultDecoder
 
         try
         {
-            return EncString.Parse(value).DecryptString(key);
+            return decryptor.Decrypt(value);
         }
         catch (CryptoException)
         {
@@ -289,7 +295,8 @@ public static class VaultDecoder
 
     private static VaultItem Item(SyncResponse.Cipher cipher, SymmetricKeyPair key, string accountId)
     {
-        string? Dec(string? value) => Open(value, key) is { Length: > 0 } text ? text : null;
+        using var decryptor = new TextDecryptor(key);
+        string? Dec(string? value) => Open(value, decryptor) is { Length: > 0 } text ? text : null;
 
         var blob = cipher.IsSealedBlob && cipher.Data is { } data ? Unseal(data, key) : null;
         var kind = blob is not null

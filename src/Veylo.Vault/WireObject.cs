@@ -1,3 +1,6 @@
+using System.Collections.Frozen;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace Veylo.Vault;
@@ -51,10 +54,40 @@ internal readonly struct WireObject
         Dictionary<string, JsonElement> fields = [with(capacity: element.GetPropertyCount(), comparer: StringComparer.Ordinal)];
         foreach (var property in element.EnumerateObject())
         {
-            fields.TryAdd(Normalize(property.Name), property.Value);
+            fields.TryAdd(Name(property), property.Value);
         }
 
         return new WireObject(fields);
+    }
+
+    /// <summary>
+    /// The names most items have. A large vault repeats them hundreds of thousands of times, so these are not made anew.
+    /// Any other name is read just as well.
+    /// </summary>
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> s_common = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "archivedDate", "attachments", "autofillOnPageLoad", "card", "collectionIds", "creationDate", "data", "deletedDate",
+        "edit", "favorite", "fido2Credentials", "fields", "folderId", "id", "identity", "key", "lastUsedDate", "linkedId",
+        "login", "match", "name", "notes", "object", "organizationId", "organizationUseTotp", "password", "passwordHistory",
+        "passwordRevisionDate", "permissions", "reprompt", "revisionDate", "secureNote", "sshKey", "totp", "type", "uri",
+        "uriChecksum", "uris", "username", "value", "viewPassword").GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private const int LongestCommon = 32;
+
+    private static string Name(JsonProperty property)
+    {
+        var utf8 = JsonMarshal.GetRawUtf8PropertyName(property);
+        if (utf8.Length is > 0 and <= LongestCommon)
+        {
+            Span<char> name = stackalloc char[LongestCommon];
+            if (Encoding.ASCII.TryGetChars(utf8, name, out var length))
+            {
+                name[0] = char.ToLowerInvariant(name[0]);
+                if (s_common.TryGetValue(name[..length], out var common)) return common;
+            }
+        }
+
+        return Normalize(property.Name);
     }
 
     public static string Normalize(string key)

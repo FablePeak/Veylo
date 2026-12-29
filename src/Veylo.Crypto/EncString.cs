@@ -14,7 +14,7 @@ public sealed class EncString
     public const int AesCbc256HmacSha256 = 2;
     public const int CoseEncrypt0 = 7;
 
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    internal static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly byte[] _iv;
     private readonly byte[] _ciphertext;
@@ -103,7 +103,7 @@ public sealed class EncString
         var plain = Decrypt(key);
         try
         {
-            return s_strictUtf8.GetString(plain);
+            return StrictUtf8.GetString(plain);
         }
         catch (DecoderFallbackException)
         {
@@ -182,5 +182,5 @@ public sealed class EncString
         return hmac.GetHashAndReset();
     }
 
-    private static CryptoException Malformed() => new(new CryptoError.MalformedEncString());
+    internal static CryptoException Malformed() => new(new CryptoError.MalformedEncString());
 }

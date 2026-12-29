@@ -9,6 +9,34 @@ public class DecodingTests
 
     private static T Read<T>(string json, Func<WireObject, T> read) => WireObject.Parse(Encoding.UTF8.GetBytes(json), read);
 
+    [Theory]
+    [InlineData("username")]
+    [InlineData("Username")]
+    [InlineData("\\u0075sername")]
+    [InlineData("\\u0055sername")]
+    public void Finds_a_common_name_however_it_is_written(string name) =>
+        Assert.Equal("me", Read($$"""{"{{name}}":"me"}""", json => json.OptionalString("username")));
+
+    [Theory]
+    [InlineData("userName", "userName")]
+    [InlineData("USERNAME", "uSERNAME")]
+    [InlineData("User_name", "User_name")]
+    [InlineData("Größe", "größe")]
+    [InlineData("Ünique", "ünique")]
+    [InlineData("", "")]
+    [InlineData("ANameThatIsLongerThanAnyOfTheCommonOnes", "aNameThatIsLongerThanAnyOfTheCommonOnes")]
+    public void Keeps_other_names_as_they_are(string name, string read)
+    {
+        var json = $$"""{"{{name}}":"me"}""";
+
+        Assert.Equal("me", Read(json, value => value.OptionalString(read)));
+        Assert.Null(Read(json, value => value.OptionalString("username")));
+    }
+
+    [Fact]
+    public void The_first_of_two_spellings_wins() =>
+        Assert.Equal("first", Read("""{"Name":"first","name":"second"}""", json => json.OptionalString("name")));
+
     [Fact]
     public void Decodes_PascalCase_sync()
     {
