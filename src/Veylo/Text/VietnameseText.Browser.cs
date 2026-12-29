@@ -34,6 +34,8 @@ public sealed partial class VietnameseText
     public override string BrowserFillAndAdd(string name, string host) => $"điền “{name}” trên {host} và thêm trang này vào thông tin đăng nhập";
     public override string BrowserFillElsewhere(string name, string host) => $"điền “{name}” trên {host}, một trang chưa được lưu cho mục này";
     public override string BrowserCopy(string what, string name, string host) => $"sao chép {what} của “{name}” cho {host}";
+    public override string BrowserUnencrypted(string action) =>
+        $"{action}, qua http:// không mã hoá, nơi người khác trên mạng có thể đọc được";
     public override string BrowserUpdatePassword(string name, string host) => $"cập nhật mật khẩu của “{name}” từ {host}";
     public override string Allow => "Cho phép";
 

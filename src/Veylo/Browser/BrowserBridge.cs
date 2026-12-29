@@ -134,15 +134,16 @@ public sealed partial class BrowserBridge
         var host = page.Host.ToLowerInvariant();
         var withCodes = false;
         if (request.Codes == true && request.Reveal == true
-            && LoginsFor(host, page).Any(item => item is { Totp: not null, Reprompt: false }))
+            && LoginsFor(host, page).Where(item => item is { Totp: not null, Reprompt: false }).ToList() is { Count: > 0 } coded)
         {
-            if (HasRevealed(request.Browser, page))
+            var exposed = coded.Exists(item => IsExposed(item, page));
+            if (!exposed && HasRevealed(request.Browser, page))
             {
                 withCodes = true;
             }
-            else if (await ApproveAsync(_app.Text.BrowserShowCodes(host), request.Browser))
+            else if (await ApproveAsync(Asked(_app.Text.BrowserShowCodes(host), exposed), request.Browser, once: exposed))
             {
-                if (BrowserIdentity.Normalized(request.Browser) is not null)
+                if (!exposed && BrowserIdentity.Normalized(request.Browser) is not null)
                     _revealedSites[(BrowserIdentity.GrantKey(request.Browser), Origin(page))] = Time.GetTimestamp();
                 withCodes = true;
             }
@@ -226,7 +227,8 @@ public sealed partial class BrowserBridge
         }
 
         // The codes revealed on this site a moment ago cover the fill that follows.
-        var revealed = !item.Reprompt && HasRevealed(request.Browser, page);
+        var exposed = IsExposed(item, page);
+        var revealed = !item.Reprompt && !exposed && HasRevealed(request.Browser, page);
         if (!belongs)
         {
             var remember = request.Remember == true;
@@ -234,17 +236,18 @@ public sealed partial class BrowserBridge
             var action = remember
                 ? _app.Text.BrowserFillAndAdd(item.Name, host)
                 : _app.Text.BrowserFillElsewhere(item.Name, host);
-            if (!await ApproveAsync(action, request.Browser, item, once: true)) return Denied();
+            if (!await ApproveAsync(Asked(action, exposed), request.Browser, item, once: true)) return Denied();
         }
         else if (!revealed)
         {
-            if (!await ApproveAsync(_app.Text.BrowserFill(item.Name, host), request.Browser, item)) return Denied();
+            var action = Asked(_app.Text.BrowserFill(item.Name, host), exposed);
+            if (!await ApproveAsync(action, request.Browser, item, once: exposed)) return Denied();
         }
 
         // Read again: it may have changed, or the vault locked, while the approval waited.
         if (Login(item.Id) is not { } now) return IsUnlocked ? Gone() : Locked();
         if (now.AccountId != item.AccountId || (now.Reprompt && !item.Reprompt)
-            || (belongs && !Belongs(now, host, page))) return Denied();
+            || (belongs && !Belongs(now, host, page)) || (!exposed && IsExposed(now, page))) return Denied();
         if (!belongs)
         {
             if (!_filledFromSearch.TryGetValue(host, out var ids)) _filledFromSearch[host] = ids = [];
@@ -297,8 +300,9 @@ public sealed partial class BrowserBridge
         if (ValueOf(item, field) is null) return BridgeReply.Failure(_app.Text.BrowserHasNo(item.Name, what));
         // A login that asks for the master password gives no secret to a browser menu.
         if (item.Reprompt && field != "username") return BridgeReply.Failure(_app.Text.BrowserOpenInVeylo(item.Name));
-        var asked = _app.Text.BrowserCopy(what, item.Name, page.Host.ToLowerInvariant());
-        if (!await ApproveAsync(asked, request.Browser)) return Denied();
+        var exposed = field != "username" && IsExposed(item, page);
+        var asked = Asked(_app.Text.BrowserCopy(what, item.Name, page.Host.ToLowerInvariant()), exposed);
+        if (!await ApproveAsync(asked, request.Browser, once: exposed)) return Denied();
 
         if (Login(item.Id) is not { } now || ValueOf(now, field) is not { } value)
         {
@@ -306,7 +310,8 @@ public sealed partial class BrowserBridge
         }
 
         if (now.AccountId != item.AccountId || (now.Reprompt && field != "username")
-            || !Belongs(now, page.Host.ToLowerInvariant(), page)) return Denied();
+            || !Belongs(now, page.Host.ToLowerInvariant(), page)
+            || (field != "username" && !exposed && IsExposed(now, page))) return Denied();
 
         _lastFilled[now.Id] = Now;
         return await _app.CopyAsync(value)
@@ -467,6 +472,15 @@ public sealed partial class BrowserBridge
 
     bool Belongs(VaultItem item, string host, Uri page) =>
         LoginSaveRules.Logins(host, page, [item], SourceOf(item).Equivalents).Count == 1;
+
+    // On a hostile network anyone can answer for http://bank.example and wait for the password that was saved for its
+    // https site. Local addresses may use plain http, as the server's own may.
+    static bool IsExposed(VaultItem item, Uri page) =>
+        ServerAddress.IsPublicPlainHttp(page)
+        && !item.Websites.Any(website => WebAddress.Page(website) is { } saved && saved.Scheme == Uri.UriSchemeHttp
+            && EquivalentDomains.None.Matches(saved.Host, page.Host));
+
+    string Asked(string action, bool exposed) => exposed ? _app.Text.BrowserUnencrypted(action) : action;
 
     BridgeRow Row(VaultItem item) => new()
     {

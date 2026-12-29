@@ -32,7 +32,9 @@ public sealed class TempAttachments(string folder)
     /// <summary>A file name that stays inside the folder it is written to.</summary>
     public static string SafeName(string name)
     {
-        var characters = name.Select(c => c < ' ' || c is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*' ? '_' : c);
+        // The last two ranges turn the direction of the text around: "bill\u202Efdp.exe" reads as "billexe.pdf".
+        var characters = name.Select(c => c < ' ' || c is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*'
+            or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') ? '_' : c);
         var safe = new string([.. characters]).Trim().TrimEnd('.', ' ');
         if (safe.Length == 0 || safe[0] == '.' || Devices.Contains(safe.Split('.')[0].TrimEnd())) safe = "attachment" + safe;
         if (safe.Length <= 120) return safe;
@@ -52,18 +54,7 @@ public sealed class TempAttachments(string folder)
         var path = Path.Combine(directory, SafeName(fileName));
         await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
             await contents.CopyToAsync(output, Crypto.EncryptedFile.Chunk);
-        if (OperatingSystem.IsWindows())
-        {
-            try
-            {
-                await File.WriteAllTextAsync(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
-            }
-            catch (IOException)
-            {
-                // A file system without streams, such as FAT on a memory stick.
-            }
-        }
-
+        await DownloadMark.SetAsync(path);
         return path;
     }
 

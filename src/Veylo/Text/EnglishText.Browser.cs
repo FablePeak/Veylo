@@ -34,6 +34,8 @@ public sealed partial class EnglishText
     public override string BrowserFillAndAdd(string name, string host) => $"fill “{name}” on {host} and add this site to the login";
     public override string BrowserFillElsewhere(string name, string host) => $"fill “{name}” on {host}, a site it isn't saved for";
     public override string BrowserCopy(string what, string name, string host) => $"copy the {what} of “{name}” for {host}";
+    public override string BrowserUnencrypted(string action) =>
+        $"{action}, over http:// without encryption, where others on the network could read it";
     public override string BrowserUpdatePassword(string name, string host) => $"update the password of “{name}” from {host}";
     public override string Allow => "Allow";
 

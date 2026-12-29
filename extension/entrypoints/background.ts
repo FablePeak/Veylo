@@ -127,6 +127,11 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tab = sender.tab?.id;
+    // A sandboxed frame has its site's address but not its rights: sites show files of strangers that way.
+    if (sender.origin === 'null') {
+      sendResponse({ ok: false, error: t('noAnswer') });
+      return false;
+    }
     // The save card: is a login waiting in this tab? Answers the address it was typed on, or null.
     if (message?.ask === 'saves' && tab != null) {
       void saveTabs().then((tabs) => sendResponse(tabs[tab] ?? null));

@@ -115,6 +115,7 @@ public sealed class EditingServiceTests : IDisposable
     [InlineData("notes.txt", "notes.txt")]
     [InlineData("..\\..\\evil.exe", "attachment.._.._evil.exe")]
     [InlineData("a/b:c.pdf", "a_b_c.pdf")]
+    [InlineData("bill\u202Efdp.exe", "bill_fdp.exe")] // Would read as "billexe.pdf".
     [InlineData("CON", "attachmentCON")]
     [InlineData("com1.txt", "attachmentcom1.txt")]
     [InlineData("report.pdf. . ", "report.pdf")]

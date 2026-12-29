@@ -17,6 +17,8 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
 
   async main(ctx) {
+    // Sandboxed, so not a page of the site in its address. The background refuses it too, where the browser says so.
+    if (self.origin === 'null') return;
     watchForSubmits();
     watchSignInWith();
     const ui = await createShadowRootUi(ctx, {

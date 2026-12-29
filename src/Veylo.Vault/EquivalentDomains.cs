@@ -30,25 +30,34 @@ public sealed class EquivalentDomains
     public static bool Within(string host, string domain) =>
         host == domain || (host.EndsWith(domain, StringComparison.Ordinal) && host[^(domain.Length + 1)] == '.');
 
+    /// <summary>
+    /// Whether <paramref name="host"/> belongs to the owner of <paramref name="domain"/>. Being a subdomain is not enough:
+    /// anyone can register a name under duckdns.org or github.io.
+    /// </summary>
+    private static bool Covers(string domain, string host) =>
+        host == domain
+        || (Within(host, domain)
+            && (domain == "localhost" || (PublicSuffix.BaseDomain(domain) is { } owner && PublicSuffix.BaseDomain(host) == owner)));
+
     /// <summary>Every domain that shares sign-ins with <paramref name="host"/>, including the one it falls under.</summary>
     public IReadOnlySet<string> Related(string host)
     {
         var lower = host.ToLowerInvariant();
-        return Groups.Where(group => group.Any(domain => Within(lower, domain)))
+        return Groups.Where(group => group.Any(domain => Covers(domain, lower)))
             .SelectMany(group => group)
             .ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
     /// Whether a sign-in saved for <paramref name="itemHost"/> belongs on <paramref name="site"/>: the same site or a
-    /// subdomain either way, or two domains of one group.
+    /// subdomain of the same owner either way, or two domains of one group.
     /// </summary>
     public bool Matches(string itemHost, string site)
     {
         var a = itemHost.ToLowerInvariant();
         var b = site.ToLowerInvariant();
-        return Within(a, b) || Within(b, a)
-            || Groups.Any(group => group.Any(domain => Within(a, domain)) && group.Any(domain => Within(b, domain)));
+        return Covers(b, a) || Covers(a, b)
+            || Groups.Any(group => group.Any(domain => Covers(domain, a)) && group.Any(domain => Covers(domain, b)));
     }
 
     public bool Matches(VaultItem item, string site, Uri? page = null) => Matcher(site, page)(item);
@@ -66,7 +75,7 @@ public sealed class EquivalentDomains
         var baseDomain = PublicSuffix.BaseDomain(b);
 
         bool DomainMatches(string a) =>
-            Within(a, b) || Within(b, a) || related.Any(domain => Within(a, domain))
+            Covers(b, a) || Covers(a, b) || related.Any(domain => Covers(domain, a))
             || (baseDomain is not null && Within(a, baseDomain) && PublicSuffix.BaseDomain(a) == baseDomain);
 
         return item =>

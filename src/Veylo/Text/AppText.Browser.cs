@@ -33,6 +33,8 @@ public abstract partial class AppText
     public abstract string BrowserFillAndAdd(string name, string host);
     public abstract string BrowserFillElsewhere(string name, string host);
     public abstract string BrowserCopy(string what, string name, string host);
+    /// <summary>Added to one of the actions above when the page came over plain http.</summary>
+    public abstract string BrowserUnencrypted(string action);
     public abstract string BrowserUpdatePassword(string name, string host);
     public abstract string Allow { get; }
 

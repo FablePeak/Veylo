@@ -47,6 +47,40 @@ public class ForegroundDomainTests
     }
 
     [Theory]
+    [InlineData("duckdns.org", "evil.duckdns.org")]
+    [InlineData("evil.github.io", "github.io")]
+    [InlineData("example.co.uk", "co.uk")]
+    [InlineData("amazonaws.com", "evil.s3.amazonaws.com")] // The suffix lies between the two.
+    [InlineData("com", "evil.com")]
+    [InlineData("192.168.1.10", "1.192.168.1.10")]
+    public void A_shared_parent_domain_does_not_join_its_customers(string saved, string site)
+    {
+        var none = EquivalentDomains.None;
+        Assert.False(none.Matches(saved, site));
+        Assert.False(none.Matches(Login("https://" + saved), site));
+        Assert.True(none.Matches(Login("https://" + saved), saved), "The site itself still matches");
+
+        EquivalentDomains grouped = new([[saved, "example.test"]]);
+        Assert.False(grouped.Matches("example.test", site));
+        Assert.False(grouped.Matches(Login("https://example.test"), site));
+        Assert.True(grouped.Matches(Login("https://example.test"), saved));
+    }
+
+    [Theory]
+    [InlineData("localhost", "app.localhost")]
+    [InlineData("nas", "nas")]
+    [InlineData("192.168.1.10", "192.168.1.10")]
+    [InlineData("example.com", "a.b.example.com")]
+    [InlineData("nas.local", "files.nas.local")]
+    public void Local_names_and_subdomains_still_match(string saved, string site)
+    {
+        Assert.True(EquivalentDomains.None.Matches(saved, site));
+        Assert.True(EquivalentDomains.None.Matches(site, saved));
+        Assert.True(EquivalentDomains.None.Matches(Login("http://" + saved), site));
+        Assert.True(EquivalentDomains.None.Matches(Login("http://" + site), saved));
+    }
+
+    [Theory]
     [InlineData("https://www.example.com", UriMatch.Domain, "https://login.example.com/", true)]
     [InlineData("https://www.example.com", UriMatch.Host, "https://www.example.com/any", true)]
     [InlineData("https://www.example.com", UriMatch.Host, "https://login.example.com/", false)]

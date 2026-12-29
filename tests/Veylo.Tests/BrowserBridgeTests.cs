@@ -252,6 +252,78 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
     });
 
     [Fact]
+    public void A_login_of_a_shared_host_is_not_given_to_its_customers() => UiThread.Run(async () =>
+    {
+        _source.Add(Login("d", "DuckDNS", "made-up-two", "https://duckdns.org"));
+
+        Assert.Empty((await Ask(Request(BrowserCommands.Match, url: "https://evil.duckdns.org/"))).Rows!);
+        Assert.Null((await Ask(Fill("d", "https://evil.duckdns.org/"))).Password);
+        Assert.Empty(_asked);
+        Assert.Equal("made-up-two", (await Ask(Fill("d", "https://duckdns.org/"))).Password);
+    });
+
+    [Fact]
+    public void An_unencrypted_page_of_an_https_login_is_always_asked_about() => UiThread.Run(async () =>
+    {
+        _app.SetBrowserApprovalSeconds(-1);
+        await Ask(Fill("a"));
+        Assert.Single(_asked);
+
+        // The approval that stands covers https only, and a fill allowed here covers nothing after it.
+        const string plain = "http://example.com/login";
+        Assert.Equal("made-up-one", (await Ask(Fill("a", plain))).Password);
+        Assert.Contains("without encryption", _asked[^1].Action);
+        _allow = false;
+        Assert.Null((await Ask(Fill("a", plain))).Password);
+        Assert.False((await Ask(Request(BrowserCommands.Copy, "a", plain))).Ok);
+        Assert.Contains("without encryption", _asked[^1].Action);
+        Assert.Null(_clipboard.Text);
+        Assert.Equal(4, _asked.Count);
+
+        // The user name is no secret, and https goes on as before.
+        Assert.True((await Ask(Request(BrowserCommands.Copy, "a", plain) with { Field = "username" })).Ok);
+        Assert.True((await Ask(Fill("a"))).Ok);
+        Assert.Equal(4, _asked.Count);
+    });
+
+    [Fact]
+    public void Codes_shown_on_an_unencrypted_page_do_not_cover_a_fill() => UiThread.Run(async () =>
+    {
+        _app.SetBrowserApprovalSeconds(-1);
+        await Ask(Fill("a"));
+
+        var codes = Request(BrowserCommands.Match, url: "http://example.com/login") with { Codes = true, Reveal = true };
+        Assert.NotNull(Assert.Single((await Ask(codes)).Rows!).Code);
+        Assert.Contains("without encryption", _asked[^1].Action);
+        _allow = false;
+        Assert.Null((await Ask(Fill("a", "http://example.com/login"))).Password);
+        Assert.Null(Assert.Single((await Ask(codes)).Rows!).Code);
+        Assert.Equal(4, _asked.Count);
+    });
+
+    [Fact]
+    public void A_search_on_an_unencrypted_page_says_so_too() => UiThread.Run(async () =>
+    {
+        await Ask(Fill("a", "http://other.test/") with { AnySite = true });
+        Assert.Contains("a site it isn't saved for", _asked[0].Action);
+        Assert.Contains("without encryption", _asked[0].Action);
+    });
+
+    [Theory]
+    [InlineData("http://plain.test", "http://plain.test/login")] // Saved for http itself: Watchtower lists it.
+    [InlineData("http://plain.test", "http://www.plain.test/login")]
+    [InlineData("https://nas.local", "http://nas.local/login")] // The local network, as for the server's address.
+    [InlineData("192.168.1.10", "http://192.168.1.10/")]
+    [InlineData("localhost", "http://localhost:3000/")]
+    public void Http_that_was_saved_or_is_local_is_asked_about_as_usual(string site, string page) => UiThread.Run(async () =>
+    {
+        _source.Add(Login("h", "Plain", "made-up-three", site));
+        await Ask(Fill("h", page));
+        await Ask(Fill("h", page));
+        Assert.DoesNotContain("without encryption", Assert.Single(_asked).Action);
+    });
+
+    [Fact]
     public void An_unidentified_browser_gets_no_reusable_approval() => UiThread.Run(async () =>
     {
         var request = Fill("a", browser: "");

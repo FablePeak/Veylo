@@ -311,9 +311,13 @@
         if (!picked.IsOk || picked.Value is not { } file) return;
         await Actions.SaveAttachmentAsync(item, attachment, async contents =>
         {
-            await using var stream = await file.OpenWriteAsync();
-            stream.SetLength(0);
-            await contents.CopyToAsync(stream, Crypto.EncryptedFile.Chunk);
+            await using (var stream = await file.OpenWriteAsync())
+            {
+                stream.SetLength(0);
+                await contents.CopyToAsync(stream, Crypto.EncryptedFile.Chunk);
+            }
+
+            await DownloadMark.SetAsync(file.Path);
         });
     }
 

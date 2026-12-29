@@ -1,3 +1,4 @@
+using AwAUI.Headless;
 using AwAUI.Platform;
 using AwAUI.UI;
 using Veylo.Services;
@@ -312,6 +313,51 @@ public sealed class CopyPageTests : IDisposable
         page.Click(Button(page, "Save… codes.txt"));
 
         Assert.True(page.Has("dialog-password"));
+    }
+
+    [Fact]
+    public void A_saved_attachment_is_marked_as_downloaded()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var folder = new TemporaryFolder();
+        var target = new HeadlessStorageProvider(folder.Path).CreateTempFile("tool.exe", "earlier");
+        var page = SaveAttachment(target);
+
+        page.WaitFor(() => File.Exists(target.Path + ":Zone.Identifier"));
+
+        Assert.Equal("made up", File.ReadAllText(target.Path));
+        Assert.Contains("ZoneId=3", File.ReadAllText(target.Path + ":Zone.Identifier"));
+        Assert.False(page.Has("action-error"));
+    }
+
+    [Fact]
+    public void An_attachment_is_saved_where_no_mark_can_be_set()
+    {
+        var target = new HeadlessStorageFile("tool.exe", "earlier");
+        var page = SaveAttachment(target);
+
+        page.WaitFor(() => page.Has("toast"));
+
+        Assert.Equal("made up", System.Text.Encoding.UTF8.GetString(target.ReadAllBytes()));
+        Assert.False(page.Has("action-error"));
+    }
+
+    PageHost SaveAttachment(HeadlessStorageFile target)
+    {
+        _source.Add(new VaultItem
+        {
+            Id = "bank",
+            AccountId = _source.Account.Id,
+            Kind = ItemKind.Login,
+            Name = "Bank",
+            Attachments = [new VaultAttachment("a1", "tool.exe", 7, "7 bytes", null, null)],
+        });
+        _source.Files["a1"] = "made up"u8.ToArray();
+        var page = Open();
+        page.Select("Bank");
+        page.Platform.HeadlessStorageProvider.EnqueueSaveFile(target);
+        page.Click(Button(page, "Save… tool.exe"));
+        return page;
     }
 
     VaultItem WithHistory(bool reprompt = false) => _source.Add(new VaultItem
