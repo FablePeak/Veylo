@@ -49,9 +49,9 @@ These are built, but not tried live.
 - **Palette on a monitor of another scale**: it opens in the right place, sharp and with the keyboard, but too large: at
   125% beside a main monitor at 100% it is 969x875 instead of 775x700 pixels.
   [Issue 320](https://github.com/AwAUI/AwAUI/issues/320).
-- **Item list by keyboard and screen reader**: once a row is current, Tab and Shift+Tab only move from cell to cell and
-  never leave the list, so the details cannot be reached with Tab. The rows have no name, and the focus stays on the list
-  as a whole, so a screen reader is not told which row is current. Not reported to AwAUI yet.
+- **Item list with a screen reader**: the rows have no name, and the focus stays on the list as a whole, so a screen
+  reader is not told which row is current. The grid also never lets Tab out, which `DragArea` works around: the list is
+  one stop for Tab, and the arrows move inside it. [Issue 321](https://github.com/AwAUI/AwAUI/issues/321).
 
 ## Known limits
 

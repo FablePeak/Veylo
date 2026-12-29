@@ -3,7 +3,8 @@ using AwAUI.UI;
 namespace Veylo.Views;
 
 /// <summary>
-/// A box that hears a press before what is inside it does. Markup has no capture events, so this one is in C#.
+/// The box around the item list. It hears a press and the Tab key before the list does. Markup has no capture events, so
+/// this one is in C#.
 /// </summary>
 public sealed partial class DragArea : Component
 {
@@ -22,9 +23,17 @@ public sealed partial class DragArea : Component
     {
         Class = "grid-area",
         OnPointerDownCapture = Press,
+        OnKeyDownCapture = KeepTabFromList,
         OnPointerMove = Move,
         OnPointerUp = Release,
         OnPointerCancel = Cancel,
         Children = Children ?? [],
     };
+
+    // The grid takes Tab to go from cell to cell and never lets it out. Without the grid's answer it moves the focus as
+    // everywhere else, in both directions.
+    static void KeepTabFromList(KeyEvent e)
+    {
+        if (e.Key == "Tab") e.StopPropagation();
+    }
 }
