@@ -29,11 +29,10 @@ These are built, but not tried live.
 - **Locking**: on a disconnect of a remote desktop, and with secondary windows open. With only the main window open it
   locks when the screen is locked, when the computer sleeps and when the session at the computer is disconnected.
 - **Hiding from capture**: over remote desktop. It works for screenshots.
-- **Windows**: forced colors, and a screen reader read aloud. The controls of the main pages and of the settings have
-  names.
-- **Mouse**: a physical mouse. Dragging a row to a folder works with simulated input. The right-click menus of the tray
-  icon and in the browser are not tried.
-- **Palette**: on a monitor of another scale, and after Alt alone was pressed in a program that runs as administrator.
+- **Windows**: a screen reader read aloud. The controls of the main pages and of the settings have names, but the rows of
+  the item list do not (see below). High contrast works on the item list, Watchtower and the settings.
+- **Mouse**: a physical mouse. With simulated input, dragging a row to a folder and the right-click menus of the tray icon
+  and in Chromium work.
 - **SSH**: signing in to a real server from an item.
 - **QR codes**: one of a real service read from the screen. From a picture file it works, and so does a made-up
   code from the screen.
@@ -47,6 +46,17 @@ These are built, but not tried live.
 - **Notifications**: AwAUI 0.3.32 does not register the app's name, pass on clicks or remove a notification, so
   `NotificationName`, `NotificationClicks` and `NotificationHistory` do it. They can go once
   [issue 319](https://github.com/AwAUI/AwAUI/issues/319) is solved.
+- **Palette on a monitor of another scale**: it opens in the right place, sharp and with the keyboard, but too large: at
+  125% beside a main monitor at 100% it is 969x875 instead of 775x700 pixels.
+  [Issue 320](https://github.com/AwAUI/AwAUI/issues/320).
+- **Item list by keyboard and screen reader**: once a row is current, Tab and Shift+Tab only move from cell to cell and
+  never leave the list, so the details cannot be reached with Tab. The rows have no name, and the focus stays on the list
+  as a whole, so a screen reader is not told which row is current. Not reported to AwAUI yet.
+
+## Known limits
+
+- **Palette over a program that runs as administrator**: after Alt alone was pressed there, the palette opens without the
+  keyboard. Windows does not let a program with fewer rights close that program's menu. Without Alt it works.
 
 ## Not planned
 
