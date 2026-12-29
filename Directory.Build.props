@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- A release takes its version from the tag. Raise this one with it. -->
-    <Version>0.2.8</Version>
+    <Version>0.3.0</Version>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
