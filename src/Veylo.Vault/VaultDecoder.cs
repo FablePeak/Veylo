@@ -152,7 +152,9 @@ public static class VaultDecoder
             return keyring.Key(cipher) is { } key ? (Item(cipher, key, accountId), fingerprint) : (null, null);
         }
 
-        items.Sort((one, other) => VaultOrder.Names.Compare(one.Name, other.Name));
+        // Every use of VaultOrder.Names makes a comparer: it is asked once, not for each comparison.
+        var names = VaultOrder.Names;
+        items.Sort((one, other) => names.Compare(one.Name, other.Name));
 
         var folders = (sync.Folders ?? [])
             .Select(folder => Open(folder.Name, userKey) is { } name
