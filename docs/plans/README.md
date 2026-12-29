@@ -40,7 +40,7 @@ These are built, but not tried live.
 - **Browser extension**: the connection in Firefox, Chrome, Brave and Vivaldi. In Chromium it works, with filling on one
   real site and saving through a Windows notification; other real sites are not tried. Detecting the open page in Brave
   and Vivaldi.
-- **Import**: fresh exports of the other password managers.
+- **Import**: fresh exports of the other password managers. One from Chrome works.
 
 ## Waiting for AwAUI
 
