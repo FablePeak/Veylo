@@ -293,6 +293,23 @@ public sealed class ProtectionPageTests : IDisposable
     });
 
     [Fact]
+    public void Locking_empties_a_palette_that_shows_an_item() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        Assert.True(await app.UnlockAsync(_account.Id, SampleVault.Password));
+        using var palette = new PaletteViewModel(app) { Query = "mail" };
+        Assert.True(palette.OpenActions());
+        palette.Run(palette.Entries.First(entry => entry is PaletteEntry.Command { Value.Id: "large-type" }));
+        Assert.Equal("made-up-mail", palette.LargeType);
+
+        await app.LockAsync();
+
+        Assert.Equal(("", null, null), (palette.Query, palette.ActionsFor, palette.LargeType));
+        Assert.DoesNotContain(palette.Entries, entry => entry is not PaletteEntry.Command);
+    });
+
+    [Fact]
     public void Changing_the_wall_clock_does_not_extend_access() => UiThread.Run(async () =>
     {
         await using var app = Model();

@@ -632,6 +632,72 @@ public sealed class PaletteTests : IDisposable
         Assert.Equal(["GitHub", "Gitea"], OnPage());
     }
 
+    [Theory]
+    [InlineData("git")]
+    [InlineData("generate 24")]
+    [InlineData("> lock")]
+    public void A_sync_leaves_what_is_typed_and_the_highlighted_row(string query)
+    {
+        using var palette = new PaletteViewModel(Model(), fromOtherApp: true);
+        palette.ShowOpenPage(new Uri("https://gitea.example.test/user/login"));
+        palette.Query = query;
+        palette.Move(1);
+        var (rows, selected, sections) = (palette.Entries, palette.Selected, palette.Sections.Select(s => s.Title).ToList());
+
+        // It says so when it starts and when it ends.
+        _source.Change();
+        _source.Change();
+
+        Assert.Equal(query, palette.Query);
+        Assert.Equal(selected, palette.Selected);
+        Assert.Equal(sections, palette.Sections.Select(s => s.Title));
+        Assert.Equal(
+            rows.Select(row => row is PaletteEntry.Command command ? command.Value.Id : (object)row),
+            palette.Entries.Select(row => row is PaletteEntry.Command command ? command.Value.Id : (object)row));
+    }
+
+    [Fact]
+    public void The_highlighted_item_stays_it_when_a_sync_moves_it()
+    {
+        using var palette = new PaletteViewModel(Model()) { Query = "git" };
+        palette.Highlight(palette.Entries.ToList().FindIndex(e => e is PaletteEntry.Item { Value.Name: "Gitea" }));
+
+        Add("Git", "alex", "made-up password four");
+        var gitea = _source.Entries.FindIndex(item => item.Name == "Gitea");
+        _source.Entries[gitea] = _source.Entries[gitea] with { Password = "made-up password five" };
+        _source.Change();
+
+        Assert.Contains("Git", Names(palette));
+        Assert.Equal("made-up password five", Assert.IsType<PaletteEntry.Item>(palette.Highlighted).Value.Password);
+
+        _source.Entries.RemoveAt(gitea);
+        _source.Change();
+        Assert.Equal("git", palette.Query);
+        Assert.Equal(0, palette.Selected);
+    }
+
+    [Fact]
+    public void The_actions_of_an_item_follow_a_sync_and_close_when_it_is_gone()
+    {
+        using var palette = new PaletteViewModel(Model()) { Query = "gitea" };
+        Assert.True(palette.OpenActions());
+        palette.Run(palette.Entries.First(e => e is PaletteEntry.Command { Value.Id: "large-type" }));
+        _source.Change();
+        Assert.Equal("made-up password two", palette.LargeType);
+
+        var gitea = _source.Entries.FindIndex(item => item.Name == "Gitea");
+        _source.Entries[gitea] = _source.Entries[gitea] with { Password = "made-up password five" };
+        _source.Change();
+        Assert.Null(palette.LargeType);
+        Assert.Equal("made-up password five", palette.ActionsFor?.Password);
+
+        _source.Entries.RemoveAt(gitea);
+        _source.Change();
+        Assert.Null(palette.ActionsFor);
+        Assert.Equal("gitea", palette.Query);
+        Assert.Empty(Names(palette));
+    }
+
     [Fact]
     public void Matching_the_open_page_is_off_until_turned_on()
     {

@@ -71,7 +71,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
     {
         _app = app;
         FromOtherApp = fromOtherApp;
-        app.SourcesChanged += Reset;
+        app.SourcesChanged += OnSourcesChanged;
         app.Locked += Reset;
         Build();
     }
@@ -204,6 +204,32 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         LargeType = null;
         Build();
     }
+
+    /// <summary>
+    /// A sync comes here when it starts and when it ends, also while someone types: what was typed and picked stays, with
+    /// the items as they are now. Locking a vault empties the palette.
+    /// </summary>
+    void OnSourcesChanged()
+    {
+        _pageLogins = null;
+        if (ActionsFor is { } item)
+        {
+            ActionsFor = Live.FirstOrDefault(other => other.Id == item.Id && other.AccountId == item.AccountId);
+            // The password shown in large type may be the one before.
+            if (!ReferenceEquals(ActionsFor, item)) LargeType = null;
+        }
+
+        Build(keep: Highlighted);
+    }
+
+    /// <summary>Whether two rows stand for the same thing, before and after a sync.</summary>
+    static bool IsSame(PaletteEntry one, PaletteEntry other) => (one, other) switch
+    {
+        (PaletteEntry.Item a, PaletteEntry.Item b) => a.Value.Id == b.Value.Id && a.Value.AccountId == b.Value.AccountId,
+        (PaletteEntry.Command a, PaletteEntry.Command b) => a.Value.Id == b.Value.Id,
+        (PaletteEntry.Generated, PaletteEntry.Generated) => true,
+        _ => false,
+    };
 
     public void Run(PaletteEntry? entry = null, KeyModifiers modifiers = KeyModifiers.None)
     {
@@ -360,11 +386,13 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         return null;
     }
 
-    void Build()
+    /// <param name="keep">The row that stays highlighted wherever it is now, so that Enter still means it.</param>
+    void Build(PaletteEntry? keep = null)
     {
         (_matcher, _commandWords) = (null, []);
         Sections = ActionsFor is { } item ? [new PaletteSection(item.Name, [.. ItemActions(item).Select(Entry)])] : Results();
         Entries = [.. Sections.SelectMany(section => section.Entries)];
+        if (keep is not null) _selected = Math.Max(Entries.ToList().FindIndex(entry => IsSame(entry, keep)), 0);
         if (_selected >= Entries.Count) _selected = Math.Max(Entries.Count - 1, 0);
         Touch();
 
@@ -758,7 +786,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _app.SourcesChanged -= Reset;
+        _app.SourcesChanged -= OnSourcesChanged;
         _app.Locked -= Reset;
     }
 
