@@ -34,7 +34,9 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     (string AccountId, string Id)? _selectedSend;
     readonly Dictionary<VaultFilter, int> _counts = [];
     IReadOnlyCollection<object> _unfolded = ["folders"];
-    WatchtowerReport? _report;
+    (DateTime Day, WatchtowerReport Report)? _report;
+    // What the list was last made from: see Contents.
+    object[] _contents = [];
 
     public VaultViewModel(AppModel app)
     {
@@ -366,7 +368,8 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
 
     void Reload()
     {
-        if (_accountId is not null && _app.Sources.All(source => source.Account.Id != _accountId)) _accountId = null;
+        var closed = _accountId is not null && _app.Sources.All(source => source.Account.Id != _accountId);
+        if (closed) _accountId = null;
 
         // With every vault closed, what was searched for and the folder looked at go too: both name its contents.
         if (_app.Sources.Count == 0)
@@ -376,13 +379,38 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
             _filter = new VaultFilter.AllItems();
             _selectedSend = null;
         }
+        else if (!closed && Contents().SequenceEqual(_contents, ReferenceEqualityComparer.Instance))
+        {
+            // A sync comes here when it starts and when it ends, and mostly it finds nothing new: only its state is drawn
+            // again. Cards run out and passwords grow old without a change, though.
+            if (_report?.Day != Today) _report = null;
+            Touch();
+            return;
+        }
 
         InvalidateScope();
         ApplyFilter(reload: true);
     }
 
+    /// <summary>
+    /// All that the list, the sidebar and their numbers are worked out from. None of it changes once it was made: a sync
+    /// that finds something new brings new objects.
+    /// </summary>
+    IEnumerable<object> Contents()
+    {
+        yield return _app.Text.Culture;
+        foreach (var source in _app.Sources)
+        {
+            yield return source;
+            foreach (var folder in source.Folders) yield return folder;
+            foreach (var organization in source.Organizations) yield return organization;
+            foreach (var item in source.Items) yield return item;
+        }
+    }
+
     void ReplaceItems()
     {
+        _contents = [.. Contents()];
         var selection = _selection;
         var names = StringComparer.Create(_app.Text.Culture, ignoreCase: true);
         _items.ReplaceAll(_app.Sources
@@ -405,12 +433,14 @@ public sealed class VaultViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The findings of Watchtower over the accounts in view, worked out when they are first asked for.</summary>
-    public WatchtowerReport Report => _report ??= WatchtowerReport.Of(
+    public WatchtowerReport Report => (_report ??= (Today, WatchtowerReport.Of(
         _items.Where(item => AccountId is null || item.AccountId == AccountId),
         _app.Services.Time.GetUtcNow(),
         _app.Breaches,
         _app.TwoFactorSites,
-        StringComparer.Create(_app.Text.Culture, ignoreCase: true));
+        StringComparer.Create(_app.Text.Culture, ignoreCase: true)))).Report;
+
+    DateTime Today => _app.Services.Time.GetUtcNow().UtcDateTime.Date;
 
     void OnWatchtowerChanged()
     {
