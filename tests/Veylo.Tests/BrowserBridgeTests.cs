@@ -676,11 +676,158 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.Equal(2, listed.Accounts!.Count);
 
         var save = Request(BrowserCommands.Pending, listed.Rows![0].Id, "https://shop.test/") with { Field = "save" };
-        Assert.False((await app.Browser.HandleAsync(save with { Account = "nobody" })).Ok);
+        var unknown = await app.Browser.HandleAsync(save with { Account = "nobody" });
+        Assert.Equal(BridgeCodes.SaveAccount, unknown.Code);
+        Assert.Single(app.Browser.PendingSaves);
         Assert.True((await app.Browser.HandleAsync(save with { Account = "two" })).Ok);
         Assert.Single(second.Created);
         Assert.Empty(_source.Created);
     });
+
+    [Fact]
+    public void With_one_account_a_save_names_none() => UiThread.Run(async () =>
+    {
+        await Ask(Submit("made-up-new", url: "https://shop.test/"));
+        var listed = await Ask(Request(BrowserCommands.Pending, url: "https://shop.test/"));
+
+        Assert.Null(Assert.Single(listed.Rows!).Account);
+        Assert.Null(listed.Accounts);
+        Assert.True(listed.CanChooseFolder);
+        Assert.True(listed.CanReportShown);
+        Assert.Equal("one", Assert.Single(_app.Browser.PendingSaves).AccountId);
+    });
+
+    [Fact]
+    public void A_login_asked_about_on_its_page_goes_on_waiting() => UiThread.Run(async () =>
+    {
+        var shown = await Waiting(field: "shown");
+        Assert.False(Assert.Single(_app.Browser.PendingSaves).IsOnPage);
+        var changes = 0;
+        _app.Browser.PendingSavesChanged += () => changes++;
+
+        Assert.Equal("shown", (await Ask(shown)).Value);
+        Assert.Equal("shown", (await Ask(shown)).Value);
+
+        Assert.True(Assert.Single(_app.Browser.PendingSaves).IsOnPage);
+        Assert.Equal(1, changes);
+        Assert.Empty(_source.Created);
+        Assert.False((await Ask(shown with { Url = "https://other.test/" })).Ok);
+    });
+
+    [Fact]
+    public void Folder_names_are_told_only_after_an_approval() => UiThread.Run(async () =>
+    {
+        _source.Folders = [new Grouping("f2", "Work"), new Grouping("f1", "home")];
+        var folders = await Waiting(field: "folders");
+
+        _allow = false;
+        var refused = await Ask(folders);
+        Assert.False(refused.Ok);
+        Assert.Null(refused.Rows);
+
+        _allow = true;
+        var told = await Ask(folders);
+        Assert.Equal([("f1", "home"), ("f2", "Work")], told.Rows!.Select(row => (row.Id, row.Name)));
+        Assert.Equal(2, _asked.Count);
+        Assert.Equal("show the folder names of alex@example.com", _asked[^1].Action);
+        Assert.Single(_app.Browser.PendingSaves);
+    });
+
+    [Fact]
+    public void Without_folders_there_is_nothing_to_ask_about() => UiThread.Run(async () =>
+    {
+        var none = await Ask(await Waiting(field: "folders"));
+        Assert.True(none.Ok);
+        Assert.Empty(none.Rows!);
+        Assert.Empty(_asked);
+    });
+
+    [Fact]
+    public void Folder_names_are_not_told_once_the_login_was_answered() => UiThread.Run(async () =>
+    {
+        // An app whose question waits.
+        _source.Folders = [new Grouping("f1", "Home")];
+        await using var app = new AppModel(new AppServices { Time = _clock, DemoSources = [_source] });
+        app.Start();
+        app.SetBrowserEnabled(true);
+        await app.Browser.HandleAsync(Submit("made-up-new", url: "https://shop.test/"));
+        var id = Assert.Single(app.Browser.PendingSaves).Id;
+
+        var folders = app.Browser.HandleAsync(
+            Request(BrowserCommands.Pending, id, "https://shop.test/") with { Field = "folders" });
+        await app.Browser.AnswerSaveAsync(id, save: false);
+        app.Approval!.Allow();
+
+        var reply = await folders;
+        Assert.False(reply.Ok);
+        Assert.Null(reply.Rows);
+    });
+
+    [Fact]
+    public void A_new_login_goes_to_the_folder_picked_on_the_card() => UiThread.Run(async () =>
+    {
+        _source.Folders = [new Grouping("f1", "Home")];
+        var save = await Waiting(field: "save");
+
+        // Deleted since the list was opened: the card asks again, and the login is not lost.
+        var gone = await Ask(save with { Folder = "deleted" });
+        Assert.Equal(BridgeCodes.SaveFolder, gone.Code);
+        Assert.Empty(_source.Created);
+        Assert.Single(_app.Browser.PendingSaves);
+
+        Assert.True((await Ask(save with { Folder = "f1" })).Ok);
+        Assert.Equal(new FolderChoice("f1"), Assert.Single(_source.Created).Edit.Folder);
+        Assert.Empty(_asked);
+    });
+
+    [Fact]
+    public void The_folder_is_one_of_the_account_picked_on_the_card() => UiThread.Run(async () =>
+    {
+        _source.Folders = [new Grouping("f1", "Home")];
+        var second = new FakeVaultSource("two", "work@example.com") { Folders = [new Grouping("f2", "Team")] };
+        await using var app = Model(_source, second);
+        await app.Browser.HandleAsync(Submit("made-up-new", url: "https://shop.test/"));
+        var request = Request(BrowserCommands.Pending, app.Browser.PendingSaves[0].Id, "https://shop.test/") with
+        {
+            Account = "two",
+        };
+
+        var told = await app.Browser.HandleAsync(request with { Field = "folders" });
+        Assert.Equal("Team", Assert.Single(told.Rows!).Name);
+        Assert.Equal("show the folder names of work@example.com", _asked[^1].Action);
+
+        var save = request with { Field = "save" };
+        Assert.Equal(BridgeCodes.SaveFolder, (await app.Browser.HandleAsync(save with { Folder = "f1" })).Code);
+        Assert.True((await app.Browser.HandleAsync(save with { Folder = "f2" })).Ok);
+        Assert.Equal(new FolderChoice("f2"), Assert.Single(second.Created).Edit.Folder);
+        Assert.Empty(_source.Created);
+    });
+
+    [Theory]
+    [InlineData("folders", null, null)]
+    [InlineData("save", "one", null)]
+    [InlineData("save", null, "f1")]
+    public void An_update_stays_where_the_login_is(string field, string? account, string? folder) => UiThread.Run(async () =>
+    {
+        _source.Folders = [new Grouping("f1", "Home")];
+        await Ask(Submit("made-up-two"));
+        var id = Assert.Single(_app.Browser.PendingSaves).Id;
+
+        var reply = await Ask(
+            Request(BrowserCommands.Pending, id) with { Field = field, Account = account, Folder = folder });
+
+        Assert.Equal(BridgeCodes.SaveAccount, reply.Code);
+        Assert.Empty(_asked);
+        Assert.Empty(_source.Updated);
+        Assert.Single(_app.Browser.PendingSaves);
+    });
+
+    // A new login of shop.test that waits, and the request of its card about it.
+    async Task<BridgeRequest> Waiting(string field)
+    {
+        await Ask(Submit("made-up-new", url: "https://shop.test/"));
+        return Request(BrowserCommands.Pending, _app.Browser.PendingSaves[^1].Id, "https://shop.test/") with { Field = field };
+    }
 
     [Fact]
     public void Clearing_takes_back_approvals_and_what_waits() => UiThread.Run(async () =>

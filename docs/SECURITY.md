@@ -60,7 +60,7 @@ Veylo does not protect you against malware that runs under your Windows account.
 - The DPAPI seal of the settings, accounts and vault files opens for such a program. It can then read what is listed under "Readable after locking". The vault file and the refresh token stay sealed until you unlock; a program that waits for that can read them from memory.
 - A PIN that survives a restart can be attacked: the program can unseal the DPAPI secret, or reset the count of wrong tries.
 - Veylo asks Windows to sign the same challenge when unlocking an enrolled account. Treat the signature as secret. Only approve prompts you initiated. Disabling Hello or signing out removes the local enrollment and requests deletion of the Windows credential. If the file is unreadable or Windows cannot remove the credential, an unused credential may remain on the device.
-- With the browser connection on, a program can start `Veylo.BrowserHost.exe` itself. Without any question in the app it can then list the names and user names of the logins for any site, see the emails of unlocked accounts, get generated passwords, change the generator settings within their limits, and queue and save a **new** login. It cannot get a saved password or code, or change an existing password, without your approval.
+- With the browser connection on, a program can start `Veylo.BrowserHost.exe` itself. Without any question in the app it can then list the names and user names of the logins for any site, see the emails of unlocked accounts, get generated passwords, change the generator settings within their limits, and queue and save a **new** login. It cannot get a saved password or code, the names of your folders, or change an existing password, without your approval.
 - The name of the browser in an approval comes from the program that started the host. A program can pretend to be your browser and use an approval that browser still holds.
 
 ### Updates
@@ -77,7 +77,7 @@ Veylo does not protect you against malware that runs under your Windows account.
 - A login matches the subdomains of its site only while one owner has them, by the Public Suffix List: one saved for `duckdns.org` or `github.io` is not offered on names that others registered below it. The list is part of the program and is as old as the release. **Regular expression** websites are compared as written.
 - The extension does nothing in a sandboxed frame, whatever address it shows.
 - While an approval is remembered, the page's own menu is the only thing between a site and a fill. A page can cover or move things around that menu (clickjacking). It cannot read the menu or press its buttons, and key presses that its scripts make up are ignored.
-- A login saved from the page's card is written when you press Save there; the app does not ask again. Replacing a password does ask.
+- A login saved from the page's card is written when you press Save there, to the account and folder chosen on the card; the app does not ask again. Replacing a password does ask, and so does showing the names of the folders on the card.
 
 ### In the app
 

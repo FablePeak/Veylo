@@ -112,6 +112,11 @@
     "savedTo": "Đã lưu vào $1.",
     "toAccount": "Lưu vào $1",
     "chooseAccount": "Lưu vào tài khoản",
+    "folder": "Thư mục: $1",
+    "noFolder": "Không có thư mục",
+    "chooseFolder": "Lưu vào thư mục",
+    "folderUnavailable": "Thư mục này không còn nữa. Hãy chọn thư mục khác.",
+    "accountUnavailable": "Tài khoản này hiện không dùng được. Hãy mở khoá hoặc chọn tài khoản khác.",
     "updated": "Đã cập nhật mật khẩu."
   }
 }

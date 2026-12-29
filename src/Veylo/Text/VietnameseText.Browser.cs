@@ -12,6 +12,7 @@ public sealed partial class VietnameseText
     public override string BrowserNothingToSave => "Không có gì để lưu.";
     public override string BrowserAlreadyAnswered => "Đã trả lời trong Veylo.";
     public override string BrowserChooseAccount => "Hãy chọn một tài khoản đã mở khoá.";
+    public override string BrowserChooseFolder => "Hãy chọn thư mục khác.";
     public override string BrowserCouldNotSave => "Không lưu được. Mục này vẫn đang chờ trong Veylo.";
     public override string BrowserNotForSite(string name, string host) => $"“{name}” không dành cho {host}.";
     public override string BrowserSignsInWith(string name, string provider) => $"“{name}” đăng nhập bằng {provider}: hãy dùng nút đó trên trang.";
@@ -37,6 +38,7 @@ public sealed partial class VietnameseText
     public override string BrowserUnencrypted(string action) =>
         $"{action}, qua http:// không mã hoá, nơi người khác trên mạng có thể đọc được";
     public override string BrowserUpdatePassword(string name, string host) => $"cập nhật mật khẩu của “{name}” từ {host}";
+    public override string BrowserShowFolders(string account) => $"hiện tên các thư mục của {account}";
     public override string Allow => "Cho phép";
 
     public override string LoginsToSave(int count) => $"{count} đăng nhập chờ lưu";

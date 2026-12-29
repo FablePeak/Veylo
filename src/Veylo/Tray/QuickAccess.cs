@@ -58,8 +58,7 @@ public sealed class QuickAccess : IDisposable
     bool _wasHidden;
     bool _asking;
 
-    // The logins a notification was shown for.
-    readonly HashSet<string> _notified = [with(StringComparer.Ordinal)];
+    readonly SaveNotices _saveNotices;
     bool _listening;
     readonly SynchronizationContext? _ui = SynchronizationContext.Current;
 
@@ -70,6 +69,10 @@ public sealed class QuickAccess : IDisposable
         _main = main;
         _quit = quit;
         _foreground = foreground;
+        _saveNotices = new SaveNotices(
+            app.Services.Time,
+            (save, withdrawn) => QuietlyAsync(() => NotifyAsync(application.Platform.Notifications, save, withdrawn)),
+            CloseNotification);
         app.ShowRequested += ShowMain;
         app.PaletteRequested += OpenPalette;
         app.PropertyChanged += OnAppChanged;
@@ -193,29 +196,18 @@ public sealed class QuickAccess : IDisposable
 
     void OnSavesChanged()
     {
-        var service = _application.Platform.Notifications;
-        if (!service.IsSupported) return;
-        var waiting = _app.Browser.PendingSaves.ToDictionary(save => save.Id, StringComparer.Ordinal);
-        foreach (var answered in _notified.Where(id => !waiting.ContainsKey(id)).ToList())
-        {
-            _notified.Remove(answered);
-            CloseNotification(answered);
-        }
-
-        foreach (var (id, save) in waiting)
-        {
-            if (_notified.Add(id)) _ = QuietlyAsync(() => NotifyAsync(service, save));
-        }
+        if (_application.Platform.Notifications.IsSupported) _saveNotices.Follow(_app.Browser.PendingSaves);
     }
 
     // Names only: a notification can be read over a shoulder and stays in the list of Windows.
-    async Task NotifyAsync(NotificationService service, PendingLoginSave save)
+    async Task NotifyAsync(NotificationService service, PendingLoginSave save, CancellationToken withdrawn)
     {
         if (await service.GetPermissionAsync() == NotificationPermission.NotDetermined)
         {
             await service.RequestPermissionAsync();
         }
 
+        if (withdrawn.IsCancellationRequested) return;
         var text = _app.Text;
         var request = new NotificationRequest
         {
@@ -436,7 +428,7 @@ public sealed class QuickAccess : IDisposable
         _app.Browser.PendingSavesChanged -= OnSavesChanged;
         _application.Platform.Notifications.Activated -= OnNotification;
         // Nobody is left to answer them.
-        foreach (var id in _notified) CloseNotification(id);
+        _saveNotices.Follow([]);
         _app.Services.NotificationSupport?.Dispose();
         _main.ClosingRequested -= OnMainClosing;
         foreach (var (_, registration) in _hotKeys.Values) registration?.Dispose();

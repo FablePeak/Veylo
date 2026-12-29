@@ -6,7 +6,7 @@ Add an entry here whenever a package or a file from someone else is added. Every
 
 ## Triwarden
 
-Veylo's vault logic, cryptography and features are a port to C# of Triwarden, commit `cbe3750ac4b1b4ee2fb28f27f56993a8fe053a61`. <https://github.com/sinhong2011/triwarden>. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
+Veylo's vault logic, cryptography and features are a port to C# of Triwarden, commit `cbe3750ac4b1b4ee2fb28f27f56993a8fe053a61`, with changes up to `e392142b` taken over since. <https://github.com/sinhong2011/triwarden>. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
 
 ## Bitwarden sdk-internal test vectors
 
@@ -24,7 +24,7 @@ This Source Code Form is subject to the terms of the Mozilla Public License, v. 
 
 ## Triwarden's browser extension
 
-`extension/` is the WebExtension of Triwarden at the commit named above, adapted: renamed, with Veylo's own mark, keys and host name, English and Vietnamese, and without the Safari build. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
+`extension/` is the WebExtension of Triwarden at the commits named above, adapted: renamed, with Veylo's own mark, keys and host name, English and Vietnamese, and without the Safari build. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
 
 ## Solid and WXT
 

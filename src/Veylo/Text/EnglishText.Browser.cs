@@ -12,6 +12,7 @@ public sealed partial class EnglishText
     public override string BrowserNothingToSave => "Nothing to save.";
     public override string BrowserAlreadyAnswered => "Already answered in Veylo.";
     public override string BrowserChooseAccount => "Choose an unlocked account.";
+    public override string BrowserChooseFolder => "Choose another folder.";
     public override string BrowserCouldNotSave => "Couldn't save it. It's still waiting in Veylo.";
     public override string BrowserNotForSite(string name, string host) => $"“{name}” isn't for {host}.";
     public override string BrowserSignsInWith(string name, string provider) => $"“{name}” signs in with {provider}: use that button on the page.";
@@ -37,6 +38,7 @@ public sealed partial class EnglishText
     public override string BrowserUnencrypted(string action) =>
         $"{action}, over http:// without encryption, where others on the network could read it";
     public override string BrowserUpdatePassword(string name, string host) => $"update the password of “{name}” from {host}";
+    public override string BrowserShowFolders(string account) => $"show the folder names of {account}";
     public override string Allow => "Allow";
 
     public override string LoginsToSave(int count) => count == 1 ? "1 login to save" : $"{count} logins to save";

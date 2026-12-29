@@ -14,6 +14,7 @@ public abstract partial class AppText
     public abstract string BrowserNothingToSave { get; }
     public abstract string BrowserAlreadyAnswered { get; }
     public abstract string BrowserChooseAccount { get; }
+    public abstract string BrowserChooseFolder { get; }
     public abstract string BrowserCouldNotSave { get; }
     public abstract string BrowserNotForSite(string name, string host);
     public abstract string BrowserSignsInWith(string name, string provider);
@@ -36,6 +37,7 @@ public abstract partial class AppText
     /// <summary>Added to one of the actions above when the page came over plain http.</summary>
     public abstract string BrowserUnencrypted(string action);
     public abstract string BrowserUpdatePassword(string name, string host);
+    public abstract string BrowserShowFolders(string account);
     public abstract string Allow { get; }
 
     // Logins waiting to be saved

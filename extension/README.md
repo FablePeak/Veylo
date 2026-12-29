@@ -53,6 +53,16 @@ field then counts when the page marks it `autocomplete="username"`, and an email
 address says that it signs in. Only the username is filled there; the password and the one-time code wait for the step
 that asks for the password.
 
+## Saving a login
+
+After a login is submitted, a card on the page asks whether to save it. For a new login it offers the folders of the
+account, once their names are allowed in the app, and with several accounts the account as well. An update stays where
+the login is. The card tells the app when it is on the screen; the app shows its own notification only for a login that
+no card has asked about after three seconds.
+
+The app is updated separately from the extension. Its answer says what it can do (`canChooseFolder`,
+`canReportShown`), and with an older app the card leaves these things out.
+
 ## Localization
 
 The strings are in `locales/` (`en` is the source of truth, `vi` has the same keys). The extension follows the

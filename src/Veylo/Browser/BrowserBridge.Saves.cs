@@ -1,4 +1,5 @@
 using Veylo.Bridge;
+using Veylo.Services;
 using Veylo.Vault;
 
 namespace Veylo.Browser;
@@ -86,11 +87,9 @@ public sealed partial class BrowserBridge
         var key = PendingLoginSave.MakeKey(host, username, provider);
         if (_declined.Contains(key + "\0" + password)) return "skipped";
 
-        // With several unlocked accounts every prompt names the one Save writes to, decided now, so that what the card
-        // says is what happens. An update stays in the login's account; a new login goes to the first one.
-        var several = _app.Sources.Count > 1;
-        var accountId = Login(update?.ExistingId)?.AccountId ?? (several ? _app.Sources[0].Account.Id : null);
-        var email = several ? _app.Sources.FirstOrDefault(source => source.Account.Id == accountId)?.Account.Email : null;
+        // Where Save writes is decided now, so that unlocking another account later does not change it. An update stays
+        // in the login's account; a new login goes to the first one. With several accounts every prompt names it.
+        var account = (Login(update?.ExistingId) is { } existing ? SourceOf(existing) : _app.Sources[0]).Account;
 
         // One entry per site and username: a retry after a typo takes the place of the first attempt. The same password
         // under another username on the site is the same attempt with the username edited, so it replaces too.
@@ -109,8 +108,8 @@ public sealed partial class BrowserBridge
             Password = password,
             ExistingId = update?.ExistingId,
             ExistingName = update?.Name,
-            AccountId = accountId,
-            AccountEmail = email,
+            AccountId = account.Id,
+            AccountEmail = _app.Accounts.Count > 1 ? account.Email : null,
             Provider = provider,
         });
         while (_pending.Count > MaxPendingSaves) _pending.RemoveAt(0);
@@ -141,10 +140,12 @@ public sealed partial class BrowserBridge
                         Provider = save.Provider?.Id(),
                     }),
                 ],
-                // With several unlocked accounts, the card can send a new login to another one.
-                Accounts = _app.Sources.Count > 1
+                // With several accounts, the card can send a new login to another one that is unlocked.
+                Accounts = _app.Accounts.Count > 1
                     ? [.. _app.Sources.Select(source => new BridgeRow { Id = source.Account.Id, Name = source.Account.Email })]
                     : null,
+                CanChooseFolder = true,
+                CanReportShown = true,
             };
         }
 
@@ -153,7 +154,26 @@ public sealed partial class BrowserBridge
             return BridgeReply.Failure(_app.Text.BrowserAlreadyAnswered);
         }
 
+        if (request.Field == "shown")
+        {
+            SetOnPage(pending);
+            return BridgeReply.Success("shown");
+        }
+
+        if (request.Field == "folders") return await FoldersAsync(pending, request);
+
         var saving = request.Field == "save";
+        // An account and a folder picked on the card: only for a new login, since an update stays where the login is.
+        if (saving && pending.IsUpdate && (request.Account ?? request.Folder) is not null) return ChooseAccount();
+        if (saving && !pending.IsUpdate)
+        {
+            if (Unlocked(request.Account ?? pending.AccountId) is not { } source) return ChooseAccount();
+            if (request.Folder is { } folder && source.Folders.All(existing => existing.Id != folder))
+            {
+                return BridgeReply.Failure(_app.Text.BrowserChooseFolder, BridgeCodes.SaveFolder);
+            }
+        }
+
         // Replacing a password from a page is approved like a fill: a script of the page could submit its own form.
         if (saving && pending.ExistingName is { } name
             && !await ApproveAsync(_app.Text.BrowserUpdatePassword(name, host), request.Browser, Login(pending.ExistingId)))
@@ -161,22 +181,49 @@ public sealed partial class BrowserBridge
             return Denied();
         }
 
-        // Another account, picked on the card: only for a new login, and only one that is unlocked now.
-        var account = _app.Sources.FirstOrDefault(source => source.Account.Id == request.Account)?.Account.Id;
-        if (saving && request.Account is not null && (account is null || pending.IsUpdate))
-        {
-            return BridgeReply.Failure(_app.Text.BrowserChooseAccount);
-        }
-
-        return await AnswerSaveAsync(id, saving, account)
+        return await AnswerSaveAsync(id, saving, request.Account, request.Folder)
             ? BridgeReply.Success("done")
             : BridgeReply.Failure(_app.Text.BrowserCouldNotSave);
     }
 
+    IVaultSource? Unlocked(string accountId) => _app.Sources.FirstOrDefault(source => source.Account.Id == accountId);
+
+    BridgeReply ChooseAccount() => BridgeReply.Failure(_app.Text.BrowserChooseAccount, BridgeCodes.SaveAccount);
+
+    void SetOnPage(PendingLoginSave pending)
+    {
+        if (pending.IsOnPage) return;
+        _pending[_pending.IndexOf(pending)] = pending with { IsOnPage = true };
+        PendingSavesChanged?.Invoke();
+    }
+
+    // The names of folders can be private, so they are told only when the list on the card is opened, and approved.
+    async Task<BridgeReply> FoldersAsync(PendingLoginSave pending, BridgeRequest request)
+    {
+        var accountId = request.Account ?? pending.AccountId;
+        if (pending.IsUpdate || Unlocked(accountId) is not { } asked) return ChooseAccount();
+        if (asked.Folders.Count == 0) return new BridgeReply { Ok = true, Rows = [] };
+        if (!await ApproveAsync(_app.Text.BrowserShowFolders(asked.Account.Email), request.Browser)) return Denied();
+
+        // Read again: the login may have been answered in the app while the approval waited.
+        if (!_pending.Exists(save => save.Id == pending.Id)) return BridgeReply.Failure(_app.Text.BrowserAlreadyAnswered);
+        if (Unlocked(accountId) is not { } source) return ChooseAccount();
+        return new BridgeReply
+        {
+            Ok = true,
+            Rows =
+            [
+                .. source.Folders.OrderBy(folder => folder.Name, VaultOrder.Names)
+                    .Select(folder => new BridgeRow { Id = folder.Id, Name = folder.Name }),
+            ],
+        };
+    }
+
     /// <summary>Saves a waiting login, or drops it with Not Now.</summary>
     /// <param name="accountId">Another unlocked account for a new login than the one the prompt named.</param>
+    /// <param name="folderId">The folder of that account for a new login.</param>
     /// <returns>False when it could not be written; it then stays in the list.</returns>
-    public async Task<bool> AnswerSaveAsync(string id, bool save, string? accountId = null)
+    public async Task<bool> AnswerSaveAsync(string id, bool save, string? accountId = null, string? folderId = null)
     {
         if (_pending.Find(waiting => waiting.Id == id) is not { } pending) return false;
         _pending.Remove(pending);
@@ -195,7 +242,9 @@ public sealed partial class BrowserBridge
             ? await TryAsync(() => SourceOf(existing).UpdateAsync(existing.Id, pending.Provider is null
                 ? new CipherEdit { Password = pending.Password }
                 : new CipherEdit { Username = pending.Username }))
-            : await TryAsync(() => CreateAsync(pending, accountId ?? pending.AccountId));
+            // Never to another account than the one that was named.
+            : Unlocked(accountId ?? pending.AccountId) is { } source
+                && await TryAsync(() => CreateAsync(source, pending, folderId));
 
         // Offline or refused: it stays in the list to try again, unless the vault locked meanwhile.
         if (!written && locks == _locks && !_pending.Exists(waiting => waiting.Key == pending.Key))
@@ -207,15 +256,15 @@ public sealed partial class BrowserBridge
         return written;
     }
 
-    Task CreateAsync(PendingLoginSave pending, string? accountId)
+    static Task CreateAsync(IVaultSource source, PendingLoginSave pending, string? folderId)
     {
-        var source = _app.Sources.FirstOrDefault(source => source.Account.Id == accountId) ?? _app.Sources[0];
         var name = pending.Host.StartsWith("www.", StringComparison.Ordinal) ? pending.Host[4..] : pending.Host;
         var edit = new CipherEdit
         {
             Name = name,
             Username = pending.Username,
             Uris = [$"{pending.Scheme}://{pending.Host}"],
+            Folder = folderId is null ? null : new FolderChoice(folderId),
         };
         // A plain custom field, so that every Bitwarden client shows it and an export keeps it.
         edit = pending.Provider is { } provider

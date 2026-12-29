@@ -33,11 +33,14 @@ public sealed record PendingLoginSave
 
     public string? ExistingName { get; init; }
 
-    /// <summary>Where Save writes. Set for an update, and with more than one unlocked account.</summary>
-    public string? AccountId { get; init; }
+    /// <summary>Where Save writes, decided when the login was submitted.</summary>
+    public required string AccountId { get; init; }
 
-    /// <summary>The account's email, with more than one unlocked: every prompt says which vault Save writes to.</summary>
+    /// <summary>The account's email, with more than one saved: every prompt says which vault Save writes to.</summary>
     public string? AccountEmail { get; init; }
+
+    /// <summary>The page's own card asks about it, so that no notification has to.</summary>
+    public bool IsOnPage { get; init; }
 
     /// <summary>Remembers a "Sign in with" instead of a password, which is then empty.</summary>
     public SignInProvider? Provider { get; init; }

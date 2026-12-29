@@ -91,7 +91,11 @@ public sealed record BridgeRequest
     /// <summary>Added by the host: the program that started it.</summary>
     public string? Browser { get; init; }
 
+    /// <summary>For <c>pending</c>: the unlocked account picked on the page's card.</summary>
     public string? Account { get; init; }
+
+    /// <summary>For <c>pending</c>, with <c>save</c>: the folder of that account; null for none.</summary>
+    public string? Folder { get; init; }
 
     public string? Provider { get; init; }
 
@@ -165,7 +169,16 @@ public sealed record BridgeReply
 
     public bool? CanSearch { get; init; }
 
+    /// <summary>For <c>pending</c>: the unlocked accounts a new login can go to.</summary>
     public IReadOnlyList<BridgeRow>? Accounts { get; init; }
+
+    // The extension is updated apart from the app. An app without these two takes "folders" and "shown" for Not Now.
+
+    /// <summary>For <c>pending</c>: the app lists the folders of an account, and saves a new login to one.</summary>
+    public bool? CanChooseFolder { get; init; }
+
+    /// <summary>For <c>pending</c>: the app wants to know when the page's card is seen.</summary>
+    public bool? CanReportShown { get; init; }
 
     public int? Length { get; init; }
 
@@ -207,6 +220,12 @@ public static class BridgeCodes
     public const string AppNotRunning = "app_not_running";
     public const string ConnectionDisabled = "connection_disabled";
     public const string VaultLocked = "vault_locked";
+
+    /// <summary>The account a login should go to is not unlocked.</summary>
+    public const string SaveAccount = "save_account";
+
+    /// <summary>The folder a login should go to is not in that account.</summary>
+    public const string SaveFolder = "save_folder";
 }
 
 [JsonSourceGenerationOptions(
