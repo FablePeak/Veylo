@@ -61,6 +61,8 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
     PaletteGenerate? _generate;
     int _selected;
     Uri? _page;
+    // The logins of that page. Typing does not change them, and finding them reads every website of the vault.
+    IReadOnlyList<VaultItem>? _pageLogins;
     // What the results on show were found by. An item's actions were not searched for.
     PaletteRank.Matcher? _matcher;
     string[] _commandWords = [];
@@ -184,6 +186,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
     public void ShowOpenPage(Uri page)
     {
         _page = page;
+        _pageLogins = null;
         _selected = 0;
         Build();
     }
@@ -196,6 +199,7 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         _generate = null;
         _generated = "";
         _page = null;
+        _pageLogins = null;
         ActionsFor = null;
         LargeType = null;
         Build();
@@ -431,7 +435,8 @@ public sealed class PaletteViewModel : ObservableObject, IDisposable
         var onSite = 0;
         if (_page is { } page && !query.HasScope)
         {
-            var logins = _app.SiteLogins(page).Where(i => matcher.Score(i) is not null).Take(SiteLimit).ToList();
+            _pageLogins ??= [.. _app.SiteLogins(page)];
+            var logins = _pageLogins.Where(i => matcher.Score(i) is not null).Take(SiteLimit).ToList();
             if (logins.Count > 0)
             {
                 sections.Add(new PaletteSection(text.LoginsFor(page.Host), [.. logins.Select(i => new PaletteEntry.Item(i))]));

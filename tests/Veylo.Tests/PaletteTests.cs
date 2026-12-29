@@ -603,6 +603,36 @@ public sealed class PaletteTests : IDisposable
     }
 
     [Fact]
+    public void The_logins_of_the_open_page_follow_what_is_typed_the_page_and_the_vault()
+    {
+        using var palette = new PaletteViewModel(Model(), fromOtherApp: true);
+        string[] OnPage() =>
+        [
+            .. palette.Sections.Where(s => s.Title.StartsWith("Logins for", StringComparison.Ordinal))
+                .SelectMany(s => s.Entries).OfType<PaletteEntry.Item>().Select(e => e.Value.Name).Order(StringComparer.Ordinal),
+        ];
+        var gitea = new Uri("https://gitea.example.test/user/login");
+        palette.ShowOpenPage(gitea);
+        Assert.Equal(["Bank", "GitHub", "Gitea"], OnPage());
+
+        palette.Query = "git";
+        Assert.Equal(["GitHub", "Gitea"], OnPage());
+        palette.Query = "bank";
+        Assert.Equal(["Bank"], OnPage());
+        palette.Query = "";
+        Assert.Equal(["Bank", "GitHub", "Gitea"], OnPage());
+
+        palette.ShowOpenPage(new Uri("https://www.elsewhere.test/"));
+        Assert.Empty(OnPage());
+
+        palette.ShowOpenPage(gitea);
+        _source.Entries.RemoveAll(item => item.Name == "Bank");
+        _source.Change();
+        palette.ShowOpenPage(gitea);
+        Assert.Equal(["GitHub", "Gitea"], OnPage());
+    }
+
+    [Fact]
     public void Matching_the_open_page_is_off_until_turned_on()
     {
         var app = Model();
