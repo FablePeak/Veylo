@@ -323,7 +323,8 @@ public sealed class CopyPageTests : IDisposable
         var target = new HeadlessStorageProvider(folder.Path).CreateTempFile("tool.exe", "earlier");
         var page = SaveAttachment(target);
 
-        page.WaitFor(() => File.Exists(target.Path + ":Zone.Identifier"));
+        // The mark exists before it is written; the toast comes after it is closed.
+        page.WaitFor(() => page.Has("toast"));
 
         Assert.Equal("made up", File.ReadAllText(target.Path));
         Assert.Contains("ZoneId=3", File.ReadAllText(target.Path + ":Zone.Identifier"));
