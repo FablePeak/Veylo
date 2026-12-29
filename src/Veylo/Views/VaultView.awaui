@@ -238,6 +238,7 @@
                                       RowKey="RowId"
                                       RowHeight="42"
                                       Overscan="0"
+                                      RecycleRows="true"
                                       HeaderHeight="32"
                                       GridLines="DataGridGridLines.None"
                                       SelectionMode="GridSelectionMode.Extended"
@@ -418,17 +419,7 @@
                 break;
             }
         }
-        return new NameCell
-        {
-            Kind = item.Kind,
-            Favorite = item.Favorite,
-            Store = store,
-            Name = item.Name,
-            Item = item,
-            Look = Look,
-            Host = item.Host ?? "",
-            Environment = environment,
-        };
+        return Cells.Name(item, store, environment, Look);
     }
 
     string ProblemText => Vault.Problem switch
@@ -719,7 +710,7 @@
         var selected = Vault.Selection;
         IReadOnlyList<VaultItem> items = selected.Any(other => other.Id == item.Id && other.AccountId == item.AccountId) ? selected : [item];
         if (e.CurrentTarget is not { } source || Actions.Blocked(items) is not null) return;
-        // Within the window and not through the system: AwAUI gives a system drag no picture.
+        // Within the window and not through the system: the rows go to folders of this window only.
         source.SetPointerCapture(e.PointerId);
         _drag.Value = new RowDrag(items, source, e.PointerId, e.Position);
     }

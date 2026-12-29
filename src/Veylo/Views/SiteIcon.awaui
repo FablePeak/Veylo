@@ -1,3 +1,4 @@
+@{ UseEffect(Follow, Host, Store, Environment); }
 @if (Store.Get(Host) is { } data)
 {
     <div class="@(Bare ? "site-icon" : Large ? "tile site large" : "tile site")" aria-hidden="true">
@@ -38,8 +39,13 @@ else
     public string Host { get; set; } = "";
     public ServerEnvironment Environment { get; set; } = null!;
 
-    protected override void OnMount()
+    /// <summary>
+    /// Runs when the icon first shows and when it is of another website: a row of the list that is used again keeps its
+    /// icon component.
+    /// </summary>
+    Action? Follow()
     {
+        StopWaiting();
         // A passing row need not add and remove a delegate from the store's
         // invocation list. Already loaded or pending icons need updates immediately.
         var needsRequest = Store.NeedsRequest(Host);
@@ -47,11 +53,12 @@ else
         {
             _generation = Store.Generation;
             _delay = clock.Schedule(TimeSpan.FromMilliseconds(180), AfterDelay);
-            return;
+            return null;
         }
 
         Watch();
         if (needsRequest) Request();
+        return null;
     }
 
     void AfterDelay()
@@ -67,6 +74,8 @@ else
 
     void Watch()
     {
+        if (_watched == Store) return;
+        if (_watched is not null) _watched.Changed -= OnIcon;
         _watched = Store;
         _watched.Changed += OnIcon;
     }

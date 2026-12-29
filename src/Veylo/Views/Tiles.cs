@@ -17,7 +17,7 @@ internal static class Tiles
     // A row that comes into view only needs a component for a live website icon.
     public static Node Item(ItemKind kind, string name, bool large, IconStore? store, string host, ServerEnvironment? environment) =>
         store is not null && host.Length > 0 && environment is not null
-            ? new SiteIcon { Key = host, Kind = kind, Name = name, Large = large, Store = store, Host = host, Environment = environment }
+            ? new SiteIcon { Kind = kind, Name = name, Large = large, Store = store, Host = host, Environment = environment }
             : Plain(kind, name, large);
 
     public static Div Plain(ItemKind kind, string name, bool large)

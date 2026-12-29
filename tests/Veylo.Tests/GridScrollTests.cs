@@ -95,6 +95,59 @@ public sealed class GridScrollTests
     }
 
     [Fact]
+    public void Scrolling_uses_the_rows_again_and_shows_what_belongs_to_the_new_items()
+    {
+        var source = new FakeVaultSource();
+        for (var i = 0; i < 300; i++)
+        {
+            source.Add(new VaultItem
+            {
+                Id = $"{i}", AccountId = source.Account.Id, Name = $"Mail {i:D3}", Host = $"site{i:D3}.test",
+                Username = $"user{i:D3}", FolderName = i % 2 == 0 ? $"Work/F{i:D3}" : null, Favorite = i % 3 == 0,
+            });
+        }
+
+        using var folder = new TemporaryFolder();
+        using var store = new IconStore(folder.Path, new byte[32], (url, _) => Task.FromResult<byte[]?>(
+            url.AbsolutePath.Contains("veylo-no-icon", StringComparison.Ordinal) ? null : IconStoreTests.Png(16)), () => true);
+        using var page = Open(source, store);
+        var scroll = page.All().Single(e => e.HasClass("aw-datagrid")).ScrollController!;
+        page.WaitFor(() => page.Rows().All(HasIcon));
+        page.Select("Mail 002");
+        // The row with the focus keeps its element. Without it every row can be used again.
+        page.ById("vault-search").Focus();
+        scroll.JumpTo(0, 42 * 50);
+        page.Settle();
+        var before = page.Rows();
+
+        scroll.JumpTo(0, 42 * 150);
+        page.Settle();
+
+        var rows = page.Rows();
+        Assert.All(rows, row => Assert.Contains(row, before));
+        Assert.All(rows, row =>
+        {
+            Assert.False(HasIcon(row)); // Not the one of the website that the row showed before.
+            var texts = PageHost.Descendants(row).Where(e => e.HasClass("aw-datagrid-cell")).Select(e => e.TextContent.Trim()).ToArray();
+            var i = int.Parse(texts[0].AsSpan(5));
+            Assert.Equal($"user{i:D3}", texts[1]);
+            Assert.Equal($"site{i:D3}.test", texts[2]);
+            Assert.Equal(i % 2 == 0 ? $"F{i:D3}" : "", texts[3]);
+            Assert.Equal(i % 3 == 0, PageHost.Descendants(row).Any(e => e.HasClass("name-star")));
+            Assert.Equal("false", row.GetAttribute("data-selected"));
+        });
+
+        page.WaitFor(() => page.Rows().All(HasIcon));
+        scroll.JumpTo(0, 0);
+        page.Settle();
+        Assert.All(page.Rows(), row => Assert.True(HasIcon(row)));
+        var selected = Assert.Single(page.Rows(), row => row.GetAttribute("data-selected") == "true");
+        Assert.StartsWith("Mail 002", selected.TextContent.Trim());
+
+        static bool HasIcon(AwAUI.UI.Element row) => PageHost.Descendants(row).Any(e => e.HasClass("site"));
+    }
+
+    [Fact]
     public void A_delayed_row_uses_an_icon_loaded_elsewhere_and_honours_cache_clears()
     {
         var source = new FakeVaultSource();

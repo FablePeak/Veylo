@@ -580,7 +580,15 @@
     .aw-datagrid-column-header[data-sortable="true"]:hover { background-color: var(--v-hover); }
     .aw-datagrid-cell { padding-inline: 10px; }
     .aw-datagrid-cell.strong { color: var(--aw-text); }
-    /* Each virtual row has a unique inline top. AwAUI 0.3.27 skips its matched-style
+    .name-cell { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; color: var(--aw-text); }
+    /* As wide as the cell, not as its text: a row used again keeps the width it had, which cut a longer name. */
+    .name-cell .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+    /* Keep the same text width without mounting an empty star slot (10 + 12 - 6 - 8). */
+    .name-cell .no-star { margin-right: 8px; }
+    .name-cell .name-star { width: 12px; height: 12px; margin: 0 -8px 0 -6px; color: var(--v-star); }
+    .folder-cell { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
+    .folder-cell > text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    /* Each virtual row has a unique inline top. AwAUI 0.3.32 skips its matched-style
        cache for container-dependent rows, leaving the reusable cell styles cached. */
     @container (width > 0px) {
         .aw-datagrid-row, .aw-datagrid-row:nth-child(even) { border-radius: 10px; background-color: transparent; transition: none; }

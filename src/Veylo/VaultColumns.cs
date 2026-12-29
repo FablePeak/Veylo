@@ -53,7 +53,7 @@ public static class VaultColumns
             Header = text.ColumnName,
             Width = DataGridLength.Star(3.4),
             MinWidth = 120,
-            CellTemplate = row => row is VaultItem item ? cell(item) : new NameCell(),
+            CellTemplate = row => row is VaultItem item ? cell(item) : new AwAUI.UI.Text(""),
             // The grid sorts by what this returns, and hands it to the comparer, never the row.
             ValueGetter = row => (row as VaultItem)?.Name,
             Comparer = names,
@@ -68,7 +68,7 @@ public static class VaultColumns
             Header = header,
             Width = width,
             MinWidth = 80,
-            CellTemplate = row => new FoundText { Item = row as VaultItem, Field = field, Look = look },
+            CellTemplate = row => Cells.Found(row as VaultItem, field, look),
             ValueGetter = row => row is VaultItem item ? field.Of(item) : "",
             Comparer = comparer,
         };
@@ -82,7 +82,7 @@ public static class VaultColumns
             Header = text.ColumnFolder,
             Width = DataGridLength.Star(2),
             MinWidth = 70,
-            CellTemplate = row => new FolderCell { Path = (row as VaultItem)?.FolderName ?? "" },
+            CellTemplate = row => Cells.Folder((row as VaultItem)?.FolderName ?? ""),
             // By the whole path, so that a folder stays beside the ones below it.
             ValueGetter = row => (row as VaultItem)?.FolderName ?? "",
             Comparer = names,
