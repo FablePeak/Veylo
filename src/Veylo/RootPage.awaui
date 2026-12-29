@@ -92,6 +92,7 @@
         App.Requested -= Handle;
         _revision?.Dispose();
         _signIn?.Dispose();
+        _unlock?.Dispose();
         _actions?.Dispose();
         _detail?.Dispose();
         _vault?.Dispose();

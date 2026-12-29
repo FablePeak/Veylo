@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AwAUI.Mvvm;
 using Veylo.State;
 using Veylo.Vault;
@@ -5,21 +6,29 @@ using Veylo.Vault;
 namespace Veylo.ViewModels;
 
 /// <summary>Opening a saved account with its master password.</summary>
-public sealed class UnlockViewModel : ObservableObject
+public sealed class UnlockViewModel : ObservableObject, IDisposable
 {
     readonly AppModel _app;
+    // Picked by hand; it stays picked for the next lock.
     string? _accountId;
+    // On the screen, only while the screen is open: another account that locks meanwhile must not take its place.
+    string? _shownId;
     bool _preferPassword;
 
-    public UnlockViewModel(AppModel app) => _app = app;
+    // Made while the page is drawn, so nothing is raised here.
+    public UnlockViewModel(AppModel app)
+    {
+        _app = app;
+        RememberShown();
+        app.PropertyChanged += OnAppChanged;
+    }
 
     public int Revision { get; private set; }
 
     public IReadOnlyList<SavedAccount> Accounts => _app.LockedAccounts;
 
     /// <summary>The account the password is for.</summary>
-    public SavedAccount? Account =>
-        Accounts.FirstOrDefault(account => account.Id == _accountId) ?? Accounts.FirstOrDefault();
+    public SavedAccount? Account => Locked(_shownId) ?? Locked(_accountId) ?? Accounts.FirstOrDefault();
 
     public string Password { get; set => Type(ref field, value); } = "";
 
@@ -43,12 +52,9 @@ public sealed class UnlockViewModel : ObservableObject
     public void Select(int index)
     {
         if (IsBusy || index < 0 || index >= Accounts.Count) return;
-        _accountId = Accounts[index].Id;
-        Password = "";
-        Pin = "";
-        Error = "";
+        _accountId = _shownId = Accounts[index].Id;
         _preferPassword = false;
-        IsConfirmingLogOut = false;
+        Clear();
         Touch();
     }
 
@@ -148,6 +154,33 @@ public sealed class UnlockViewModel : ObservableObject
 
         IsConfirmingLogOut = false;
         Touch();
+    }
+
+    public void Dispose() => _app.PropertyChanged -= OnAppChanged;
+
+    void OnAppChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AppModel.Revision)) return;
+        var open = _app.Phase is AppPhase.Locked;
+        var gone = _shownId is { } shown && _app.Accounts.All(account => account.Id != shown);
+        if (gone) _preferPassword = false;
+        // What was typed, told and asked was about one account, while the screen was open. It is emptied on opening
+        // too: a log-out can fail after the screen was left.
+        if (gone || !open || _shownId is null) Clear();
+        RememberShown();
+        if (open) Touch();
+    }
+
+    void RememberShown() => _shownId = _app.Phase is AppPhase.Locked ? Account?.Id : null;
+
+    SavedAccount? Locked(string? id) => Accounts.FirstOrDefault(account => account.Id == id);
+
+    void Clear()
+    {
+        Password = "";
+        Pin = "";
+        Error = "";
+        IsConfirmingLogOut = false;
     }
 
     // The page is drawn again on every change: a box says nothing when its text is back at what was drawn last, so a

@@ -867,6 +867,258 @@ public sealed class ProtectionPageTests : IDisposable
 
         Assert.False(page.App.IsPinEnabled(_account.Id));
     }
+
+    // Two saved accounts on the unlock screen
+
+    SavedAccount AddSecond()
+    {
+        var second = TestAccounts.Saved("second@example.com") with { AddedAt = _account.AddedAt.AddDays(1) };
+        _store.Save(second);
+        return second;
+    }
+
+    // The first account is open, and the screen asks for the second. Nobody picked it: it is the only one locked.
+    PageHost AskingForTheSecond()
+    {
+        var page = Unlocked();
+        page.App.SetAccountTimeouts(_account.Id, 1, null);
+        page.Click("unlock-other");
+        return page;
+    }
+
+    void TheFirstTimesOut(PageHost page)
+    {
+        Assert.True(page.App.IsUnlocked(_account.Id));
+        Pass(page, TimeSpan.FromSeconds(75));
+        Assert.Empty(page.App.Sources);
+    }
+
+    static void GivePin(PageHost page, SavedAccount account, string pin)
+    {
+        using var key = TestCrypto.Key();
+        Assert.True(page.App.Services.Pins!.Enable(account, pin, key, persistent: false));
+    }
+
+    static string? Chosen(PageHost page) => page.ById("unlock-account").TextContent;
+
+    static string? Typed(PageHost page, string box) => page.ById(box).GetAttribute("value");
+
+    static string[] Offered(PageHost page)
+    {
+        page.Click("unlock-account");
+        string[] names = [.. page.All().Where(e => e.Role == AwAUI.UI.Role.Option).Select(e => e.TextContent.Trim().Split(' ')[0])];
+        page.Window.TypeKey(AwAUI.Platform.PhysicalKey.Escape);
+        page.Settle();
+        return names;
+    }
+
+    [Fact]
+    public void The_unlock_screen_follows_an_account_that_locks_meanwhile()
+    {
+        var second = AddSecond();
+        var page = AskingForTheSecond();
+        Assert.Equal([second.Email], Offered(page));
+        Assert.True(page.Has("cancel-unlock"));
+
+        TheFirstTimesOut(page);
+
+        Assert.False(page.Has("cancel-unlock"));
+        Assert.Contains(second.Email, Chosen(page));
+        Assert.Equal([_account.Email, second.Email], Offered(page));
+    }
+
+    [Fact]
+    public void A_half_typed_password_stays_with_its_account_when_another_one_locks()
+    {
+        var second = AddSecond();
+        var page = AskingForTheSecond();
+        page.Type("unlock-password", SampleVault.Password[..7]);
+
+        TheFirstTimesOut(page);
+        Assert.Equal(SampleVault.Password[..7], Typed(page, "unlock-password"));
+
+        // Typing goes on where it was.
+        page.Window.TypeText(SampleVault.Password[7..]);
+        page.Settle();
+        page.Click("unlock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Vault);
+
+        Assert.Equal(second.Id, Assert.Single(page.App.Sources).Account.Id);
+    }
+
+    [Fact]
+    public void A_typed_pin_is_not_tried_on_another_account_that_locks_meanwhile()
+    {
+        var second = AddSecond();
+        var page = Unlocked();
+        GivePin(page, _account, "2580");
+        GivePin(page, second, "1379");
+        page.App.SetAccountTimeouts(_account.Id, 1, null);
+        page.Click("unlock-other");
+        page.Type("unlock-pin", "1379");
+
+        TheFirstTimesOut(page);
+        page.Click("unlock");
+        page.WaitFor(() => page.App.Phase is AppPhase.Vault || page.Text.Contains("Wrong PIN", StringComparison.Ordinal));
+
+        Assert.DoesNotContain("Wrong PIN", page.Text);
+        Assert.Equal(second.Id, Assert.Single(page.App.Sources).Account.Id);
+
+        // The first wrong try of the other one is its first.
+        page.Click("unlock-other");
+        EnterPin(page, "0000", () => page.Text.Contains("Wrong PIN. 4 tries left.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void After_a_log_out_in_Settings_the_next_account_starts_with_nothing_typed_told_or_asked()
+    {
+        var second = AddSecond();
+        var page = Open();
+        page.Type("unlock-password", "wrong");
+        page.Click("unlock");
+        page.WaitFor(() => page.Text.Contains(page.App.Text.WrongMasterPassword, StringComparison.Ordinal));
+        page.Click("log-out");
+        Assert.True(page.Has("confirm-log-out"));
+
+        page.OpenSettings(SettingsSection.Accounts);
+        page.Click(Button(page, page.App.Text.LogOutQuestion(_account.Email)));
+        page.Click("confirm-log-out");
+        page.WaitFor(() => page.App.Accounts.Count == 1);
+        page.Click("settings-done");
+
+        Assert.Contains(second.Email, Chosen(page));
+        Assert.Equal("", Typed(page, "unlock-password") ?? "");
+        Assert.DoesNotContain(page.App.Text.WrongMasterPassword, page.Text);
+        Assert.False(page.Has("confirm-log-out"));
+    }
+
+    [Fact]
+    public void After_a_log_out_on_the_screen_the_pin_box_of_the_next_account_is_empty()
+    {
+        var second = AddSecond();
+        var page = Unlocked();
+        GivePin(page, _account, "2580");
+        GivePin(page, second, "1379");
+        Lock(page);
+        page.Type("unlock-pin", "25");
+
+        page.Click("log-out");
+        page.Click("confirm-log-out");
+        page.WaitFor(() => page.App.Accounts.Count == 1);
+
+        Assert.Contains(second.Email, Chosen(page));
+        Assert.Equal("", Typed(page, "unlock-pin") ?? "");
+        Assert.False(page.Has("confirm-log-out"));
+    }
+
+    [Fact]
+    public void An_account_that_was_only_shown_is_not_the_one_the_next_lock_offers()
+    {
+        var second = AddSecond();
+        var page = AskingForTheSecond();
+        Assert.Contains(second.Email, Chosen(page));
+        page.Click("cancel-unlock");
+
+        Lock(page);
+
+        Assert.Contains(_account.Email, Chosen(page));
+    }
+
+    [Fact]
+    public void An_account_picked_by_hand_is_the_one_the_next_lock_offers()
+    {
+        var second = AddSecond();
+        var page = Open();
+        Assert.Contains(_account.Email, Chosen(page));
+        page.Pick("unlock-account", $"{second.Email} · {second.Environment.ApiUrl.Host}");
+        page.Type("unlock-password", SampleVault.Password);
+        page.Click("unlock");
+        page.WaitFor(() => page.App.IsUnlocked(second.Id));
+
+        Lock(page);
+
+        Assert.Contains(second.Email, Chosen(page));
+    }
+
+    [Theory]
+    [InlineData("cancel-unlock", null)]
+    [InlineData("add-account", "cancel-add")]
+    public void Nothing_left_on_the_unlock_screen_meets_the_account_the_next_lock_offers(string leave, string? back)
+    {
+        AddSecond();
+        var page = AskingForTheSecond();
+        page.Type("unlock-password", "half");
+        page.Click("unlock");
+        page.WaitFor(() => page.Text.Contains(page.App.Text.WrongMasterPassword, StringComparison.Ordinal));
+        page.Click("log-out");
+
+        page.Click(leave);
+        if (back is not null) page.Click(back);
+        Lock(page);
+
+        Assert.Contains(_account.Email, Chosen(page));
+        Assert.Equal("", Typed(page, "unlock-password") ?? "");
+        Assert.DoesNotContain(page.App.Text.WrongMasterPassword, page.Text);
+        Assert.False(page.Has("confirm-log-out"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_log_out_that_fails_is_told_only_while_its_screen_is_open(bool left)
+    {
+        var second = AddSecond();
+        var page = AskingForTheSecond();
+        var removing = new TaskCompletionSource();
+        _secrets.Removing = removing.Task;
+        page.Click("log-out");
+        page.Click("confirm-log-out");
+        if (left) page.Click("cancel-unlock");
+
+        removing.SetException(new IOException("made up"));
+        page.Settle();
+        if (left) Lock(page);
+
+        Assert.Contains(left ? _account.Email : second.Email, Chosen(page));
+        Assert.Equal(!left, page.Text.Contains(page.App.Text.SomethingWentWrong, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Leaving_the_unlock_screen_empties_it_at_once_and_keeps_the_choice_of_the_password() => UiThread.Run(async () =>
+    {
+        await using var app = Model();
+        app.Start();
+        using var key = TestCrypto.Key();
+        Assert.True(app.Services.Pins!.Enable(_account, "2580", key, persistent: false));
+        using var unlock = new UnlockViewModel(app);
+        unlock.SwitchMethod();
+        await unlock.UnlockAsync();
+        Assert.Equal(app.Text.EnterMasterPassword, unlock.Error);
+        unlock.Pin = "25";
+        unlock.Password = "half";
+        unlock.AskToLogOut(true);
+
+        app.Show(new AppPhase.Login());
+
+        Assert.Equal(("", "", "", false), (unlock.Password, unlock.Pin, unlock.Error, unlock.IsConfirmingLogOut));
+        app.CancelAddAccount();
+        Assert.IsType<AppPhase.Locked>(app.Phase);
+        Assert.False(unlock.UsesPin);
+    });
+
+    [Fact]
+    public void Settings_over_the_unlock_screen_keeps_what_was_typed()
+    {
+        var page = Open();
+        page.Type("unlock-password", "half");
+
+        page.OpenSettings(SettingsSection.Accounts);
+        page.App.SetReduceMotion(true);
+        page.Settle();
+        page.Click("settings-done");
+
+        Assert.Equal("half", Typed(page, "unlock-password"));
+    }
 }
 
 /// <summary>A secret store whose removals can be made to fail or to never end.</summary>
