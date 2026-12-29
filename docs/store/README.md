@@ -7,12 +7,12 @@ What the Chrome Web Store and Microsoft Edge Add-ons ask for, ready to paste. Th
 1. Build the package in `extension/`. It is the release build without the `key` in its manifest, because a store gives the extension an ID of its own:
 
    ```powershell
-   $env:VEYLO_VERSION = '0.2.6'; pnpm zip:store
+   $env:VEYLO_VERSION = '0.2.7'; pnpm zip:store
    ```
 
-   It writes `.output/veylo-extension-0.2.6-store.zip`, for both stores.
-2. Upload it to both stores as a **draft**, without submitting it. Each store then shows the extension's ID, 32 letters from a to p.
-3. Add both IDs to `StoreExtensionIds` in `src/Veylo.Bridge/NativeHost.cs`, and release Veylo. Without this, the browser refuses to let the store's extension reach the app. A browser that is already connected gets the new IDs when the new version of Veylo starts.
+   It writes `.output/veylo-extension-0.2.7-store.zip`, for both stores.
+2. Upload it to both stores as a **draft**, without submitting it. Each store then shows the extension's ID, 32 letters from a to p. In Edge it is the CRX ID under Extension overview.
+3. Add the ID to `StoreExtensionIds` in `src/Veylo.Bridge/NativeHost.cs`, and release Veylo. The one of Edge is there; the one of Chrome is not yet. Without this, the browser refuses to let the store's extension reach the app. A browser that is already connected gets the new IDs when the new version of Veylo starts.
 4. Try the published version of Veylo with `--demo` as the notes for the reviewer say.
 5. Upload the package of the same version, fill in the forms and submit.
 6. Once a store has published it, change the steps that say the extension is in no store: `AddExtensionHint` and the steps after it in Veylo's texts (English and Vietnamese), [INSTALL.md](../INSTALL.md) and [the extension's README](../../extension/README.md).
@@ -73,7 +73,7 @@ Chrome: "Test instructions". Edge: "Notes for certification". Replace the versio
 
 > The extension needs the free, open-source Veylo app for Windows 10 or 11 (64-bit). No account is needed: the app has a demo mode with made-up logins.
 >
-> 1. Download Veylo-0.2.6-win-x64.exe from https://github.com/FablePeak/Veylo/releases and start it with the argument --demo. The file is not signed, so SmartScreen may warn: choose "More info", "Run anyway".
+> 1. Download Veylo-0.2.7-win-x64.exe from https://github.com/FablePeak/Veylo/releases and start it with the argument --demo. The file is not signed, so SmartScreen may warn: choose "More info", "Run anyway".
 > 2. In Veylo, open Settings, Browser. Turn on "Allow the browser extension" and press Connect next to your browser.
 > 3. Open https://example.com. The state in Veylo changes to "Connected".
 > 4. Right-click the page: Veylo, "Copy username". Choose a login and allow it in the Veylo window. The username is on the clipboard.

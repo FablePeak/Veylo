@@ -44,8 +44,11 @@ public static class NativeHost
     public const string ChromeExtensionId = "dadkddpagjdhamdmfgcibobbkgeijfaa";
 
     /// <summary>The IDs the stores gave the extension: each store signs it with a key of its own.</summary>
-    // TODO: the IDs of the Chrome Web Store and Microsoft Edge Add-ons, see docs/store/README.md.
-    public static IReadOnlyList<string> StoreExtensionIds { get; } = [];
+    // TODO: the ID of the Chrome Web Store, once the extension is there; see docs/store/README.md.
+    public static IReadOnlyList<string> StoreExtensionIds { get; } =
+    [
+        "bcmebdfjjbajbojegojenboookcmjmjd", // Microsoft Edge Add-ons
+    ];
 
     /// <summary>Every extension a Chromium browser may start the host for.</summary>
     public static IReadOnlyList<string> ChromiumExtensionIds { get; } = [ChromeExtensionId, .. StoreExtensionIds];
