@@ -74,9 +74,9 @@ public sealed class BrowserPageTests : IDisposable
     static Task<BridgeReply> Fill(PageHost page, string id, string url) =>
         page.App.Browser.HandleAsync(new() { Command = BrowserCommands.Fill, Query = id, Url = url });
 
-    static Task<BridgeReply> Submit(PageHost page, string password) => page.App.Browser.HandleAsync(new()
+    static Task<BridgeReply> Submit(PageHost page, string password, string site = "shop.example") => page.App.Browser.HandleAsync(new()
     {
-        Command = BrowserCommands.Save, Url = "https://shop.example/join", Username = "new@shop.example", Password = password,
+        Command = BrowserCommands.Save, Url = $"https://{site}/join", Username = "new@shop.example", Password = password,
     });
 
     const string Edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
@@ -193,6 +193,45 @@ public sealed class BrowserPageTests : IDisposable
 
         page.WaitFor(() => !page.Has("saves-dialog"));
         Assert.Empty(_source.Created);
+    }
+
+    [Fact]
+    public void The_open_list_follows_the_logins_that_wait()
+    {
+        var page = Page();
+        string Arrives(string password, string site)
+        {
+            Answered(page, Submit(page, password, site));
+            page.Settle();
+            return page.App.Browser.PendingSaves[^1].Id;
+        }
+
+        var first = Arrives("made-up-one", "one.example");
+        var second = Arrives("made-up-two", "two.example");
+        page.Click("pending-saves");
+        Assert.True(page.Has($"save-{first}"));
+        Assert.True(page.Has($"save-{second}"));
+
+        page.Click($"save-{first}");
+        page.WaitFor(() => _source.Created.Count == 1);
+        Assert.Equal("made-up-one", _source.Created[0].Edit.Password);
+        Assert.Contains("1 login to save", page.ById("pending-saves").TextContent);
+        Assert.False(page.Has($"save-{first}"));
+        Assert.True(page.Has($"save-{second}"));
+
+        var third = Arrives("made-up-three", "three.example");
+        Assert.True(page.Has($"save-{third}"));
+
+        // Another password for the same login takes the place of the one before: as many wait as before.
+        var again = Arrives("made-up-four", "three.example");
+        Assert.False(page.Has($"save-{third}"));
+        Assert.True(page.Has($"save-{again}"));
+
+        page.Click($"save-{second}");
+        page.WaitFor(() => _source.Created.Count == 2);
+        Assert.Equal("made-up-two", _source.Created[1].Edit.Password);
+        Assert.False(page.Has($"save-{second}"));
+        Assert.True(page.Has($"save-{again}"));
     }
 
     [Fact]

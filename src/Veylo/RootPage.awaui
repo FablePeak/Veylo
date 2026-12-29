@@ -40,7 +40,7 @@
     }
     @if (App.SavesOpen && App.Phase is AppPhase.Vault)
     {
-        <PendingSavesView App="@App" T="@App.Text" />
+        <PendingSavesView App="@App" T="@App.Text" Saves="@App.Browser.PendingSaves.ToList()" />
     }
     @if (App.Approval is { } approval)
     {

@@ -5,7 +5,7 @@
         <div class="dialog transfer" id="saves-dialog" role="dialog" aria-modal="true" aria-label="@T.LoginsToSaveTitle" tabindex="-1" @onkeydown="OnKey">
             <text class="title">@T.LoginsToSaveTitle</text>
             <div class="editor-body">
-                @foreach (var save in App.Browser.PendingSaves.ToList())
+                @foreach (var save in Saves)
                 {
                     <div @key="save.Id" class="group pending-save">
                         <text class="notes">@save.Title(T)</text>
@@ -28,6 +28,9 @@
 @code {
     public AppModel App { get; set; } = null!;
     public AppText T { get; set; } = null!;
+
+    // A parameter and a copy: the browser's own list changes in place, which would not draw this again.
+    public IReadOnlyList<PendingLoginSave> Saves { get; set; } = [];
 
     void Answer(PendingLoginSave save, bool keep) => App.AnswerSave(save, keep);
 
