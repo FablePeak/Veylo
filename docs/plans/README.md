@@ -26,8 +26,9 @@ These are built, but not tried live.
 
 ## Not checked yet
 
-- **Locking**: on sleep and on a remote disconnect, with secondary windows open. Hiding from capture works for
-  screenshots; over remote desktop it is not tried.
+- **Locking**: on a disconnect of a remote desktop, and with secondary windows open. With only the main window open it
+  locks when the screen is locked, when the computer sleeps and when the session at the computer is disconnected.
+- **Hiding from capture**: over remote desktop. It works for screenshots.
 - **Windows**: start at sign-in, forced colors, and a screen reader read aloud. The controls of the main pages and of the
   settings have names.
 - **Mouse**: a physical mouse. Dragging a row to a folder works with simulated input. The right-click menus of the tray
