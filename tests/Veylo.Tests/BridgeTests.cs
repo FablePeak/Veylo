@@ -144,14 +144,19 @@ public sealed class NativeHostTests : IDisposable
         (JsonObject)JsonNode.Parse(NativeHost.Manifest(family, @"C:\Veylo\Veylo.BrowserHost.exe"))!;
 
     [Fact]
-    public void The_chromium_manifest_allows_our_extension_only()
+    public void The_chromium_manifest_allows_our_extensions_only()
     {
         var manifest = Manifest(BrowserFamily.Chromium);
         Assert.Equal(NativeHost.Name, (string?)manifest["name"]);
         Assert.Equal("stdio", (string?)manifest["type"]);
         Assert.Equal(@"C:\Veylo\Veylo.BrowserHost.exe", (string?)manifest["path"]);
         Assert.Equal(
-            $"chrome-extension://{NativeHost.ChromeExtensionId}/", (string?)Assert.Single((JsonArray)manifest["allowed_origins"]!));
+            NativeHost.ChromiumExtensionIds.Select(id => $"chrome-extension://{id}/"),
+            ((JsonArray)manifest["allowed_origins"]!).Select(origin => (string?)origin));
+        Assert.Contains(NativeHost.ChromeExtensionId, NativeHost.ChromiumExtensionIds);
+        Assert.Equal(NativeHost.ChromiumExtensionIds.Count, NativeHost.ChromiumExtensionIds.Distinct().Count());
+        // An ID is 32 letters from a to p. A browser ignores the whole manifest when an origin is malformed.
+        Assert.All(NativeHost.ChromiumExtensionIds, id => Assert.Matches("^[a-p]{32}$", id));
         Assert.False(manifest.ContainsKey("allowed_extensions"));
     }
 

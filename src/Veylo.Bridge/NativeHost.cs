@@ -43,6 +43,13 @@ public static class NativeHost
     /// <summary>Follows from the public <c>key</c> in <c>extension/wxt.config.ts</c>.</summary>
     public const string ChromeExtensionId = "dadkddpagjdhamdmfgcibobbkgeijfaa";
 
+    /// <summary>The IDs the stores gave the extension: each store signs it with a key of its own.</summary>
+    // TODO: the IDs of the Chrome Web Store and Microsoft Edge Add-ons, see docs/store/README.md.
+    public static IReadOnlyList<string> StoreExtensionIds { get; } = [];
+
+    /// <summary>Every extension a Chromium browser may start the host for.</summary>
+    public static IReadOnlyList<string> ChromiumExtensionIds { get; } = [ChromeExtensionId, .. StoreExtensionIds];
+
     /// <summary>The usual name of the app's file.</summary>
     public const string AppFileName = "Veylo.Desktop.exe";
 
@@ -104,7 +111,7 @@ public static class NativeHost
             else
             {
                 json.WriteStartArray("allowed_origins");
-                json.WriteStringValue($"chrome-extension://{ChromeExtensionId}/");
+                foreach (var id in ChromiumExtensionIds) json.WriteStringValue($"chrome-extension://{id}/");
             }
 
             json.WriteEndArray();

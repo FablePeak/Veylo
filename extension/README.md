@@ -23,6 +23,9 @@ pnpm compile
 `pnpm build` and `pnpm build:firefox` write an unpacked extension to `.output`; `pnpm zip` and `pnpm zip:firefox`
 write the archives. `VEYLO_VERSION` sets the version, as the GitHub workflow does.
 
+`pnpm zip:store` writes the package for the Chrome Web Store and Microsoft Edge Add-ons: the same build without the
+public key, which a store replaces with its own. [docs/store](../docs/store/README.md) says how to publish it.
+
 ## Install it
 
 1. Take the zip for your browser from a release, or build it.
