@@ -32,9 +32,35 @@ public sealed partial record SyncResponse(
     /// <exception cref="ApiException">The payload cannot be read.</exception>
     public static SyncResponse Decode(ReadOnlyMemory<byte> payload)
     {
+        var (sync, ciphers) = DecodeWithoutItems(payload);
+        return sync with { Ciphers = ReadCiphers([.. ciphers.Select(cipher => cipher.Raw)]) };
+    }
+
+    /// <summary>The same with the items cut out byte for byte: they are not read yet, and the list of them is empty.</summary>
+    /// <exception cref="ApiException">The payload cannot be read.</exception>
+    internal static (SyncResponse Sync, IReadOnlyList<(string? Id, ReadOnlyMemory<byte> Raw)> Ciphers) DecodeWithoutItems(
+        ReadOnlyMemory<byte> payload)
+    {
         try
         {
-            return WireObject.Parse(payload, Read);
+            if (SyncPayload.Split(payload) is var (others, ciphers)) return (WireObject.Parse(others, Read), ciphers);
+            // What cannot be split cannot be read either, and this says why.
+            WireObject.Parse(payload, Read);
+            throw new WireFormatException("not a vault");
+        }
+        catch (WireFormatException error)
+        {
+            throw Unreadable(error);
+        }
+    }
+
+    /// <summary>Reads items that were cut out of a payload.</summary>
+    /// <exception cref="ApiException">One of them cannot be read.</exception>
+    internal static IReadOnlyList<Cipher> ReadCiphers(IReadOnlyList<ReadOnlyMemory<byte>> ciphers)
+    {
+        try
+        {
+            return WireObject.ParseObjects(ciphers, "ciphers", Cipher.Read);
         }
         catch (WireFormatException error)
         {
@@ -45,7 +71,7 @@ public sealed partial record SyncResponse(
     internal static ApiException Unreadable(WireFormatException error) =>
         new(new ApiError.UnexpectedResponse(-1, "sync payload: " + error.Message));
 
-    internal static SyncResponse Read(WireObject json) => new(
+    private static SyncResponse Read(WireObject json) => new(
         ProfileData.Read(json.RequiredObject("profile")),
         json.RequiredObjects("ciphers", Cipher.Read),
         ReadFolders(json),

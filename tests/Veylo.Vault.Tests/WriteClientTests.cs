@@ -81,7 +81,7 @@ public class WriteClientTests
         using var client = await SignedIn(server);
 
         var sync = new JsonObject { ["ciphers"] = new JsonArray(item.DeepClone()) };
-        var raw = CipherEditor.RawCipher("item-1", Utf8(sync.ToJsonString()))!;
+        var raw = CipherEditor.RawCiphers(Utf8(sync.ToJsonString()))["item-1"];
         await client.UpdateCipherAsync("item-1", CipherEditor.UpdatedCipher(raw, new CipherEdit(), key, Now));
 
         var request = Assert.Single(server.Requests);

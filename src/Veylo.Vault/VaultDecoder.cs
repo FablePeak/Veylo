@@ -18,58 +18,32 @@ public sealed class DecodedVault : IDisposable
 
     public required Keyring Keyring { get; init; }
 
-    /// <summary>The raw sync payload; single ciphers are taken from it when an item is edited or shared.</summary>
-    public required byte[] Payload { get; init; }
-
     public required EquivalentDomains Equivalents { get; init; }
 
     public required DomainRules? DomainRules { get; init; }
 
-    /// <summary>What each decoded item was decoded from, so that the next sync skips the unchanged ones.</summary>
-    public required IReadOnlyDictionary<string, CipherFingerprint> Fingerprints { get; init; }
+    /// <summary>Every item of the payload by id, the hidden ones too. Of two with the same id, the first.</summary>
+    public required IReadOnlyDictionary<string, DecodedCipher> Ciphers { get; init; }
 
     public required IReadOnlyList<SendItem> Sends { get; init; }
 
-    /// <summary>The payload as parsed, still encrypted.</summary>
-    public required SyncResponse Sync { get; init; }
-
-    public byte[]? RawCipher(string id) => CipherEditor.RawCipher(id, Payload);
+    public required SyncResponse.ProfileData Profile { get; init; }
 
     public void Dispose() => Keyring.Dispose();
 }
 
-/// <summary>The encrypted state of a cipher and of the keys that open it.</summary>
-public sealed record CipherFingerprint(
-    string RevisionDate,
-    int Type,
-    string EncryptedName,
-    string? SealedData,
-    string? OrganizationId,
-    string? ItemKey,
-    /// <summary>The organization's key as wrapped in the profile.</summary>
-    string? OrganizationKey,
-    string? FolderId,
-    string CollectionIds,
-    string AttachmentIds,
-    bool Favorite,
-    string? DeletedDate,
-    string? ArchivedDate,
-    int? Reprompt)
-{
-    internal static CipherFingerprint? Of(SyncResponse.Cipher cipher, IReadOnlyDictionary<string, string?> organizationKeys) =>
-        cipher.RevisionDate is not { } revision
-            ? null
-            : new(
-                revision, cipher.Type, cipher.Name, cipher.Data, cipher.OrganizationId, cipher.Key,
-                cipher.OrganizationId is { } organization ? organizationKeys.GetValueOrDefault(organization) : null,
-                cipher.FolderId,
-                cipher.CollectionIds is { Count: > 0 } ids ? string.Join(',', ids) : "",
-                cipher.Attachments is { Count: > 0 } files ? string.Join(',', files.Select(attachment => attachment.Id)) : "",
-                cipher.Favorite ?? false, cipher.DeletedDate, cipher.ArchivedDate, cipher.Reprompt);
-}
+/// <summary>An item of a payload and what it was decoded to.</summary>
+/// <param name="Raw">Byte for byte as the server sent it: as long as it stays the same, it need not be read again.</param>
+/// <param name="Item">Null when its key could not be opened.</param>
+public readonly record struct DecodedCipher(ReadOnlyMemory<byte> Raw, CipherMeta Meta, VaultItem? Item);
 
-/// <summary>An item decoded before, with what it was decoded from.</summary>
-public readonly record struct DecodedItem(CipherFingerprint Fingerprint, VaultItem Item);
+/// <summary>What a write needs to know of an item, without keeping its encrypted fields a second time.</summary>
+/// <param name="ItemKey">Its own key, if it has one, as wrapped by the user's or the organization's.</param>
+public sealed record CipherMeta(int Type, bool HasFieldData, string? OrganizationId, string? ItemKey)
+{
+    internal static CipherMeta Of(SyncResponse.Cipher cipher) =>
+        new(cipher.Type, cipher.HasFieldData, cipher.OrganizationId, cipher.Key);
+}
 
 /// <summary>Turns a sync payload into what the app shows.</summary>
 public static class VaultDecoder
@@ -77,22 +51,17 @@ public static class VaultDecoder
     /// <param name="payload">The sync payload as the server sent it.</param>
     /// <param name="userKey">The account's key; it stays the caller's.</param>
     /// <param name="accountId">Stamped on every item, folder and Send.</param>
-    /// <param name="unchanged">
-    /// Items known to be the same as in the payload (after a one-item update): kept as they are instead of being
-    /// decrypted again. Reuse counts and folder names are worked out afresh either way.
+    /// <param name="previous">
+    /// The vault as it was decoded before with the same user key, if it was. An item that is byte for byte the same is
+    /// taken from it instead of being read and decrypted again. Reuse counts and folder names are worked out afresh.
     /// </param>
-    /// <param name="reusable">Items decoded before: reused when the cipher and its keys are unchanged.</param>
     /// <exception cref="ApiException">The payload cannot be read, or a V2 account fails to prove its keys.</exception>
     public static DecodedVault Decode(
-        byte[] payload,
-        SymmetricKeyPair userKey,
-        string accountId = "",
-        IReadOnlyDictionary<string, VaultItem>? unchanged = null,
-        IReadOnlyDictionary<string, DecodedItem>? reusable = null)
+        byte[] payload, SymmetricKeyPair userKey, string accountId = "", DecodedVault? previous = null)
     {
-        var sync = SyncResponse.Decode(payload);
+        var (sync, ciphers) = SyncResponse.DecodeWithoutItems(payload);
         sync.Profile.Validate(userKey);
-        return DecodeItems(payload, sync, userKey, accountId, unchanged, reusable);
+        return DecodeItems(sync, ciphers, userKey, accountId, previous);
     }
 
     /// <summary>
@@ -100,61 +69,54 @@ public static class VaultDecoder
     /// </summary>
     public static IReadOnlyList<VaultItem> EmergencyItems(byte[] payload, SymmetricKeyPair userKey)
     {
-        var sync = SyncResponse.Decode(payload);
+        var (sync, ciphers) = SyncResponse.DecodeWithoutItems(payload);
         if (sync.Profile.PrivateKey is not null || sync.Profile.AccountKeys is not null || sync.Profile.Organizations is { Count: > 0 })
         {
             throw new ApiException(new ApiError.AccountVerificationFailed());
         }
 
-        using var vault = DecodeItems(payload, sync, userKey, "", null, null);
+        using var vault = DecodeItems(sync, ciphers, userKey, "", null);
         return vault.Items;
     }
 
     private static DecodedVault DecodeItems(
-        byte[] payload,
         SyncResponse sync,
+        IReadOnlyList<(string? Id, ReadOnlyMemory<byte> Raw)> ciphers,
         SymmetricKeyPair userKey,
         string accountId,
-        IReadOnlyDictionary<string, VaultItem>? unchanged,
-        IReadOnlyDictionary<string, DecodedItem>? reusable)
+        DecodedVault? previous)
     {
         var keyring = new Keyring(userKey, sync.Profile);
-        var organizationKeys = (sync.Profile.Organizations ?? [])
-            .DistinctBy(organization => organization.Id)
-            .ToDictionary(organization => organization.Id, organization => organization.Key, StringComparer.Ordinal);
-        var hidden = 0;
-        Dictionary<string, CipherFingerprint> fingerprints = [with(capacity: sync.Ciphers.Count)];
-        var items = new List<VaultItem>(sync.Ciphers.Count);
-        // Each item is decrypted on its own, and that is most of the time of an unlock: every core takes a part.
-        var decoded = new (VaultItem? Item, CipherFingerprint? Fingerprint)[sync.Ciphers.Count];
-        ForEach(decoded.Length, index => decoded[index] = Decoded(sync.Ciphers[index]));
+        var decoded = new DecodedCipher[ciphers.Count];
+        // An item that is kept has its own key opened only when that is asked for: opening it for every item would be
+        // most of the work after an edit of one.
+        List<int> changed = [];
+        var sameKeys = previous is null ? [] : OrganizationsWithTheSameKey(previous.Profile, sync.Profile, keyring);
+        HashSet<string> seen = [with(StringComparer.Ordinal)];
         for (var index = 0; index < decoded.Length; index++)
         {
-            var (item, fingerprint) = decoded[index];
-            if (fingerprint is not null) fingerprints[sync.Ciphers[index].Id] = fingerprint;
-            if (item is not null) items.Add(item);
-            else hidden++;
-        }
-
-        (VaultItem? Item, CipherFingerprint? Fingerprint) Decoded(SyncResponse.Cipher cipher)
-        {
-            var fingerprint = CipherFingerprint.Of(cipher, organizationKeys);
-            // The own key of an item that is kept opened when it was decoded. Opening it again for every item would be
-            // most of the work after an edit of one; the keyring opens it when it is asked for.
-            var hasOwner = keyring.HasOwner(cipher);
-            if (unchanged?.GetValueOrDefault(cipher.Id) is { } kept) return (kept, hasOwner ? fingerprint : null);
-            if (hasOwner && fingerprint is not null && reusable is not null
-                && reusable.TryGetValue(cipher.Id, out var cached) && cached.Fingerprint == fingerprint)
+            var (id, raw) = ciphers[index];
+            if (previous is not null && id is not null && seen.Add(id)
+                && previous.Ciphers.TryGetValue(id, out var before) && before.Item is not null
+                && (before.Meta.OrganizationId is not { } organization || sameKeys.Contains(organization))
+                && before.Raw.Span.SequenceEqual(raw.Span))
             {
-                return (cached.Item, fingerprint);
+                decoded[index] = before with { Raw = raw };
             }
-
-            return keyring.Key(cipher) is { } key ? (Item(cipher, key, accountId), fingerprint) : (null, null);
+            else
+            {
+                changed.Add(index);
+            }
         }
 
-        // Every use of VaultOrder.Names makes a comparer: it is asked once, not for each comparison.
-        var names = VaultOrder.Names;
-        items.Sort((one, other) => names.Compare(one.Name, other.Name));
+        // Each item is decrypted on its own, and that is most of the time of an unlock: every core takes a part.
+        var read = SyncResponse.ReadCiphers([.. changed.Select(index => ciphers[index].Raw)]);
+        ForEach(changed.Count, at =>
+        {
+            var cipher = read[at];
+            decoded[changed[at]] = new DecodedCipher(
+                ciphers[changed[at]].Raw, CipherMeta.Of(cipher), keyring.Key(cipher) is { } key ? Item(cipher, key, accountId) : null);
+        });
 
         var folders = (sync.Folders ?? [])
             .Select(folder => Open(folder.Name, userKey) is { } name
@@ -165,38 +127,84 @@ public static class VaultDecoder
             .ToList();
         var folderNames = folders.DistinctBy(folder => folder.Id).ToDictionary(folder => folder.Id, folder => folder.Name, StringComparer.Ordinal);
         Dictionary<string, int> passwords = [with(StringComparer.Ordinal)];
-        foreach (var item in items)
+        foreach (var cipher in decoded)
         {
-            if (!item.IsDeleted && item.Password is { } password)
+            if (cipher.Item is { IsDeleted: false, Password: { } password })
                 passwords[password] = passwords.GetValueOrDefault(password) + 1;
         }
-        for (var index = 0; index < items.Count; index++)
+
+        List<VaultItem> items = [with(capacity: decoded.Length)];
+        Dictionary<string, DecodedCipher> byId = [with(capacity: decoded.Length, comparer: StringComparer.Ordinal)];
+        for (var index = 0; index < decoded.Length; index++)
         {
-            var item = items[index];
-            var reuse = item.Password is { } password ? passwords.GetValueOrDefault(password, 1) - 1 : item.ReuseCount;
-            var folderName = item.FolderId is { } folder ? folderNames.GetValueOrDefault(folder) : null;
-            // A new object only for an item that changed, so that the others stay the ones the views already hold.
-            if (reuse != item.ReuseCount || folderName != item.FolderName)
+            if (decoded[index].Item is { } item)
             {
-                items[index] = item with { ReuseCount = reuse, FolderName = folderName };
+                var reuse = item.Password is { } password ? passwords.GetValueOrDefault(password, 1) - 1 : item.ReuseCount;
+                var folderName = item.FolderId is { } folder ? folderNames.GetValueOrDefault(folder) : null;
+                // A new object only for an item that changed, so that the others stay the ones the views already hold.
+                if (reuse != item.ReuseCount || folderName != item.FolderName)
+                {
+                    decoded[index] = decoded[index] with { Item = item = item with { ReuseCount = reuse, FolderName = folderName } };
+                }
+
+                items.Add(item);
             }
+
+            if (ciphers[index].Id is { } id) byId.TryAdd(id, decoded[index]);
         }
 
         var rules = sync.Domains is { } domains ? DomainRules.From(domains) : null;
         return new DecodedVault
         {
-            Items = items,
+            Items = Sorted(items, previous?.Items ?? []),
             Folders = folders,
             Organizations = Organizations(sync, keyring, accountId),
-            HiddenCount = hidden,
+            HiddenCount = decoded.Length - items.Count,
             Keyring = keyring,
-            Payload = payload,
             Equivalents = EquivalentDomains.From(rules),
             DomainRules = rules,
-            Fingerprints = fingerprints,
+            Ciphers = byId,
             Sends = Sends(sync.Sends ?? [], userKey, accountId),
-            Sync = sync,
+            Profile = sync.Profile,
         };
+    }
+
+    /// <summary>The organizations whose key was the same before: it still opens what it opened then.</summary>
+    private static HashSet<string> OrganizationsWithTheSameKey(
+        SyncResponse.ProfileData before, SyncResponse.ProfileData now, Keyring keyring) =>
+        [
+            .. (now.Organizations ?? [])
+                .Where(organization => keyring.HasKey(organization.Id)
+                    && (before.Organizations ?? []).Any(other => other.Id == organization.Id && other.Key == organization.Key))
+                .Select(organization => organization.Id),
+        ];
+
+    /// <summary>
+    /// By name, and by id where names are the same: so an item that is edited stays where it is among its namesakes.
+    /// </summary>
+    /// <param name="before">The items as they were sorted before. The few that are new are put between them.</param>
+    private static List<VaultItem> Sorted(List<VaultItem> items, IReadOnlyList<VaultItem> before)
+    {
+        // Every use of VaultOrder.Names makes a comparer: it is asked once, not for each comparison.
+        var names = VaultOrder.Names;
+        var order = Comparer<VaultItem>.Create((one, other) =>
+            names.Compare(one.Name, other.Name) is var byName and not 0 ? byName : string.CompareOrdinal(one.Id, other.Id));
+
+        HashSet<VaultItem> added = [with(comparer: ReferenceEqualityComparer.Instance), .. items];
+        List<VaultItem> sorted = [with(capacity: items.Count), .. before.Where(added.Remove)];
+        if (added.Count > 32)
+        {
+            items.Sort(order);
+            return items;
+        }
+
+        foreach (var item in added)
+        {
+            var at = sorted.BinarySearch(item, order);
+            sorted.Insert(at < 0 ? ~at : at, item);
+        }
+
+        return sorted;
     }
 
     /// <summary>Runs the work for every index, on several threads when there is much of it.</summary>

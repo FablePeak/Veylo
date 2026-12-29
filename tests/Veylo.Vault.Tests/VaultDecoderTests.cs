@@ -77,12 +77,11 @@ public class VaultDecoderTests
         Assert.Equal(count / 3, vault.HiddenCount);
         Assert.Equal(opened.Select(index => ($"c{index}", $"Item {index}", (string?)$"password-{index / 2}")),
             vault.Items.Select(item => (item.Id, item.Name, item.Password)));
-        Assert.Equal(opened.Select(index => $"c{index}").Order(), vault.Fingerprints.Keys.Order());
+        Assert.Equal(count, vault.Ciphers.Count);
 
         // The next sync keeps every item that did not change.
-        var reusable = vault.Items.ToDictionary(item => item.Id, item => new DecodedItem(vault.Fingerprints[item.Id], item));
         ciphers[0]["name"] = Enc("Item 0 renamed", key);
-        using var next = VaultDecoder.Decode(SampleVault.Payload(key, ciphers.Select(cipher => (JsonObject)cipher.DeepClone())), key, "", null, reusable);
+        using var next = VaultDecoder.Decode(SampleVault.Payload(key, ciphers.Select(cipher => (JsonObject)cipher.DeepClone())), key, "", vault);
         Assert.Equal("Item 0 renamed", next.Items[0].Name);
         Assert.All(vault.Items.Zip(next.Items).Skip(1), pair => Assert.Same(pair.First, pair.Second));
     }
@@ -210,22 +209,108 @@ public class VaultDecoderTests
         var first = SampleVault.Login(key, "a", "A");
         var second = SampleVault.Login(key, "b", "B", "changes");
         using var before = VaultDecoder.Decode(SampleVault.Payload(key, [first, second]), key);
-        var reusable = before.Items.ToDictionary(item => item.Id, item => new DecodedItem(before.Fingerprints[item.Id], item));
 
         var changed = SampleVault.Login(key, "b", "B renamed", "changes");
         changed["revisionDate"] = "2026-12-02T00:00:00Z";
         using var after = VaultDecoder.Decode(
-            SampleVault.Payload(key, [(JsonObject)first.DeepClone(), changed]), key, reusable: reusable);
+            SampleVault.Payload(key, [(JsonObject)first.DeepClone(), changed]), key, previous: before);
 
         Assert.Same(before.Items[0], after.Items[0]);
         Assert.NotSame(before.Items[1], after.Items[1]);
         Assert.Equal("B renamed", after.Items[1].Name);
     }
 
+    /// <summary>What of a vault can differ between one that was built on the one before and one decoded afresh.</summary>
+    private static IEnumerable<object?> Shown(DecodedVault vault) =>
+    [
+        vault.HiddenCount, .. vault.Folders.Select(folder => folder.Name),
+        .. vault.Items.Select(item => (item.Id, item.Name, item.Password, item.Favorite, item.IsDeleted, item.FolderName, item.ReuseCount)),
+        .. vault.Ciphers.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => (entry.Key, entry.Value.Meta, entry.Value.Item?.Name)),
+    ];
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void The_own_key_of_a_kept_item_still_opens_with_the_new_keyring(bool afterEdit)
+    [InlineData("rename")]
+    [InlineData("trash")]
+    [InlineData("password")]
+    [InlineData("move")]
+    [InlineData("folder")]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("hide")]
+    [InlineData("shuffle")]
+    [InlineData("all")]
+    public void A_vault_built_on_the_one_before_is_the_same_as_one_decoded_afresh(string change)
+    {
+        using var key = Key();
+        List<JsonObject> ciphers =
+        [
+            .. Enumerable.Range(0, 50).Select(index => SampleVault.Login(key, $"c{index}", $"Item {index % 40}", $"password-{index / 2}", "f1")),
+        ];
+        var folder = "Work";
+        byte[] Payload() => SampleVault.Payload(
+            key, ciphers.Select(cipher => (JsonObject)cipher.DeepClone()),
+            new JsonArray(new JsonObject { ["id"] = "f1", ["name"] = Enc(folder, key) }));
+        using var before = VaultDecoder.Decode(Payload(), key);
+
+        // The revision date stays the same each time: what counts is what is in the item.
+        switch (change)
+        {
+            case "rename": ciphers[7]["name"] = Enc("Zebra", key); break;
+            case "trash": ciphers[7]["deletedDate"] = "2026-12-02T00:00:00Z"; break;
+            case "password": ciphers[7]["login"]!["password"] = Enc("password-0", key); break;
+            case "move": ciphers[7]["folderId"] = null; break;
+            case "folder": folder = "Home"; break;
+            case "add": ciphers.Insert(3, SampleVault.Login(key, "new", "Item 5", "password-3")); break;
+            case "remove": ciphers.RemoveAt(7); break;
+            case "hide": ciphers[7]["key"] = "2.a|b|c"; break;
+            case "shuffle": ciphers.Reverse(); break;
+            case "all": foreach (var cipher in ciphers) cipher["favorite"] = true; break;
+        }
+
+        var payload = Payload();
+        using var afresh = VaultDecoder.Decode(payload, key);
+        using var after = VaultDecoder.Decode(payload, key, previous: before);
+
+        Assert.Equal(Shown(afresh), Shown(after));
+        Assert.NotEqual(change == "shuffle", !Shown(before).SequenceEqual(Shown(after)));
+        // Nothing holds on to the payload before.
+        Assert.All(after.Ciphers.Values, cipher =>
+            Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(cipher.Raw, out var bytes) && bytes.Array == payload));
+    }
+
+    [Fact]
+    public void Items_with_the_same_name_keep_their_order_when_one_is_edited()
+    {
+        using var key = Key();
+        JsonObject[] ciphers = [.. Enumerable.Range(0, 5).Select(index => SampleVault.Login(key, $"c{index}", "Mail", $"password-{index}"))];
+        using var before = VaultDecoder.Decode(SampleVault.Payload(key, ciphers), key);
+
+        foreach (var cipher in ciphers)
+        {
+            cipher["favorite"] = true;
+            using var after = VaultDecoder.Decode(SampleVault.Payload(key, ciphers.Select(each => (JsonObject)each.DeepClone())), key, previous: before);
+            Assert.Equal(before.Items.Select(item => item.Id), after.Items.Select(item => item.Id));
+        }
+    }
+
+    [Fact]
+    public void Two_items_with_one_id_stay_two()
+    {
+        using var key = Key();
+        var same = SampleVault.Login(key, "a", "A");
+        JsonObject[] ciphers = [same, (JsonObject)same.DeepClone(), SampleVault.Login(key, "a", "B")];
+        var payload = SampleVault.Payload(key, ciphers);
+
+        using var before = VaultDecoder.Decode(payload, key);
+        using var after = VaultDecoder.Decode(payload.ToArray(), key, previous: before);
+
+        Assert.Equal(["A", "A", "B"], before.Items.Select(item => item.Name));
+        Assert.Equal(["A", "A", "B"], after.Items.Select(item => item.Name));
+        Assert.Equal("A", Assert.Single(after.Ciphers).Value.Item!.Name);
+    }
+
+    [Fact]
+    public void The_own_key_of_a_kept_item_still_opens_with_the_new_keyring()
     {
         using var key = Key();
         using var own = OrganizationKey();
@@ -233,18 +318,48 @@ public class VaultDecoderTests
         cipher["key"] = EncString.Wrap(own.Combined(), key).ToString();
         var before = VaultDecoder.Decode(SampleVault.Payload(key, [cipher]), key);
         var item = Assert.Single(before.Items);
-        var fingerprint = before.Fingerprints["a"];
 
-        using var after = VaultDecoder.Decode(
-            SampleVault.Payload(key, [(JsonObject)cipher.DeepClone()]), key,
-            unchanged: afterEdit ? new Dictionary<string, VaultItem> { ["a"] = item } : null,
-            reusable: afterEdit ? null : new Dictionary<string, DecodedItem> { ["a"] = new(fingerprint, item) });
+        using var after = VaultDecoder.Decode(SampleVault.Payload(key, [(JsonObject)cipher.DeepClone()]), key, previous: before);
         // The session clears the keys of the vault before once the new one is there.
         before.Dispose();
 
         Assert.Same(item, Assert.Single(after.Items));
-        Assert.Equal(fingerprint, after.Fingerprints["a"]);
         Assert.Equal(own, after.Keyring.Key(null, item.WrappedKey));
+    }
+
+    [Fact]
+    public void An_item_of_an_organization_is_kept_only_while_the_organization_has_the_same_key()
+    {
+        using var userKey = Key();
+        using var organizationKey = OrganizationKey();
+        using var rsa = RSA.Create(2048);
+        var cipher = SampleVault.Login(organizationKey, "c1", "Shared mail");
+        cipher["organizationId"] = "o";
+        var privateKey = EncString.EncryptBytes(rsa.ExportPkcs8PrivateKey(), userKey).ToString();
+        string Wrapped(SymmetricKeyPair key) => "4." + Convert.ToBase64String(rsa.Encrypt(key.Combined(), RSAEncryptionPadding.OaepSHA1));
+        byte[] Payload(string? wrapped) => Utf8(new JsonObject
+        {
+            ["profile"] = new JsonObject
+            {
+                ["id"] = "u", ["email"] = SampleVault.Email, ["key"] = "", ["privateKey"] = privateKey,
+                ["organizations"] = wrapped is null ? new JsonArray() : new JsonArray(new JsonObject { ["id"] = "o", ["name"] = "Team", ["key"] = wrapped }),
+            },
+            ["ciphers"] = new JsonArray(cipher.DeepClone()),
+        }.ToJsonString());
+        var own = Wrapped(organizationKey);
+        using var before = VaultDecoder.Decode(Payload(own), userKey);
+        var item = Assert.Single(before.Items);
+
+        using var same = VaultDecoder.Decode(Payload(own), userKey, previous: before);
+        using var other = VaultDecoder.Decode(Payload(Wrapped(userKey)), userKey, previous: before);
+        using var left = VaultDecoder.Decode(Payload(null), userKey, previous: before);
+
+        Assert.Same(item, Assert.Single(same.Items));
+        // With another key, what was read with the one before must not be shown.
+        Assert.All([other, left], vault => Assert.Equal((0, 1), (vault.Items.Count(shown => shown.Password is not null), vault.HiddenCount + vault.Items.Count)));
+        Assert.Empty(left.Items);
+        using var back = VaultDecoder.Decode(Payload(own), userKey, previous: left);
+        Assert.Equal("Shared mail", Assert.Single(back.Items).Name);
     }
 
     [Fact]

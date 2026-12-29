@@ -76,15 +76,14 @@ public sealed partial class AccountSession : IVaultSource
 
     private VaultClient? _client;
     private IReadOnlyList<CustomHeader>? _headers;
-    private Keyring? _keyring;
+
+    /// <summary>What <see cref="_payload"/> was decoded to; null before that and once the session is closed.</summary>
+    private DecodedVault? _vault;
     private SyncResponse.ProfileData? _profile;
     private byte[] _payload = [];
 
     /// <summary>Whether the store has <see cref="_payload"/> too.</summary>
     private bool _isStored;
-
-    private Dictionary<string, CipherMeta> _ciphers = [with(StringComparer.Ordinal)];
-    private IReadOnlyDictionary<string, CipherFingerprint> _fingerprints = new Dictionary<string, CipherFingerprint>();
 
     /// <summary>The server's revision date at the last sync: while it is the same, there is nothing new.</summary>
     private string? _knownRevision;
@@ -149,7 +148,7 @@ public sealed partial class AccountSession : IVaultSource
 
         try
         {
-            Load(cache, changed: null);
+            Load(cache);
             _isStored = true;
         }
         catch (ApiException)
@@ -194,7 +193,7 @@ public sealed partial class AccountSession : IVaultSource
                 var data = await client.SyncDataAsync(cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 // Mostly nothing changed, above all after unlocking: then there is nothing to decrypt or to save.
-                if (_payload.Length == 0 || !_payload.AsSpan().SequenceEqual(data)) Load(data, changed: null);
+                if (_payload.Length == 0 || !_payload.AsSpan().SequenceEqual(data)) Load(data);
                 Saved(revision);
                 await StartLiveSyncAsync(client);
             }
@@ -253,7 +252,7 @@ public sealed partial class AccountSession : IVaultSource
             _closed.ThrowIfCancellationRequested();
             var data = SyncPayload.ReplacingCiphers(_payload, changes)
                 ?? throw new ApiException(new ApiError.UnexpectedResponse(-1, "cipher"));
-            Load(data, new HashSet<string>([.. ids, .. removed], StringComparer.Ordinal));
+            Load(data);
             Saved(revision);
             Changed?.Invoke();
         }
@@ -396,7 +395,7 @@ public sealed partial class AccountSession : IVaultSource
             var organization = Organizations.FirstOrDefault(candidate => candidate.Id == organizationId);
             if (organization is null || collectionIds is not { Count: > 0 }
                 || !collectionIds.All(wanted => organization.Children.Any(collection => collection.Id == wanted && collection.CanWrite))
-                || _keyring?.Key(organizationId, null) is not { } key)
+                || _vault?.Keyring.Key(organizationId, null) is not { } key)
             {
                 throw new SessionException(SessionError.NotAllowed);
             }
@@ -492,7 +491,7 @@ public sealed partial class AccountSession : IVaultSource
     {
         RequireWritable([id]);
         var client = Client();
-        var organizationKey = _keyring?.Key(organizationId, null) ?? throw new SessionException(SessionError.NotAllowed);
+        var organizationKey = _vault?.Keyring.Key(organizationId, null) ?? throw new SessionException(SessionError.NotAllowed);
         var cipher = CipherEditor.SharedCipher(Raw(id), ItemKey(id), organizationKey, organizationId);
         await client.ShareCipherAsync(id, cipher, collectionIds, _closed);
         await ReloadAsync([id]);
@@ -704,8 +703,8 @@ public sealed partial class AccountSession : IVaultSource
         _periodic?.Dispose();
         var live = _live;
         _live = null;
-        _keyring?.Dispose();
-        _keyring = null;
+        _vault?.Dispose();
+        _vault = null;
         _userKey.Dispose();
         Items = [];
         Folders = [];
@@ -733,17 +732,24 @@ public sealed partial class AccountSession : IVaultSource
         return _client ?? throw new SessionException(SessionError.Offline);
     }
 
-    private CipherMeta Meta(string id) =>
-        _ciphers.TryGetValue(id, out var cipher) ? cipher : throw new SessionException(SessionError.NotAllowed);
+    private DecodedCipher Cipher(string id)
+    {
+        _closed.ThrowIfCancellationRequested();
+        return _vault is { } vault && vault.Ciphers.TryGetValue(id, out var cipher)
+            ? cipher
+            : throw new SessionException(SessionError.NotAllowed);
+    }
+
+    private CipherMeta Meta(string id) => Cipher(id).Meta;
 
     private byte[] Raw(string id) =>
-        CipherEditor.RawCipher(id, _payload) ?? throw new SessionException(SessionError.NotAllowed);
+        CipherEditor.RawCipher(Cipher(id).Raw.Span) ?? throw new SessionException(SessionError.NotAllowed);
 
     /// <summary>The key of this item's fields: its own, the organization's, or the user key.</summary>
     private SymmetricKeyPair ItemKey(string id)
     {
         var cipher = Meta(id);
-        return _keyring?.Key(cipher.OrganizationId, cipher.ItemKey) ?? throw new SessionException(SessionError.NotAllowed);
+        return _vault?.Keyring.Key(cipher.OrganizationId, cipher.ItemKey) ?? throw new SessionException(SessionError.NotAllowed);
     }
 
     private string Encrypted(string text) => EncString.Encrypt(Encoding.UTF8.GetBytes(text), _userKey).ToString();
@@ -775,43 +781,15 @@ public sealed partial class AccountSession : IVaultSource
         }
     }
 
-    /// <param name="changed">After a one-item update, the items that changed; the rest are kept as they are.</param>
-    private void Load(byte[] data, HashSet<string>? changed)
+    /// <summary>Shows this payload. Only what changed since the last one is decrypted.</summary>
+    private void Load(byte[] data)
     {
-        Dictionary<string, VaultItem>? unchanged = null;
-        Dictionary<string, DecodedItem>? reusable = null;
-        if (changed is not null)
-        {
-            unchanged = new(StringComparer.Ordinal);
-            foreach (var item in Items)
-            {
-                if (!changed.Contains(item.Id))
-                {
-                    unchanged.TryAdd(item.Id, item);
-                }
-            }
-        }
-        else
-        {
-            reusable = new(StringComparer.Ordinal);
-            foreach (var item in Items)
-            {
-                if (_fingerprints.TryGetValue(item.Id, out var fingerprint))
-                {
-                    reusable.TryAdd(item.Id, new DecodedItem(fingerprint, item));
-                }
-            }
-        }
-
-        var vault = VaultDecoder.Decode(data, _userKey, Id, unchanged, reusable);
-        _keyring?.Dispose();
-        _keyring = vault.Keyring;
-        _profile = vault.Sync.Profile;
+        var vault = VaultDecoder.Decode(data, _userKey, Id, _vault);
+        _vault?.Dispose();
+        _vault = vault;
+        _profile = vault.Profile;
         _payload = data;
         _isStored = false;
-        _ciphers = vault.Sync.Ciphers.DistinctBy(cipher => cipher.Id)
-            .ToDictionary(cipher => cipher.Id, CipherMeta.Of, StringComparer.Ordinal);
-        _fingerprints = vault.Fingerprints;
         Items = vault.Items;
         Folders = vault.Folders;
         Organizations = vault.Organizations;
@@ -951,12 +929,5 @@ public sealed partial class AccountSession : IVaultSource
         {
             _context.Post(static state => ((Action)state!)(), action);
         }
-    }
-
-    /// <summary>What a write needs to know of an item, without keeping its encrypted fields a second time.</summary>
-    private sealed record CipherMeta(int Type, bool HasFieldData, string? OrganizationId, string? ItemKey)
-    {
-        public static CipherMeta Of(SyncResponse.Cipher cipher) =>
-            new(cipher.Type, cipher.HasFieldData, cipher.OrganizationId, cipher.Key);
     }
 }

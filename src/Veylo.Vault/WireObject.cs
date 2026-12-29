@@ -134,26 +134,35 @@ internal readonly struct WireObject
     public IReadOnlyList<T>? OptionalObjects<T>(string name, Func<WireObject, T> read) =>
         Raw(name) is { } value ? ReadObjects(value, name, read) : null;
 
+    public IReadOnlyList<T> RequiredObjects<T>(string name, Func<WireObject, T> read) => ReadObjects(Required(name), name, read);
+
     /// <summary>
-    /// The entries of a list that can be thousands long: every core takes a part. <paramref name="read"/> must not
-    /// depend on the order.
+    /// The entries of a list that can be thousands long, each in its own text: every core takes a part.
+    /// <paramref name="read"/> must not depend on the order.
     /// </summary>
-    public IReadOnlyList<T> RequiredObjects<T>(string name, Func<WireObject, T> read)
+    public static IReadOnlyList<T> ParseObjects<T>(IReadOnlyList<ReadOnlyMemory<byte>> entries, string name, Func<WireObject, T> read)
     {
-        var list = Required(name);
-        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() < 64) return ReadObjects(list, name, read);
-        // An entry is found by walking the list, so all of them are looked up first.
-        JsonElement[] elements = [.. list.EnumerateArray()];
-        var items = new T[elements.Length];
-        try
+        var items = new T[entries.Count];
+        if (entries.Count >= 64)
         {
-            Parallel.For(0, elements.Length, index => items[index] = read(From(elements[index], name)));
-            return items;
+            try
+            {
+                Parallel.For(0, entries.Count, Parse);
+                return items;
+            }
+            catch (AggregateException)
+            {
+                // Once more in order, so that the first entry of another shape is the one that is reported.
+            }
         }
-        catch (AggregateException)
+
+        for (var index = 0; index < entries.Count; index++) Parse(index);
+        return items;
+
+        void Parse(int index)
         {
-            // Once more in order, so that the first entry of another shape is the one that is reported.
-            return ReadObjects(list, name, read);
+            using var document = JsonDocument.Parse(entries[index]);
+            items[index] = read(From(document.RootElement, name));
         }
     }
 

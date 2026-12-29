@@ -44,9 +44,7 @@ public sealed class Keyring : IDisposable
     /// <summary>Organizations whose key could not be opened: their items stay hidden.</summary>
     public IReadOnlySet<string> FailedOrganizations => _failedOrganizations;
 
-    /// <summary>Whether there is a user or organization key for this item. Its own key may still not open.</summary>
-    public bool HasOwner(SyncResponse.Cipher cipher) =>
-        cipher.OrganizationId is not { } organization || _organizationKeys.ContainsKey(organization);
+    public bool HasKey(string organizationId) => _organizationKeys.ContainsKey(organizationId);
 
     /// <summary>The key for the fields of this item, or null when there is none. Do not dispose it.</summary>
     public SymmetricKeyPair? Key(SyncResponse.Cipher cipher) => Key(cipher.OrganizationId, cipher.Key);

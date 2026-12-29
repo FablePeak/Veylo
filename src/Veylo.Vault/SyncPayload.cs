@@ -24,6 +24,82 @@ public static class SyncPayload
         }
     }
 
+    /// <summary>
+    /// The items of the payload, cut out byte for byte, and the payload with an empty list in their place. Null when
+    /// it cannot be read or has no list of items.
+    /// </summary>
+    /// <remarks>
+    /// The items are nearly all of a payload. Cut out, they can be read by several threads, and one that is the same as
+    /// before need not be read at all.
+    /// </remarks>
+    internal static (byte[] Others, List<(string? Id, ReadOnlyMemory<byte> Raw)> Ciphers)? Split(ReadOnlyMemory<byte> payload)
+    {
+        if (payload.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+        {
+            payload = payload[3..];
+        }
+
+        var text = payload.Span;
+        var reader = new Utf8JsonReader(text);
+        List<(string? Id, ReadOnlyMemory<byte> Raw)>? ciphers = null;
+        byte[] others = [];
+        try
+        {
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            {
+                return null;
+            }
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                // Of two lists, the first counts.
+                var isList = ciphers is null && (reader.ValueTextEquals("ciphers"u8) || reader.ValueTextEquals("Ciphers"u8));
+                reader.Read();
+                if (!isList)
+                {
+                    reader.Skip();
+                    continue;
+                }
+
+                if (reader.TokenType != JsonTokenType.StartArray)
+                {
+                    return null;
+                }
+
+                ciphers = [];
+                var list = (int)reader.BytesConsumed;
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                {
+                    var start = (int)reader.TokenStartIndex;
+                    string? id = null;
+                    if (reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        id = ReadId(ref reader);
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+
+                    ciphers.Add((id, payload[start..(int)reader.BytesConsumed]));
+                }
+
+                others = [.. text[..list], .. text[(int)reader.TokenStartIndex..]];
+            }
+
+            // Nothing but white space may follow.
+            while (reader.Read())
+            {
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return ciphers is null ? null : (others, ciphers);
+    }
+
     private static byte[]? Replace(ReadOnlySpan<byte> payload, IReadOnlyDictionary<string, byte[]?> changes)
     {
         var output = new ArrayBufferWriter<byte>(payload.Length + changes.Values.Sum(change => (change?.Length ?? 0) + 1) + 32);

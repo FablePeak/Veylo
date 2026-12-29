@@ -28,6 +28,7 @@ public sealed class SampleVaultSource : IVaultSource
     readonly Dictionary<string, byte[]> _files = [with(comparer: StringComparer.Ordinal)];
     readonly Dictionary<string, StagedFile> _staged = [with(StringComparer.Ordinal)];
     readonly List<JsonObject> _sends = [];
+    DecodedVault? _vault;
     int _next;
 
     public SampleVaultSource(TimeProvider time, int logins = 40)
@@ -93,7 +94,7 @@ public sealed class SampleVaultSource : IVaultSource
         Attach("note", "visitor-map.txt", "Front desk, then the second door on the left.\n"u8.ToArray());
         _sends.Add(SendEntry("send-wifi", new SendDraft(
             "Guest Wi-Fi", new SendContent.TextSend("made-up-guest-network", Hidden: true), now.AddDays(7)).Seal(_key)));
-        Load(changed: null);
+        Load();
     }
 
     public SavedAccount Account { get; }
@@ -137,7 +138,7 @@ public sealed class SampleVaultSource : IVaultSource
         Seed(id, kind, _time.GetUtcNow(), edit);
         // The sample data is made to look a month old; a new item is not.
         Cipher(id)["creationDate"] = Cipher(id)["revisionDate"]!.DeepClone();
-        Apply(id);
+        Apply();
         return Task.FromResult(id);
     }
 
@@ -148,7 +149,7 @@ public sealed class SampleVaultSource : IVaultSource
         updated.Remove("lastKnownRevisionDate");
         updated["revisionDate"] = Stamp(_time.GetUtcNow());
         _ciphers[index] = updated;
-        return Apply(id);
+        return Apply();
     }
 
     public Task<string> CreateFolderAsync(string name)
@@ -174,7 +175,7 @@ public sealed class SampleVaultSource : IVaultSource
         _folders.RemoveAll(folder => folder.Id == id);
         var moved = _ciphers.Where(cipher => cipher["folderId"]?.GetValue<string>() == id).ToList();
         foreach (var cipher in moved) cipher["folderId"] = null;
-        return Apply([.. moved.Select(Id)]);
+        return Apply();
     }
 
     public Task TrashAsync(string id) => Stamped([id], "deletedDate", _time.GetUtcNow());
@@ -190,7 +191,7 @@ public sealed class SampleVaultSource : IVaultSource
     public Task MoveAsync(IReadOnlyList<string> ids, string? folderId)
     {
         foreach (var id in ids) _ciphers[Index(id)]["folderId"] = folderId;
-        return Apply([.. ids]);
+        return Apply();
     }
 
     public Task TrashAsync(IReadOnlyList<string> ids) => Stamped(ids, "deletedDate", _time.GetUtcNow());
@@ -214,7 +215,7 @@ public sealed class SampleVaultSource : IVaultSource
             }
             _ciphers.RemoveAt(Index(id));
         }
-        return Apply([.. ids]);
+        return Apply();
     }
 
     public Task ShareAsync(string id, string organizationId, IReadOnlyList<string> collectionIds) =>
@@ -236,13 +237,13 @@ public sealed class SampleVaultSource : IVaultSource
     public Task AddStagedAttachmentAsync(string itemId, string name, StagedFile file)
     {
         Attach(itemId, name, [], file);
-        return Apply(itemId);
+        return Apply();
     }
 
     public Task AddAttachmentAsync(string itemId, string name, byte[] contents)
     {
         Attach(itemId, name, contents);
-        return Apply(itemId);
+        return Apply();
     }
 
     public Task DeleteAttachmentAsync(string itemId, string attachmentId)
@@ -259,7 +260,7 @@ public sealed class SampleVaultSource : IVaultSource
         _files.Remove(attachmentId);
         if (_staged.Remove(attachmentId, out var staged)) staged.Dispose();
         cipher["revisionDate"] = Stamp(_time.GetUtcNow());
-        return Apply(itemId);
+        return Apply();
     }
 
     public Task<ExportFile> ExportAsync(ExportFormat format, string? filePassword = null, string? organizationId = null) =>
@@ -316,7 +317,7 @@ public sealed class SampleVaultSource : IVaultSource
             }
         }
 
-        await Apply([.. _ciphers.Select(Id).Except(Items.Select(item => item.Id))]);
+        await Apply();
         return true;
     }
 
@@ -383,6 +384,8 @@ public sealed class SampleVaultSource : IVaultSource
     {
         foreach (var file in _staged.Values) file.Dispose();
         _staged.Clear();
+        _vault?.Dispose();
+        _vault = null;
         _key.Dispose();
         Items = [];
         Sends = [];
@@ -479,23 +482,21 @@ public sealed class SampleVaultSource : IVaultSource
             cipher["revisionDate"] = Stamp(_time.GetUtcNow());
         }
 
-        return Apply([.. ids]);
+        return Apply();
     }
 
-    Task Apply(params string[] changed)
+    Task Apply()
     {
-        Load(changed);
+        Load();
         Changed?.Invoke();
         return Task.CompletedTask;
     }
 
-    /// <param name="changed">The items to decrypt again, or null for all of them.</param>
-    void Load(string[]? changed)
+    void Load()
     {
-        var unchanged = changed is null
-            ? null
-            : Items.Where(item => !changed.Contains(item.Id)).ToDictionary(item => item.Id, StringComparer.Ordinal);
-        using var vault = VaultDecoder.Decode(Payload(), _key, Account.Id, unchanged);
+        var vault = VaultDecoder.Decode(Payload(), _key, Account.Id, _vault);
+        _vault?.Dispose();
+        _vault = vault;
         Items = vault.Items;
         Folders = vault.Folders;
         Sends = vault.Sends;

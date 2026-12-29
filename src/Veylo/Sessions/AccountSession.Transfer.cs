@@ -72,7 +72,7 @@ public sealed partial class AccountSession
         var client = Client();
         var target = organizationId is null
             ? _userKey
-            : _keyring?.Key(organizationId, null) ?? throw new SessionException(SessionError.NotAllowed);
+            : _vault?.Keyring.Key(organizationId, null) ?? throw new SessionException(SessionError.NotAllowed);
         IReadOnlyList<Grouping> existing = organizationId is null
             ? Folders
             : [.. Organizations.Where(group => group.Id == organizationId)

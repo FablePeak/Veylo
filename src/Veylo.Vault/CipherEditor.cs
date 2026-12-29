@@ -202,9 +202,8 @@ public static class CipherEditor
         return result;
     }
 
-    /// <summary>One item of a sync payload, or null when it is not there.</summary>
-    public static byte[]? RawCipher(string id, ReadOnlySpan<byte> syncPayload) =>
-        SyncCiphers(syncPayload).FirstOrDefault(cipher => Id(cipher) == id) is { } found ? RawData(found) : null;
+    /// <summary>An item that was cut out of a sync payload, ready to be changed. Null when it cannot be read.</summary>
+    public static byte[]? RawCipher(ReadOnlySpan<byte> cipher) => WireJson.ParseObject(cipher) is { } found ? RawData(found) : null;
 
     /// <summary>Every item of a sync payload, by id.</summary>
     public static IReadOnlyDictionary<string, byte[]> RawCiphers(ReadOnlySpan<byte> syncPayload)

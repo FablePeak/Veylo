@@ -213,14 +213,15 @@ public class DecodingTests
              ]}
             """);
 
-        var known = TestCrypto.Json(CipherEditor.RawCipher("c1", data)!);
+        var items = CipherEditor.RawCiphers(data);
+        Assert.Equal(["c1", "future"], items.Keys.Order(StringComparer.Ordinal));
+        var known = TestCrypto.Json(items["c1"]);
         Assert.Equal("c1", (string?)known["id"]);
         Assert.Equal("2.u|u|u", (string?)known["login"]!["username"]);
 
         // An item of an unknown type keeps its own casing: nothing may be rewritten in what is not understood.
-        var unknown = TestCrypto.Json(CipherEditor.RawCipher("future", data)!);
+        var unknown = TestCrypto.Json(items["future"]);
         Assert.True((bool)unknown["CustomNested"]!["KeepCase"]!);
-        Assert.Null(CipherEditor.RawCipher("missing", data));
     }
 
     [Fact]
