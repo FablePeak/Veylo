@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using AwAUI;
 using AwAUI.Platform;
@@ -47,6 +48,7 @@ sealed class VeyloApplication : Application
         {
             // The palette and the tray panel do not keep the program alive; the main window does, also while hidden.
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            NotificationName().DropOldActivator();
             _quickAccess = new QuickAccess(model, this, main, () => desktop.Shutdown(0), new ForegroundWindow());
             // Starting Veylo again while it is hidden brings the window back.
             if (Platform.Get<IAppActivationService>() is { } activation) activation.Activated += _ => _quickAccess.ShowMain();
@@ -100,7 +102,6 @@ sealed class VeyloApplication : Application
         BrowserRegistrar = Registrar(),
         ProgramName = ProgramFile.Name,
         StartAtLogin = StartAtLogin(),
-        NotificationSupport = NotificationClicks(),
     };
 
     internal static TempAttachments Attachments() => TempAttachments.ForWindow(Path.GetTempPath(), demo: false);
@@ -141,18 +142,9 @@ sealed class VeyloApplication : Application
     static RunAtLogin? StartAtLogin() =>
         OperatingSystem.IsWindows() && ProgramPath is { } program ? new RunAtLogin(program) : null;
 
-    // The same name AwAUI sends notifications as; no other is chosen in Program.cs.
-    static readonly string? NotificationSender = typeof(VeyloApplication).Assembly.GetName().Name;
-
-    internal static NotificationName? Notifications() =>
-        OperatingSystem.IsWindows() && NotificationSender is { } id
-            ? new NotificationName(NotificationName.UserClasses, id, NotificationName.VeyloActivator)
-            : null;
-
-    static NotificationClicks? NotificationClicks() =>
-        OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) && NotificationSender is { } id && Notifications() is { } name
-            ? new NotificationClicks(name, notification => NotificationHistory.Remove(id, notification))
-            : null;
+    // AwAUI sends notifications as its AppId. Program.cs sets none, so that is the name of this assembly.
+    [SupportedOSPlatform("windows")]
+    internal static NotificationName NotificationName() => new(Desktop.NotificationName.UserClasses, DesktopServices.AppId);
 
     static BrowserPageReader? PageReader() => OperatingSystem.IsWindows() ? new BrowserPageReader() : null;
 
@@ -200,7 +192,6 @@ sealed class VeyloApplication : Application
             BrowserRegistrar = Registrar(),
             ProgramName = ProgramFile.Name,
             StartAtLogin = StartAtLogin(),
-            NotificationSupport = NotificationClicks(),
             Pins = OperatingSystem.IsWindows() ? new PinStore(DataFolder, protector) : null,
             Hello = new HelloStore(DataFolder, protector, new WindowsHello()),
             // Aggressive also hands the emptied parts of the heap back to Windows.

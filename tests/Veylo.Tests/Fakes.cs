@@ -17,13 +17,14 @@ sealed class FixedTimeProvider : TimeProvider
 }
 
 /// <summary>A vault whose contents a test sets and changes.</summary>
-sealed class FakeVaultSource(string id = "one", string email = "alex@example.com") : IVaultSource
+sealed class FakeVaultSource(string id = "one", string email = "alex@example.com", ServerEnvironment? environment = null)
+    : IVaultSource
 {
     public SavedAccount Account { get; } = new()
     {
         Id = id,
         Email = email,
-        Environment = ServerEnvironment.Us,
+        Environment = environment ?? ServerEnvironment.Us,
         Kdf = new Veylo.Crypto.KdfConfig.Pbkdf2(600_000),
         ProtectedUserKey = "",
     };
@@ -183,6 +184,9 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
     /// <summary>What every change fails with, or null when changes work.</summary>
     public Exception? WriteFailure { get; set; }
 
+    /// <summary>Holds a new item, or the change of one, until it is completed.</summary>
+    public TaskCompletionSource? WriteHold { get; set; }
+
     /// <summary>Items whose change fails, for the requests made one item at a time.</summary>
     public HashSet<string> FailingIds { get; } = [];
 
@@ -222,10 +226,11 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
         return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
     }
 
-    public Task<string> CreateAsync(
+    public async Task<string> CreateAsync(
         CipherKind kind, CipherEdit edit, string? organizationId = null, IReadOnlyList<string>? collectionIds = null)
     {
-        if (WriteFailure is { } failure) return Task.FromException<string>(failure);
+        if (WriteHold is { } hold) await hold.Task;
+        if (WriteFailure is { } failure) throw failure;
         Created.Add((kind, edit, organizationId, collectionIds));
         var id = "created-" + Created.Count;
         Entries.Add(new VaultItem
@@ -239,14 +244,15 @@ sealed class FakeVaultSource(string id = "one", string email = "alex@example.com
             CollectionIds = collectionIds ?? [],
         });
         Change();
-        return Task.FromResult(id);
+        return id;
     }
 
-    public Task UpdateAsync(string id, CipherEdit edit)
+    public async Task UpdateAsync(string id, CipherEdit edit)
     {
-        if (Refused(id) is { } refused) return refused;
+        if (WriteHold is { } hold) await hold.Task;
+        if (Refused(id) is { } refused) await refused;
         Updated.Add((id, edit));
-        return Edit([id], item => item with
+        await Edit([id], item => item with
         {
             Name = edit.Name ?? item.Name,
             Favorite = edit.Favorite ?? item.Favorite,

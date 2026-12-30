@@ -1,0 +1,184 @@
+@* One login the browser saw submitted: what it is for, which login it updates or where it goes, and the answer. *@
+<div class="group pending-save" id="@($"pending-{Save.Id}")" role="group" aria-label="@Save.Title(T)">
+    <text class="notes">@Save.Title(T)</text>
+    <text class="hint">@Save.Login(T)</text>
+    @if (!IsEditing && (IsNew || Save.IsUpdate) && Save.Goal(T) is { } goal)
+    {
+        <text class="hint">@goal</text>
+    }
+    @if (Save.Choices is { Count: 0 })
+    {
+        <text class="hint">@T.LoginToUpdateGone</text>
+    }
+    else if (Save.Choices is { } choices)
+    {
+        <ComboBox Id="@($"login-{Save.Id}")" AriaLabel="@T.LoginToUpdate" ItemsSource="@LoginNames" Disabled="@Save.IsSaving"
+                  SelectedIndex="@LoginIndex" SelectedIndexChanged="ChooseLogin" Placeholder="@T.ChooseLoginToUpdate" />
+        @if (Choice is { Length: > 0 } && LoginIndex < 0)
+        {
+            <text class="hint">@T.BrowserLoginChanged</text>
+        }
+    }
+    @if (IsEditing)
+    {
+        @if (App.Sources.Count > 1 || Source is null)
+        {
+            <ComboBox Id="@($"account-{Save.Id}")" AriaLabel="@T.Account" ItemsSource="@AccountNames" Disabled="@Save.IsSaving"
+                      SelectedIndex="@AccountIndex" SelectedIndexChanged="ChooseAccount" Placeholder="@T.ChooseAccount" />
+        }
+        @if (Source is not null)
+        {
+            <ComboBox Id="@($"folder-{Save.Id}")" AriaLabel="@T.ColumnFolder" ItemsSource="@FolderNames" Disabled="@Save.IsSaving"
+                      SelectedIndex="@FolderIndex" SelectedIndexChanged="ChooseFolder" Placeholder="@T.FolderUnavailable" />
+        }
+        @if (!IsAvailable)
+        {
+            <text class="hint">@(Source is null ? T.BrowserChooseAccount : T.BrowserChooseFolder)</text>
+        }
+    }
+    @if (Save.Problem is { } problem)
+    {
+        <text class="error" id="@($"problem-{Save.Id}")" role="alert">@problem</text>
+    }
+    <div class="row">
+        @if (IsNew && !IsEditing && (App.Sources.Count > 1 || Source is { Folders.Count: > 0 }))
+        {
+            <Button Id="@($"change-{Save.Id}")" Class="quiet" IsEnabled="@(!Save.IsSaving)"
+                    aria-label="@T.SaveForNamed(T.ChangeDestination, Save.Host)" @onclick="Change">@T.ChangeDestination</Button>
+        }
+        else if (IsEditing && Save.Destination.IsAvailable(SourceOf(Save.Destination)?.Folders))
+        {
+            <Button Id="@($"keep-{Save.Id}")" Class="quiet" IsEnabled="@(!Save.IsSaving)" @onclick="KeepDestination">@T.Cancel</Button>
+        }
+        <div class="spacer"></div>
+        <Button Id="@($"discard-{Save.Id}")" Class="quiet" IsEnabled="@(!Save.IsSaving)"
+                aria-label="@T.SaveForNamed(T.Discard, Save.Host)" @onclick="Discard">@T.Discard</Button>
+        <Button Id="@($"save-{Save.Id}")" IsAccent="true" IsEnabled="@CanSave"
+                aria-label="@T.SaveForNamed(Verb, Save.Host)" @onclick="Keep">@Verb</Button>
+    </div>
+</div>
+
+@code {
+    public AppModel App { get; set; } = null!;
+    public AppText T { get; set; } = null!;
+    public PendingLoginSave Save { get; set; } = null!;
+
+    // What was picked here, until it is saved: the id of a choice or empty for a new login, and where that one goes.
+    readonly State<string?> _picked = new(null);
+    readonly State<SaveDestination?> _draft = new(null);
+
+    string? Choice => Save.Choices switch
+    {
+        null => null,
+        { Count: 0 } => "",
+        _ => _picked.Value ?? Save.ChosenLogin,
+    };
+
+    bool IsNew => Save.ActionFor(Choice) is SaveAction.Add;
+
+    SaveDestination Destination => _draft.Value ?? Save.Destination;
+
+    IVaultSource? Source => SourceOf(Destination);
+
+    IVaultSource? SourceOf(SaveDestination destination) =>
+        App.Sources.FirstOrDefault(source => source.Account.Id == destination.AccountId);
+
+    bool IsAvailable => Destination.IsAvailable(Source?.Folders);
+
+    // Also without being asked to: a folder that went away has to be replaced before it can be saved.
+    bool IsEditing => IsNew && (_draft.Value is not null || !IsAvailable);
+
+    bool CanSave => !Save.IsSaving && Save.ActionFor(Choice) switch
+    {
+        null => false,
+        SaveAction.Add => IsAvailable,
+        SaveAction.Update => true,
+    };
+
+    string Verb => Save.Choices is { Count: 0 } ? T.SaveAsNew : IsNew ? T.Save : T.Update;
+
+    IReadOnlyList<string> LoginNames =>
+        [.. (Save.Choices ?? []).Select(login => login.Name + " · " + login.Detail), T.SaveAsNew];
+
+    int LoginIndex
+    {
+        get
+        {
+            var choices = Save.Choices ?? [];
+            if (Choice is not { } choice) return -1;
+            if (choice.Length == 0) return choices.Count;
+            for (var i = 0; i < choices.Count; i++)
+            {
+                if (choices[i].Id == choice) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    IReadOnlyList<string> AccountNames
+    {
+        get
+        {
+            var labels = PendingSaveText.AccountLabels(App.Accounts);
+            return [.. App.Sources.Select(source => labels.GetValueOrDefault(source.Account.Id, source.Account.Email))];
+        }
+    }
+
+    int AccountIndex
+    {
+        get
+        {
+            for (var i = 0; i < App.Sources.Count; i++)
+            {
+                if (App.Sources[i].Account.Id == Destination.AccountId) return i;
+            }
+
+            return -1;
+        }
+    }
+
+    IReadOnlyList<Grouping> Folders => Source?.Folders ?? [];
+
+    IReadOnlyList<string> FolderNames => [T.NoFolder, .. Folders.Select(folder => folder.Name)];
+
+    int FolderIndex
+    {
+        get
+        {
+            if (Destination.FolderId is not { } id) return 0;
+            for (var i = 0; i < Folders.Count; i++)
+            {
+                if (Folders[i].Id == id) return i + 1;
+            }
+
+            return -1;
+        }
+    }
+
+    void ChooseLogin(int index)
+    {
+        if (Save.Choices is not { } choices || index < 0 || index == LoginIndex) return;
+        _picked.Value = index < choices.Count ? choices[index].Id : "";
+    }
+
+    void ChooseAccount(int index)
+    {
+        if (index < 0 || index == AccountIndex) return;
+        _draft.Value = Destination.With(App.Sources[index].Account.Id, folder: null);
+    }
+
+    void ChooseFolder(int index)
+    {
+        if (index < 0 || index == FolderIndex) return;
+        _draft.Value = Destination.With(account: null, index == 0 ? "" : Folders[index - 1].Id);
+    }
+
+    void Change() => _draft.Value = Save.Destination;
+
+    void KeepDestination() => _draft.Value = null;
+
+    void Discard() => App.AnswerSave(Save, keep: false);
+
+    void Keep() => App.AnswerSave(Save, keep: true, Choice, IsNew ? Destination : null);
+}

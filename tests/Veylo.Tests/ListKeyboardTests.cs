@@ -106,4 +106,24 @@ public sealed class ListKeyboardTests : IDisposable
         Assert.True(InList(Focused));
         Assert.Equal("Beta", SelectedName);
     }
+
+    [Fact]
+    public void A_screen_reader_is_told_which_row_the_arrows_went_to()
+    {
+        OpenWithAlphaSelected();
+        Assert.Equal("Alpha, alex", ActiveRow.GetAttribute("aria-label"));
+
+        Press(PhysicalKey.ArrowDown);
+        Assert.Equal("Beta, alex", ActiveRow.GetAttribute("aria-label"));
+    }
+
+    /// <summary>The row that the focused list names as its active one.</summary>
+    Element ActiveRow
+    {
+        get
+        {
+            var id = Assert.IsType<string>(_page.All().Single(e => e.HasClass("aw-datagrid")).GetAttribute("aria-activedescendant"));
+            return _page.Rows().Single(row => row.Id == id);
+        }
+    }
 }

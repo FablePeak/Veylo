@@ -11,7 +11,7 @@
             {
                 <div class="door-fields">
                     <text class="label">@T.Account</text>
-                    <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names" IsEnabled="@(!Unlock.IsBusy)"
+                    <ComboBox Id="unlock-account" AriaLabel="@T.Account" ItemsSource="@Names" Disabled="@Unlock.IsBusy"
                               SelectedIndex="@Index" SelectedIndexChanged="@(index => Unlock.Select(index))" />
                     @if (Unlock.UsesPin)
                     {

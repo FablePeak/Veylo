@@ -6,7 +6,7 @@ Add an entry here whenever a package or a file from someone else is added. Every
 
 ## Triwarden
 
-Veylo's vault logic, cryptography and features are a port to C# of Triwarden, commit `cbe3750ac4b1b4ee2fb28f27f56993a8fe053a61`, with changes up to `e392142b` taken over since. <https://github.com/sinhong2011/triwarden>. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
+Veylo's vault logic, cryptography and features are a port to C# of Triwarden, commit `cbe3750ac4b1b4ee2fb28f27f56993a8fe053a61`, with changes up to `2fe9065f` taken over since. <https://github.com/sinhong2011/triwarden>. Copyright the Triwarden authors. GNU General Public License v3.0; the license text is in `LICENSE`.
 
 ## Bitwarden sdk-internal test vectors
 
@@ -80,7 +80,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## AwAUI
 
-The user interface framework (NuGet packages `AwAUI.*` and the `awaui.cli` tool). <https://github.com/AwAUI/AwAUI>, commit `fcfd2bfaa01a3bb81a24bc522a16bae57586f450`. The repository states the MIT License; the NuGet packages declare none.
+The user interface framework (NuGet packages `AwAUI.*` and the `awaui.cli` tool). <https://github.com/AwAUI/AwAUI>, commit `70a74661b4ff827a5be137ce0a0a56527e7c7e6b`. The repository states the MIT License; the NuGet packages declare none.
 
 The copies of AwAUI's documentation in `.agents/awaui` have no license stated on awaui.com. Settle this before the repository is made public.
 

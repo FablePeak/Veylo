@@ -94,8 +94,17 @@ public sealed record BridgeRequest
     /// <summary>For <c>pending</c>: the unlocked account picked on the page's card.</summary>
     public string? Account { get; init; }
 
-    /// <summary>For <c>pending</c>, with <c>save</c>: the folder of that account; null for none.</summary>
+    /// <summary>
+    /// For <c>pending</c>, with <c>save</c>: the folder of that account. Empty is no folder; null keeps the one of the
+    /// attempt before.
+    /// </summary>
     public string? Folder { get; init; }
+
+    /// <summary>
+    /// For <c>pending</c>, with <c>save</c>: which of the row's <see cref="BridgeRow.LoginChoices"/> to update. Empty
+    /// saves a new login; null is no choice, which is not enough when there are several.
+    /// </summary>
+    public string? LoginChoice { get; init; }
 
     public string? Provider { get; init; }
 
@@ -128,7 +137,22 @@ public sealed record BridgeRow
 
     public bool? Passkey { get; init; }
 
+    /// <summary>For <c>pending</c>: how the account that Save writes to is called. It is no identifier.</summary>
     public string? Account { get; init; }
+
+    public string? AccountId { get; init; }
+
+    /// <summary>For <c>pending</c>: the folder of an attempt before. Its name is told only by <c>folders</c>.</summary>
+    public string? FolderId { get; init; }
+
+    /// <summary>
+    /// For <c>pending</c>: the logins that can be updated, when the user has to say which. Empty when none of them is
+    /// there any more.
+    /// </summary>
+    public IReadOnlyList<BridgeRow>? LoginChoices { get; init; }
+
+    /// <summary>For <c>pending</c>: what was chosen at an attempt before.</summary>
+    public string? LoginChoice { get; init; }
 
     public string? Provider { get; init; }
 
@@ -169,10 +193,10 @@ public sealed record BridgeReply
 
     public bool? CanSearch { get; init; }
 
-    /// <summary>For <c>pending</c>: the unlocked accounts a new login can go to.</summary>
+    /// <summary>For <c>pending</c>: the unlocked accounts a new login can go to, when there is a choice.</summary>
     public IReadOnlyList<BridgeRow>? Accounts { get; init; }
 
-    // The extension is updated apart from the app. An app without these two takes "folders" and "shown" for Not Now.
+    // The extension is updated apart from the app. An app without these two takes "folders" and "shown" for Discard.
 
     /// <summary>For <c>pending</c>: the app lists the folders of an account, and saves a new login to one.</summary>
     public bool? CanChooseFolder { get; init; }
@@ -226,6 +250,15 @@ public static class BridgeCodes
 
     /// <summary>The folder a login should go to is not in that account.</summary>
     public const string SaveFolder = "save_folder";
+
+    /// <summary>It has to be said which login to update, or the one that was said changed or went away.</summary>
+    public const string SaveLogin = "save_login";
+
+    /// <summary>The login no longer waits: it was answered elsewhere, or a newer one took its place.</summary>
+    public const string SaveGone = "save_gone";
+
+    /// <summary>The login is being saved at the moment.</summary>
+    public const string SaveBusy = "save_busy";
 }
 
 [JsonSourceGenerationOptions(

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Veylo.Vault;
 
@@ -16,7 +17,36 @@ public closed record LoginSaveDecision
 
     public sealed record Add : LoginSaveDecision;
 
-    public sealed record Update(string ExistingId, string Name) : LoginSaveDecision;
+    /// <summary>One login can be updated on a plain yes. With several, the user says which.</summary>
+    public sealed record Update(IReadOnlyList<LoginUpdateTarget> Targets) : LoginSaveDecision
+    {
+        public bool Equals(Update? other) => other is not null && Targets.SequenceEqual(other.Targets);
+
+        public override int GetHashCode() => Targets.Count == 0 ? 0 : Targets[0].GetHashCode();
+    }
+
+    internal static LoginSaveDecision For(IReadOnlyList<VaultItem> logins) =>
+        logins.Count == 0 ? new Add() : new Update([.. logins.Select(LoginUpdateTarget.Of)]);
+}
+
+/// <summary>
+/// A login that a submitted one may replace, as it was then. Ids alone are not enough: two servers, or a shared
+/// organization in two accounts, can have the same one. It has no password, and it prints only its id.
+/// </summary>
+public sealed record LoginUpdateTarget(
+    string AccountId, string ItemId, string Name, DateTimeOffset? Revised, string? Username)
+{
+    public static LoginUpdateTarget Of(VaultItem item) =>
+        new(item.AccountId, item.Id, item.Name, item.Revised, item.Username);
+
+    /// <summary>False once the login was changed, deleted or archived: it may no longer be the one that was meant.</summary>
+    public bool Matches(VaultItem item) => LoginSaveRules.IsLive(item) && this == Of(item);
+
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(nameof(ItemId)).Append(" = ").Append(ItemId);
+        return true;
+    }
 }
 
 /// <summary>The rules behind what the browser offers: which logins belong to a site, and Save or Update.</summary>
@@ -82,8 +112,8 @@ public static class LoginSaveRules
         var changing = currentPassword is { Length: > 0 } old && old != password;
         if (changing)
         {
-            var owners = site.Where(item => item.Password == currentPassword && SameUser(item)).Take(2).ToList();
-            if (owners is [var owner]) return new LoginSaveDecision.Update(owner.Id, owner.Name);
+            var owners = site.FindAll(item => item.Password == currentPassword && SameUser(item));
+            if (owners.Count > 0) return LoginSaveDecision.For(owners);
         }
 
         if (username.Length == 0)
@@ -91,14 +121,11 @@ public static class LoginSaveRules
             if (site.Exists(item => item.Password == password)) return new LoginSaveDecision.Unchanged();
             // A password change on a site with one login is that login's, even when the old password saved here was
             // already out of date.
-            if (changing && site is [var only]) return new LoginSaveDecision.Update(only.Id, only.Name);
+            if (changing && site.Count == 1) return LoginSaveDecision.For(site);
             return site.Count == 0 ? new LoginSaveDecision.Add() : new LoginSaveDecision.Ignore();
         }
 
-        if (site.Find(SameUser) is not { } existing) return new LoginSaveDecision.Add();
-        return existing.Password == password
-            ? new LoginSaveDecision.Unchanged()
-            : new LoginSaveDecision.Update(existing.Id, existing.Name);
+        return LoginSaveDecision.For(site.FindAll(SameUser));
     }
 
     /// <summary>
@@ -115,12 +142,10 @@ public static class LoginSaveRules
             return new LoginSaveDecision.Unchanged();
         }
 
-        return known.Find(item => string.IsNullOrEmpty(item.Username)) is { } bare
-            ? new LoginSaveDecision.Update(bare.Id, bare.Name)
-            : new LoginSaveDecision.Add();
+        return LoginSaveDecision.For(known.FindAll(item => string.IsNullOrEmpty(item.Username)));
     }
 
-    private static bool IsLive(VaultItem item) => item is { IsDeleted: false, IsArchived: false, Kind: ItemKind.Login };
+    internal static bool IsLive(VaultItem item) => item is { IsDeleted: false, IsArchived: false, Kind: ItemKind.Login };
 
     private static bool SameName(VaultItem item, string username) =>
         (item.Username ?? "").Equals(username, StringComparison.OrdinalIgnoreCase);

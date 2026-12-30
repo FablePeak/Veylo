@@ -29,7 +29,7 @@ public sealed class SaveNoticesTests
         Host = "shop.test",
         Username = username,
         Password = "made-up",
-        AccountId = "one",
+        Destination = new SaveDestination("one"),
     };
 
     // What waits for the time goes on on the thread of the test, as it does on the UI thread of the app.
@@ -66,6 +66,21 @@ public sealed class SaveNoticesTests
 
         Assert.Empty(_shown);
         Assert.Empty(_closed);
+    });
+
+    [Fact]
+    public void A_login_is_quiet_while_it_is_saved_and_shown_again_when_that_failed() => UiThread.Run(async () =>
+    {
+        _notices.Follow([_first]);
+        await WaitAsync(SaveNotices.CardTime);
+        _notices.Follow([_first with { IsSaving = true }]);
+        Assert.Equal([_first.Id], _closed);
+
+        await WaitAsync(SaveNotices.CardTime);
+        Assert.Single(_shown);
+        _notices.Follow([_first]);
+        await WaitAsync(SaveNotices.CardTime);
+        Assert.Equal([_first.Id, _first.Id], _shown);
     });
 
     [Fact]

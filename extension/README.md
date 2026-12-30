@@ -57,8 +57,10 @@ that asks for the password.
 
 After a login is submitted, a card on the page asks whether to save it. For a new login it offers the folders of the
 account, once their names are allowed in the app, and with several accounts the account as well. An update stays where
-the login is. The card tells the app when it is on the screen; the app shows its own notification only for a login that
-no card has asked about after three seconds.
+the login is. When several logins of the site could be the one to update, the card lists them (`loginChoices`) and waits
+for a choice, or for "Save as new". What could not be saved keeps its account and folder for the next try. The card
+tells the app when it is on the screen; the app shows its own notification only for a login that no card has asked about
+after three seconds.
 
 The app is updated separately from the extension. Its answer says what it can do (`canChooseFolder`,
 `canReportShown`), and with an older app the card leaves these things out.

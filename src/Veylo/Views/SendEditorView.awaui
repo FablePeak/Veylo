@@ -108,7 +108,7 @@
                 <div class="row">
                     <div class="grow">
                         <TextBox Id="send-password" AriaLabel="@T.Label(FieldLabel.Password)" IsPassword="true"
-                                 IsEnabled="@(!Editor.RemovePassword)" Watermark="@PasswordPrompt" Text="@Editor.Password"
+                                 Disabled="@Editor.RemovePassword" Watermark="@PasswordPrompt" Text="@Editor.Password"
                                  TextChanged="Editor.SetPassword" />
                     </div>
                     <Button Id="send-generate" IsEnabled="@(!Editor.RemovePassword)"

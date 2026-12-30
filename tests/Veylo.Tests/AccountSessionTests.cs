@@ -133,6 +133,79 @@ public sealed class AccountSessionTests : IDisposable
     });
 
     [Fact]
+    public void A_sync_asked_for_just_after_unlocking_waits_for_the_connection() => UiThread.Run(async () =>
+    {
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
+        var (session, server) = Open();
+        var token = new TaskCompletionSource();
+        server.Hold = request => request.Url.AbsolutePath.EndsWith("/connect/token", StringComparison.Ordinal) ? token.Task : Task.CompletedTask;
+
+        var resume = session.ResumeAsync();
+        var refresh = session.RefreshAsync();
+        Assert.False(refresh.IsCompleted);
+        Assert.Equal(SyncProblem.None, session.Problem);
+        token.SetResult();
+        await refresh;
+        await resume;
+
+        Assert.Equal("Mail", Assert.Single(session.Items).Name);
+        Assert.Single(Paths(server), path => path.EndsWith("/connect/token", StringComparison.Ordinal));
+        Assert.All(
+            server.Requests.Where(request => request.Url.AbsolutePath.EndsWith("/sync", StringComparison.Ordinal)),
+            request => Assert.Equal("Bearer ACCESS", request.Header("Authorization")));
+        await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void A_sync_asked_for_just_after_unlocking_fails_when_the_connection_does() => UiThread.Run(async () =>
+    {
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
+        _refuse = static _ => 503;
+        var (session, server) = Open();
+        var token = new TaskCompletionSource();
+        server.Hold = _ => token.Task;
+
+        var resume = session.ResumeAsync();
+        var refresh = session.RefreshAsync();
+        token.SetResult();
+        await Assert.ThrowsAsync<ApiException>(() => refresh);
+        await resume;
+        Assert.Equal(SyncProblem.Failed, session.Problem);
+        Assert.DoesNotContain(Paths(server), path => path.EndsWith("/sync", StringComparison.Ordinal));
+        await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void Without_a_saved_sign_in_the_account_asks_to_sign_in_again() => UiThread.Run(async () =>
+    {
+        var (session, server) = Open();
+        await session.ResumeAsync();
+        Assert.Equal(SyncProblem.SignInExpired, session.Problem);
+        Assert.Empty(server.Requests);
+        await session.DisposeAsync();
+    });
+
+    [Fact]
+    public void Reconnecting_does_not_wait_for_a_connection_with_the_old_settings() => UiThread.Run(async () =>
+    {
+        await _store.SetRefreshTokenAsync("REFRESH", _account.Id, TestCrypto.Key());
+        var (session, server) = Open();
+        var stuck = new TaskCompletionSource();
+        server.Hold = _ => stuck.Task;
+        var first = session.ResumeAsync();
+        while (server.Requests.Count == 0) await Task.Yield();
+
+        server.Hold = null;
+        await session.ReconnectAsync();
+        Assert.Equal("Mail", Assert.Single(session.Items).Name);
+        Assert.Equal(SyncProblem.None, session.Problem);
+
+        stuck.SetResult();
+        await Record.ExceptionAsync(() => first);
+        await session.DisposeAsync();
+    });
+
+    [Fact]
     public void A_sync_that_brings_nothing_new_leaves_the_items_and_the_file() => UiThread.Run(async () =>
     {
         var (session, _) = await Resumed();

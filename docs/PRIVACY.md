@@ -41,8 +41,8 @@ The extension talks to the Veylo app on this computer, through the browser's nat
 | The form fields of a page | To find where a username, password or code belongs | Stays in the page |
 | A username and password you typed, when you submit the form | To offer to save or update the login | To the app, which keeps them in memory and saves nothing until you answer |
 | That you used "Sign in with Google" or a similar button on a site, and the email of the account you picked | To offer to remember how you sign in there | To the app, once you are back on the site |
-| Names and usernames of matching logins | To show the suggestions and the right-click menu | From the app into the browser |
-| The emails of your unlocked accounts, with more than one account, and the names of an account's folders | To choose where a new login is saved | From the app into the browser. Folder names only when you open the list of folders on the card and allow it in the app |
+| Names and usernames of matching logins | To show the suggestions and the right-click menu, and to ask which login a new password is for | From the app into the browser |
+| The emails of your unlocked accounts, with their server where two have the same email, and the names of an account's folders | To choose where a new login is saved, and to tell logins of the same name apart | From the app into the browser. Folder names only when you open the list of folders on the card and allow it in the app |
 | A username, password or one-time code from your vault | To fill it in | From the app into the page, after you allow it in the app. "Ask before filling" in Settings says how long an answer counts |
 
 The browser keeps two things for the extension, in memory until it closes: the addresses of tabs with a login waiting to be saved, and the "Sign in with" buttons used in the last 10 minutes, with the email if one was picked. Passwords and one-time codes are never among them.

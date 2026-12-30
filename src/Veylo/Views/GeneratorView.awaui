@@ -93,7 +93,7 @@
                             <div class="option-control">
                                 <NumericUpDown Id="gen-min-numbers" Class="gen-number" AriaLabel="@T.MinNumbers" FormatString="0"
                                                Value="@Settings.Password.MinNumbers" ClipValueToMinMax="true" Minimum="0" Maximum="9"
-                                               IsEnabled="@Settings.Password.Digits"
+                                               Disabled="@(!Settings.Password.Digits)"
                                                ValueChanged="@(v => { if (v is { } n) SetPassword(Settings.Password with { MinNumbers = (int)n }); })" />
                             </div>
                         </div>
@@ -102,7 +102,7 @@
                             <div class="option-control">
                                 <NumericUpDown Id="gen-min-special" Class="gen-number" AriaLabel="@T.MinSpecial" FormatString="0"
                                                Value="@Settings.Password.MinSpecial" ClipValueToMinMax="true" Minimum="0" Maximum="9"
-                                               IsEnabled="@Settings.Password.Symbols"
+                                               Disabled="@(!Settings.Password.Symbols)"
                                                ValueChanged="@(v => { if (v is { } n) SetPassword(Settings.Password with { MinSpecial = (int)n }); })" />
                             </div>
                         </div>

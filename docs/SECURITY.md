@@ -78,6 +78,8 @@ Veylo does not protect you against malware that runs under your Windows account.
 - The extension does nothing in a sandboxed frame, whatever address it shows.
 - While an approval is remembered, the page's own menu is the only thing between a site and a fill. A page can cover or move things around that menu (clickjacking). It cannot read the menu or press its buttons, and key presses that its scripts make up are ignored.
 - A login saved from the page's card is written when you press Save there, to the account and folder chosen on the card; the app does not ask again. Replacing a password does ask, and so does showing the names of the folders on the card.
+- When several logins could be the one whose password changed, you choose. Veylo does not take the first one, and it does not make a new login of an update whose login was changed or removed meanwhile. To tell logins of the same name apart, the card shows their username, account, the day they were edited and, where that is not enough, a few characters of the item's id; never a password or the name of a folder.
+- What cannot be saved, for example while offline, waits with the account and folder you chose, in memory. It is not sent to another account by itself. Locking any account drops every login that waits.
 
 ### In the app
 

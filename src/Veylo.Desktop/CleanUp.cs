@@ -48,7 +48,7 @@ static class CleanUp
     static void LeaveWindows()
     {
         if (VeyloApplication.ProgramPath is { } program && new RunAtLogin(program) is { IsOn: true } entry) entry.Set(false);
-        VeyloApplication.Notifications()?.Remove();
+        VeyloApplication.NotificationName().Remove();
         VeyloApplication.Attachments().Clear();
     }
 

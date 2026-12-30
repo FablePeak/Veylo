@@ -123,7 +123,8 @@ sealed partial class WindowGuard
     /// After that change Windows shows what the window draws too far up and to the left, by the width of its frame, until
     /// the drawn area changes size. So the window gets shorter for a moment. One pixel is enough, except when it is
     /// maximized: its frame lies outside the screen, and only what goes beyond that changes the drawn area. A window that
-    /// is not on the screen draws nothing then; its turn comes when it shows.
+    /// is not on the screen draws nothing then; its turn comes when it shows. AwAUI's own ExcludeFromCapture does the same
+    /// since 0.4.0, but not for a maximized window.
     /// </summary>
     void Realign(nint window)
     {

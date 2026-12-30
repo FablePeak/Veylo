@@ -30,8 +30,8 @@ public sealed partial class DragArea : Component
         Children = Children ?? [],
     };
 
-    // The grid takes Tab to go from cell to cell and never lets it out. Without the grid's answer it moves the focus as
-    // everywhere else, in both directions.
+    // The grid takes Tab to go from cell to cell and lets it out only after the last one. Without the grid's answer the
+    // list is a single stop, as everywhere else, in both directions.
     static void KeepTabFromList(KeyEvent e)
     {
         if (e.Key == "Tab") e.StopPropagation();

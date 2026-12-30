@@ -15,6 +15,9 @@ public abstract partial class AppText
     public abstract string BrowserAlreadyAnswered { get; }
     public abstract string BrowserChooseAccount { get; }
     public abstract string BrowserChooseFolder { get; }
+    public abstract string BrowserChooseLogin { get; }
+    public abstract string BrowserLoginChanged { get; }
+    public abstract string BrowserSaving { get; }
     public abstract string BrowserCouldNotSave { get; }
     public abstract string BrowserNotForSite(string name, string host);
     public abstract string BrowserSignsInWith(string name, string provider);
@@ -36,7 +39,13 @@ public abstract partial class AppText
     public abstract string BrowserCopy(string what, string name, string host);
     /// <summary>Added to one of the actions above when the page came over plain http.</summary>
     public abstract string BrowserUnencrypted(string action);
-    public abstract string BrowserUpdatePassword(string name, string host);
+
+    /// <param name="detail">What tells the login from others of that name, such as its account; null when nothing has to.</param>
+    public abstract string BrowserUpdatePassword(string name, string? detail, string host);
+    public abstract string BrowserAddUsername(string name, string? detail, string host);
+
+    protected static string InBrackets(string? detail) => detail is null ? "" : $" ({detail})";
+
     public abstract string BrowserShowFolders(string account);
     public abstract string Allow { get; }
 
@@ -46,6 +55,15 @@ public abstract partial class AppText
     public abstract string SaveLoginFor(string site);
     public abstract string UpdatePasswordFor(string name);
     public abstract string RememberSignIn(string site, string provider);
+    public abstract string ChooseLoginFor(string site);
+    public abstract string LoginToUpdate { get; }
+    public abstract string ChooseLoginToUpdate { get; }
+    public abstract string SaveAsNew { get; }
+    public abstract string LoginToUpdateGone { get; }
+    public abstract string ChangeDestination { get; }
+    public abstract string AccountUnavailable { get; }
+    public abstract string FolderUnavailable { get; }
+    public abstract string Discard { get; }
     public abstract string Update { get; }
     public abstract string NoUsername { get; }
     public abstract string SavesTo(string account);

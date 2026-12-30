@@ -15,19 +15,58 @@ public class LoginSaveTests
         string password, VaultItem[] items, string user = "", string? current = null) =>
         LoginSaveRules.Decide("www.amazon.com", user, password, current, items);
 
-    static LoginSaveDecision.Update UpdateOf(string id) => new(id, "Amazon " + id);
+    static LoginSaveDecision.Update UpdateOf(params VaultItem[] logins) => new([.. logins.Select(LoginUpdateTarget.Of)]);
 
     // Amazon's change-password form shows no username, so the update was dropped without a word.
     [Fact]
     public void A_change_form_without_a_username_updates_the_login_with_the_old_password()
     {
         VaultItem[] items = [Login("a", "me@example.com", "old"), Login("b", "kid@example.com", "other")];
-        Assert.Equal(UpdateOf("a"), Decide("new", items, current: "old"));
+        Assert.Equal(UpdateOf(items[0]), Decide("new", items, current: "old"));
     }
 
     [Fact]
-    public void A_change_form_updates_the_only_login_even_when_its_saved_password_was_stale() =>
-        Assert.Equal(UpdateOf("a"), Decide("new", [Login("a", "me@example.com", "older")], current: "old"));
+    public void A_change_form_updates_the_only_login_even_when_its_saved_password_was_stale()
+    {
+        var only = Login("a", "me@example.com", "older");
+        Assert.Equal(UpdateOf(only), Decide("new", [only], current: "old"));
+    }
+
+    [Fact]
+    public void An_old_password_that_two_logins_have_does_not_pick_the_first()
+    {
+        VaultItem[] owners = [Login("a", "alice", "old"), Login("b", "bob", "old")];
+        Assert.Equal(UpdateOf(owners), Decide("new", [.. owners, Login("c", "carol", "other")], current: "old"));
+    }
+
+    [Fact]
+    public void Two_logins_of_one_username_are_both_offered()
+    {
+        var work = Login("shared", "me", "old") with { AccountId = "work" };
+        var home = Login("shared", "ME", "other") with { AccountId = "home" };
+        VaultItem[] items = [work, home, Login("c", "you", "old")];
+
+        Assert.Equal(UpdateOf(work, home), Decide("new", items, user: "me"));
+        // The old password says which.
+        Assert.Equal(UpdateOf(home), Decide("new", items, user: "me", current: "other"));
+        Assert.Equal(new LoginSaveDecision.Unchanged(), Decide("old", items, user: "me"));
+    }
+
+    [Fact]
+    public void A_login_is_only_the_one_that_was_meant_while_nothing_in_it_changed()
+    {
+        var login = Login("a", "me", "old") with { AccountId = "work", Revised = DateTimeOffset.UnixEpoch };
+        var target = LoginUpdateTarget.Of(login);
+
+        Assert.True(target.Matches(login with { Notes = "seen again by a sync" }));
+        Assert.False(target.Matches(login with { AccountId = "home" }));
+        Assert.False(target.Matches(login with { Revised = DateTimeOffset.UnixEpoch.AddSeconds(1) }));
+        Assert.False(target.Matches(login with { Name = "Other" }));
+        Assert.False(target.Matches(login with { Username = "you" }));
+        Assert.False(target.Matches(login with { IsDeleted = true }));
+        Assert.False(target.Matches(login with { Archived = DateTimeOffset.UnixEpoch }));
+        Assert.DoesNotContain("Amazon", target.ToString());
+    }
 
     [Fact]
     public void A_change_form_with_several_logins_and_no_match_stays_quiet()
@@ -44,7 +83,7 @@ public class LoginSaveTests
     public void A_change_form_with_a_username_uses_that_login()
     {
         VaultItem[] items = [Login("a", "me@example.com", "old"), Login("b", "kid@example.com", "old")];
-        Assert.Equal(UpdateOf("b"), Decide("new", items, user: "kid@example.com", current: "old"));
+        Assert.Equal(UpdateOf(items[1]), Decide("new", items, user: "kid@example.com", current: "old"));
     }
 
     [Fact]
@@ -52,8 +91,11 @@ public class LoginSaveTests
         Assert.Equal(new LoginSaveDecision.Ignore(), Decide("typed", [Login("a", "me@example.com", "saved")]));
 
     [Fact]
-    public void A_username_and_a_new_password_update() =>
-        Assert.Equal(UpdateOf("a"), Decide("new", [Login("a", "me@example.com", "old")], user: "ME@example.com"));
+    public void A_username_and_a_new_password_update()
+    {
+        var login = Login("a", "me@example.com", "old");
+        Assert.Equal(UpdateOf(login), Decide("new", [login], user: "ME@example.com"));
+    }
 
     [Fact]
     public void An_unknown_username_adds() =>
@@ -149,7 +191,9 @@ public class LoginSaveTests
         Assert.Equal(new LoginSaveDecision.Unchanged(), Remember("ME@example.com", Signs("a", "me@example.com", "Google")));
         Assert.Equal(new LoginSaveDecision.Add(), Remember("kid@example.com", Signs("a", "me@example.com", "Google")));
         Assert.Equal(new LoginSaveDecision.Add(), Remember("me@example.com", Signs("a", "me@example.com", "Apple")));
-        Assert.Equal(UpdateOf("a"), Remember("me@example.com", Signs("a", null, "Google")));
+        VaultItem[] bare = [Signs("a", null, "Google"), Signs("b", "", "Google"), Signs("c", "kid@example.com", "Google")];
+        Assert.Equal(UpdateOf(bare[0]), Remember("me@example.com", bare[0]));
+        Assert.Equal(UpdateOf(bare[0], bare[1]), Remember("me@example.com", bare));
     }
 
     [Fact]

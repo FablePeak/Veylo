@@ -70,6 +70,9 @@ public sealed partial class AccountSession : IVaultSource
     private readonly SymmetricKeyPair _userKey;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly SingleFlight _fullSync = new();
+
+    /// <summary>Getting the token that the first sync after unlocking needs.</summary>
+    private readonly SingleFlight _connecting = new();
     private readonly CancellationTokenSource _closing = new();
     private readonly CancellationToken _closed;
     private readonly HashSet<string> _pendingIds = new(StringComparer.Ordinal);
@@ -161,9 +164,17 @@ public sealed partial class AccountSession : IVaultSource
 
     /// <summary>
     /// Pulls the whole vault, saves the (still encrypted) payload, rebuilds, then listens for live changes. While a
-    /// full sync is already downloading, a new call waits for that one instead of starting a second download.
+    /// full sync is already downloading, a new call waits for that one instead of starting a second download. Just after
+    /// unlocking it waits for the connection, and fails as that does.
     /// </summary>
-    public Task RefreshAsync()
+    public async Task RefreshAsync()
+    {
+        _closed.ThrowIfCancellationRequested();
+        if (_connecting.IsRunning) await _connecting.RunAsync(ConnectAsync);
+        await SyncAsync();
+    }
+
+    private Task SyncAsync()
     {
         _closed.ThrowIfCancellationRequested();
         if (_client is not { } client)
@@ -318,22 +329,34 @@ public sealed partial class AccountSession : IVaultSource
     {
         try
         {
-            if (await _services.Store.RefreshTokenAsync(Id, _userKey, _closed) is not { } token)
-            {
-                Report(SyncProblem.SignInExpired);
-                return;
-            }
-
-            _headers ??= await _services.Store.HeadersAsync(Id, _closed);
-            var client = _client ??= _services.MakeClient(Account.Environment, _headers);
-            client.Restore(token);
-            await RenewAsync(client);
-            await RefreshAsync();
+            await _connecting.RunAsync(ConnectAsync);
+            await SyncAsync();
         }
         catch (ApiException error)
         {
             Report(Classify(error));
         }
+        catch (SessionException)
+        {
+            // Reported by the step that failed.
+        }
+    }
+
+    /// <param name="replaced">Cancelled when the account reconnects with other settings.</param>
+    private async Task ConnectAsync(CancellationToken replaced)
+    {
+        if (await _services.Store.RefreshTokenAsync(Id, _userKey, _closed) is not { } token)
+        {
+            Report(SyncProblem.SignInExpired);
+            throw new SessionException(SessionError.Offline);
+        }
+
+        var headers = _headers ?? await _services.Store.HeadersAsync(Id, _closed);
+        replaced.ThrowIfCancellationRequested();
+        _headers = headers;
+        var client = _client ??= _services.MakeClient(Account.Environment, headers);
+        client.Restore(token);
+        await RenewAsync(client);
     }
 
     /// <summary>Gets a new access token and keeps the refresh token that came with it.</summary>

@@ -7,7 +7,7 @@
     {
         <text class="hint">@T.HelloHelp</text>
         <TextBox Id="hello-password" AriaLabel="@T.MasterPassword" Watermark="@T.MasterPassword"
-                 IsPassword="true" IsEnabled="@(!App.HelloBusy)" Text="@Password"
+                 IsPassword="true" Disabled="@App.HelloBusy" Text="@Password"
                  TextChanged="@(v => Password = v)" OnSubmit="@(_ => Enable())" />
         <div class="row">
             <Button Id="hello-enable" IsAccent="true" IsEnabled="@(!App.HelloBusy && Password.Length > 0)" @onclick="Enable">@T.TurnOn</Button>

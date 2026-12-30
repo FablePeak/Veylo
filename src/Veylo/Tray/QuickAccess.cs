@@ -58,9 +58,7 @@ public sealed class QuickAccess : IDisposable
     bool _wasHidden;
     bool _asking;
 
-    readonly SaveNotices _saveNotices;
-    bool _listening;
-    readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    SaveNotifications? _saveNotifications;
 
     public QuickAccess(AppModel app, Application application, Window main, Action quit, IForegroundWindow? foreground)
     {
@@ -69,16 +67,10 @@ public sealed class QuickAccess : IDisposable
         _main = main;
         _quit = quit;
         _foreground = foreground;
-        _saveNotices = new SaveNotices(
-            app.Services.Time,
-            (save, withdrawn) => QuietlyAsync(() => NotifyAsync(application.Platform.Notifications, save, withdrawn)),
-            CloseNotification);
         app.ShowRequested += ShowMain;
         app.PaletteRequested += OpenPalette;
         app.PropertyChanged += OnAppChanged;
         app.ApprovalChanged += OnApprovalChanged;
-        app.Browser.PendingSavesChanged += OnSavesChanged;
-        application.Platform.Notifications.Activated += OnNotification;
         main.ClosingRequested += OnMainClosing;
         _tray = MakeTray();
         Apply();
@@ -89,11 +81,12 @@ public sealed class QuickAccess : IDisposable
     /// <summary>Follows the settings: the shortcuts, and the tray menu in the chosen language.</summary>
     void Apply()
     {
-        // Well before the first notification: Windows takes a few seconds to know the name.
-        if (_app.BrowserEnabled && !_listening)
+        // Well before the first notification: Windows takes a few seconds to know the app's name. But not before the
+        // browser extension is allowed: only its logins are notified about, and AwAUI registers the name at once.
+        if (_app.BrowserEnabled && _saveNotifications is null
+            && _application.Platform.Notifications is { IsSupported: true } notifications)
         {
-            _listening = true;
-            _app.Services.NotificationSupport?.Listen(Clicked);
+            _saveNotifications = new SaveNotifications(_app, notifications, ShowMain);
         }
 
         HashSet<HotKeyAction> failed = [];
@@ -191,77 +184,6 @@ public sealed class QuickAccess : IDisposable
             // Before the window goes: only the program in front may hand the front to another.
             if (_askedFrom != 0) _foreground?.Activate(_askedFrom);
             if (_wasHidden) _main.Hide();
-        }
-    }
-
-    void OnSavesChanged()
-    {
-        if (_application.Platform.Notifications.IsSupported) _saveNotices.Follow(_app.Browser.PendingSaves);
-    }
-
-    // Names only: a notification can be read over a shoulder and stays in the list of Windows.
-    async Task NotifyAsync(NotificationService service, PendingLoginSave save, CancellationToken withdrawn)
-    {
-        if (await service.GetPermissionAsync() == NotificationPermission.NotDetermined)
-        {
-            await service.RequestPermissionAsync();
-        }
-
-        if (withdrawn.IsCancellationRequested) return;
-        var text = _app.Text;
-        var request = new NotificationRequest
-        {
-            Id = NotificationId(save.Id),
-            Title = save.Title(text),
-            Body = save.Username.Length > 0 ? save.Username + " · " + text.FromYourBrowser(save.Host) : text.FromYourBrowser(save.Host),
-        };
-        if (service.Capabilities.HasFlag(NotificationCapabilities.Actions))
-        {
-            request.Actions.Add(new NotificationAction("save", save.Verb(text)));
-            request.Actions.Add(new NotificationAction("not-now", text.Ignore));
-        }
-
-        await service.ShowAsync(request, CancellationToken.None);
-    }
-
-    void OnNotification(NotificationActivatedEventArgs args) => Clicked(args.NotificationId, args.ActionId);
-
-    // A click on the notification, or on one of its buttons. It may arrive on any thread.
-    void Clicked(string notification, string? action)
-    {
-        void Answer()
-        {
-            if (_app.Browser.PendingSaves.FirstOrDefault(save => NotificationId(save.Id) == notification) is not { } save) return;
-            if (action is "save" or "not-now") _app.AnswerSave(save, action == "save");
-            else
-            {
-                ShowMain();
-                _app.ShowSaves(true);
-            }
-        }
-
-        if (_ui is null || _ui == SynchronizationContext.Current) Answer();
-        else _ui.Post(_ => Answer(), null);
-    }
-
-    void CloseNotification(string save)
-    {
-        _ = QuietlyAsync(() => _application.Platform.Notifications.CloseAsync(NotificationId(save)));
-        _app.Services.NotificationSupport?.Close(NotificationId(save));
-    }
-
-    static string NotificationId(string save) => "login-save-" + save;
-
-    static async Task QuietlyAsync(Func<Task> work)
-    {
-        try
-        {
-            await work();
-        }
-        catch (Exception error)
-        {
-            // The list in the app has it either way.
-            System.Diagnostics.Debug.WriteLine(error.GetType().Name);
         }
     }
 
@@ -425,11 +347,7 @@ public sealed class QuickAccess : IDisposable
         _app.PaletteRequested -= OpenPalette;
         _app.PropertyChanged -= OnAppChanged;
         _app.ApprovalChanged -= OnApprovalChanged;
-        _app.Browser.PendingSavesChanged -= OnSavesChanged;
-        _application.Platform.Notifications.Activated -= OnNotification;
-        // Nobody is left to answer them.
-        _saveNotices.Follow([]);
-        _app.Services.NotificationSupport?.Dispose();
+        _saveNotifications?.Dispose();
         _main.ClosingRequested -= OnMainClosing;
         foreach (var (_, registration) in _hotKeys.Values) registration?.Dispose();
         _hotKeys.Clear();

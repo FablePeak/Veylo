@@ -588,7 +588,7 @@
     .name-cell .name-star { width: 12px; height: 12px; margin: 0 -8px 0 -6px; color: var(--v-star); }
     .folder-cell { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
     .folder-cell > text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    /* Each virtual row has a unique inline top. AwAUI 0.3.32 skips its matched-style
+    /* Each virtual row has a unique inline top. AwAUI (also 0.4.0) skips its matched-style
        cache for container-dependent rows, leaving the reusable cell styles cached. */
     @container (width > 0px) {
         .aw-datagrid-row, .aw-datagrid-row:nth-child(even) { border-radius: 10px; background-color: transparent; transition: none; }

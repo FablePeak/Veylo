@@ -247,6 +247,7 @@
                                       SelectedItem="@Vault.Selected"
                                       SelectionChanged="OnSelectionChanged"
                                       AriaLabel="@T.ItemList"
+                                      RowAriaLabel="RowLabel"
                                       Style="flex: 1; min-width: 0; min-height: 0;" />
                         </DragArea>
                         @if (Vault.View.Count == 0)
@@ -475,6 +476,11 @@
     }
 
     static object RowId(object? row) => row is VaultItem item ? (item.AccountId, item.Id) : "";
+
+    // What a screen reader says for the row the arrows go to. The username tells two logins of one site apart.
+    static string? RowLabel(object? row) => row is VaultItem item
+        ? string.IsNullOrEmpty(item.Username) ? item.Name : item.Name + ", " + item.Username
+        : null;
 
     // The text Escape closed the suggestions for.
     [State] string _dismissed = "";

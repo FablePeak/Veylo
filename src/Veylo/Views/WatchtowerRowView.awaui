@@ -100,7 +100,7 @@
         <div class="watch-row group-item">
             @if (entry.Selecting)
             {
-                <CheckBox AriaLabel="@entry.Item.Name" IsChecked="@entry.Selected" IsEnabled="@(!entry.Keeper)"
+                <CheckBox AriaLabel="@entry.Item.Name" IsChecked="@entry.Selected" Disabled="@entry.Keeper"
                           IsCheckedChanged="@(_ => Page.Toggle(entry.Item))" />
             }
             <PlainTile Kind="entry.Item.Kind" Name="@entry.Item.Name" />

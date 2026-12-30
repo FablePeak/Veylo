@@ -122,7 +122,7 @@ else
             </div>
             <div class="setting">
                 <div class="setting-text"><text>@T.WhenTimedOut</text></div>
-                <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" IsEnabled="@(App.AutoLockMinutes > 0)"
+                <ComboBox Id="when-timed-out" AriaLabel="@T.WhenTimedOut" ItemsSource="@Actions" Disabled="@(App.AutoLockMinutes <= 0)"
                           SelectedIndex="@((int)App.TimeoutAction)" SelectedIndexChanged="ChooseAction" />
             </div>
             <SettingSwitch Id="lock-on-sleep" Label="@T.LockOnSleep" IsOn="@App.LockOnSleep" Changed="App.SetLockOnSleep" />
@@ -184,7 +184,7 @@ else
                             <div class="setting">
                                 <div class="setting-text"><text>@T.WhenTimedOut</text></div>
                                 <ComboBox Id="@("account-timed-out-" + account.Id)" AriaLabel="@T.AccountWhenTimedOut(account.Email)"
-                                          ItemsSource="@OwnActions" IsEnabled="@(App.AutoLockMinutesFor(account.Id) > 0)"
+                                          ItemsSource="@OwnActions" Disabled="@(App.AutoLockMinutesFor(account.Id) <= 0)"
                                           SelectedIndex="@(account.TimeoutAction is { } own ? (int)own + 1 : 0)"
                                           SelectedIndexChanged="@(index => ChooseOwnAction(account, index))" />
                             </div>

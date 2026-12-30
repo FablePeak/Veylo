@@ -13,6 +13,9 @@ public sealed partial class EnglishText
     public override string BrowserAlreadyAnswered => "Already answered in Veylo.";
     public override string BrowserChooseAccount => "Choose an unlocked account.";
     public override string BrowserChooseFolder => "Choose another folder.";
+    public override string BrowserChooseLogin => "Choose a login in Veylo, or save as new.";
+    public override string BrowserLoginChanged => "This login was changed or removed. Choose again.";
+    public override string BrowserSaving => "Saving…";
     public override string BrowserCouldNotSave => "Couldn't save it. It's still waiting in Veylo.";
     public override string BrowserNotForSite(string name, string host) => $"“{name}” isn't for {host}.";
     public override string BrowserSignsInWith(string name, string provider) => $"“{name}” signs in with {provider}: use that button on the page.";
@@ -37,7 +40,10 @@ public sealed partial class EnglishText
     public override string BrowserCopy(string what, string name, string host) => $"copy the {what} of “{name}” for {host}";
     public override string BrowserUnencrypted(string action) =>
         $"{action}, over http:// without encryption, where others on the network could read it";
-    public override string BrowserUpdatePassword(string name, string host) => $"update the password of “{name}” from {host}";
+    public override string BrowserUpdatePassword(string name, string? detail, string host) =>
+        $"update the password of “{name}”{InBrackets(detail)} from {host}";
+    public override string BrowserAddUsername(string name, string? detail, string host) =>
+        $"add the email to “{name}”{InBrackets(detail)} from {host}";
     public override string BrowserShowFolders(string account) => $"show the folder names of {account}";
     public override string Allow => "Allow";
 
@@ -46,6 +52,15 @@ public sealed partial class EnglishText
     public override string SaveLoginFor(string site) => $"Save the login for {site}?";
     public override string UpdatePasswordFor(string name) => $"Update the password for “{name}”?";
     public override string RememberSignIn(string site, string provider) => $"Remember that you sign in to {site} with {provider}?";
+    public override string ChooseLoginFor(string site) => $"Which login for {site} should be updated?";
+    public override string LoginToUpdate => "Login to update";
+    public override string ChooseLoginToUpdate => "Choose a login or save as new";
+    public override string SaveAsNew => "Save as new";
+    public override string LoginToUpdateGone => "The login it was for was changed or removed.";
+    public override string ChangeDestination => "Change destination…";
+    public override string AccountUnavailable => "Unavailable account";
+    public override string FolderUnavailable => "Unavailable folder";
+    public override string Discard => "Discard";
     public override string Update => "Update";
     public override string NoUsername => "No username";
     public override string SavesTo(string account) => $"Saves to {account}";

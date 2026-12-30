@@ -16,10 +16,10 @@ sealed class SaveNotices(TimeProvider time, Func<PendingLoginSave, CancellationT
     readonly Dictionary<string, CancellationTokenSource> _notices = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _shown = [with(StringComparer.Ordinal)];
 
-    /// <summary>Follows the list: a login that is new in it, was answered, or is asked about on its page.</summary>
+    /// <summary>Follows the list: a login that is new in it, was answered, is being saved, or is asked about on its page.</summary>
     public void Follow(IReadOnlyList<PendingLoginSave> waiting)
     {
-        var wanted = waiting.Where(save => !save.IsOnPage).ToDictionary(save => save.Id, StringComparer.Ordinal);
+        var wanted = waiting.Where(save => save is { IsOnPage: false, IsSaving: false }).ToDictionary(save => save.Id, StringComparer.Ordinal);
         foreach (var id in _notices.Keys.Where(id => !wanted.ContainsKey(id)).ToList()) Withdraw(id);
         foreach (var (id, save) in wanted)
         {

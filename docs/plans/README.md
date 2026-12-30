@@ -29,8 +29,8 @@ These are built, but not tried live.
 - **Locking**: on a disconnect of a remote desktop, and with secondary windows open. With only the main window open it
   locks when the screen is locked, when the computer sleeps and when the session at the computer is disconnected.
 - **Hiding from capture**: over remote desktop. It works for screenshots.
-- **Windows**: a screen reader read aloud. The controls of the main pages and of the settings have names, but the rows of
-  the item list do not (see below). High contrast works on the item list, Watchtower and the settings.
+- **Windows**: a screen reader read aloud. The controls of the main pages and of the settings have names, and so do the
+  rows of the item list. High contrast works on the item list, Watchtower and the settings.
 - **Mouse**: a physical mouse. With simulated input, dragging a row to a folder and the right-click menus of the tray icon
   and in Chromium work.
 - **SSH**: signing in to a real server from an item.
@@ -43,15 +43,9 @@ These are built, but not tried live.
 
 ## Waiting for AwAUI
 
-- **Notifications**: AwAUI 0.3.32 does not register the app's name, pass on clicks or remove a notification, so
-  `NotificationName`, `NotificationClicks` and `NotificationHistory` do it. They can go once
-  [issue 319](https://github.com/AwAUI/AwAUI/issues/319) is solved.
-- **Palette on a monitor of another scale**: it opens in the right place, sharp and with the keyboard, but too large: at
-  125% beside a main monitor at 100% it is 969x875 instead of 775x700 pixels.
-  [Issue 320](https://github.com/AwAUI/AwAUI/issues/320).
-- **Item list with a screen reader**: the rows have no name, and the focus stays on the list as a whole, so a screen
-  reader is not told which row is current. The grid also never lets Tab out, which `DragArea` works around: the list is
-  one stop for Tab, and the arrows move inside it. [Issue 321](https://github.com/AwAUI/AwAUI/issues/321).
+- **Maximized window after a change of the display scale**: AwAUI 0.4.0 puts a normal and a minimized window right
+  ([issue 315](https://github.com/AwAUI/AwAUI/issues/315)), but the contents of a maximized one still stay shifted, so
+  `WindowGuard` does it.
 
 ## Known limits
 

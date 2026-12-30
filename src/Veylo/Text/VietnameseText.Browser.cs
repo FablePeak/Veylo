@@ -13,6 +13,9 @@ public sealed partial class VietnameseText
     public override string BrowserAlreadyAnswered => "Đã trả lời trong Veylo.";
     public override string BrowserChooseAccount => "Hãy chọn một tài khoản đã mở khoá.";
     public override string BrowserChooseFolder => "Hãy chọn thư mục khác.";
+    public override string BrowserChooseLogin => "Hãy chọn một đăng nhập trong Veylo, hoặc lưu thành mục mới.";
+    public override string BrowserLoginChanged => "Đăng nhập này đã bị sửa hoặc xoá. Hãy chọn lại.";
+    public override string BrowserSaving => "Đang lưu…";
     public override string BrowserCouldNotSave => "Không lưu được. Mục này vẫn đang chờ trong Veylo.";
     public override string BrowserNotForSite(string name, string host) => $"“{name}” không dành cho {host}.";
     public override string BrowserSignsInWith(string name, string provider) => $"“{name}” đăng nhập bằng {provider}: hãy dùng nút đó trên trang.";
@@ -37,7 +40,10 @@ public sealed partial class VietnameseText
     public override string BrowserCopy(string what, string name, string host) => $"sao chép {what} của “{name}” cho {host}";
     public override string BrowserUnencrypted(string action) =>
         $"{action}, qua http:// không mã hoá, nơi người khác trên mạng có thể đọc được";
-    public override string BrowserUpdatePassword(string name, string host) => $"cập nhật mật khẩu của “{name}” từ {host}";
+    public override string BrowserUpdatePassword(string name, string? detail, string host) =>
+        $"cập nhật mật khẩu của “{name}”{InBrackets(detail)} từ {host}";
+    public override string BrowserAddUsername(string name, string? detail, string host) =>
+        $"thêm email vào “{name}”{InBrackets(detail)} từ {host}";
     public override string BrowserShowFolders(string account) => $"hiện tên các thư mục của {account}";
     public override string Allow => "Cho phép";
 
@@ -46,6 +52,15 @@ public sealed partial class VietnameseText
     public override string SaveLoginFor(string site) => $"Lưu thông tin đăng nhập cho {site}?";
     public override string UpdatePasswordFor(string name) => $"Cập nhật mật khẩu cho “{name}”?";
     public override string RememberSignIn(string site, string provider) => $"Ghi nhớ rằng bạn đăng nhập {site} bằng {provider}?";
+    public override string ChooseLoginFor(string site) => $"Cập nhật đăng nhập nào của {site}?";
+    public override string LoginToUpdate => "Đăng nhập cần cập nhật";
+    public override string ChooseLoginToUpdate => "Chọn một đăng nhập hoặc lưu thành mục mới";
+    public override string SaveAsNew => "Lưu thành mục mới";
+    public override string LoginToUpdateGone => "Đăng nhập cần cập nhật đã bị sửa hoặc xoá.";
+    public override string ChangeDestination => "Đổi nơi lưu…";
+    public override string AccountUnavailable => "Tài khoản không dùng được";
+    public override string FolderUnavailable => "Thư mục không dùng được";
+    public override string Discard => "Bỏ";
     public override string Update => "Cập nhật";
     public override string NoUsername => "Không có tên đăng nhập";
     public override string SavesTo(string account) => $"Lưu vào {account}";

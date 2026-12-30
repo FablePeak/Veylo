@@ -1,5 +1,6 @@
 using AwAUI;
 using AwAUI.Desktop;
+using AwAUI.Platform;
 using Veylo.Desktop;
 
 if (args is [CleanUp.Argument, ..]) return CleanUp.Run(erase: args.Contains(CleanUp.EraseArgument));
@@ -9,6 +10,9 @@ using var running = new Mutex(initiallyOwned: false, "Veylo.Running");
 
 // The version before an update closes first: until then it would answer for the running app.
 RunningProgram.WaitForOld(args);
+
+// What Windows shows above the notifications. No other AppId: the saved sign-ins are found by the one AwAUI chooses.
+DesktopServices.AppDisplayName = "Veylo";
 
 var demo = args.Contains("--demo");
 var builder = AwAppBuilder.Create();

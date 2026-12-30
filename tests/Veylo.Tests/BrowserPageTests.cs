@@ -182,14 +182,14 @@ public sealed class BrowserPageTests : IDisposable
     }
 
     [Fact]
-    public void Not_now_in_the_list_writes_nothing()
+    public void Discard_in_the_list_writes_nothing()
     {
         var page = Page();
         Answered(page, Submit(page, "made-up-new"));
         page.WaitFor(() => page.Has("pending-saves"));
         page.Click("pending-saves");
 
-        page.Click($"not-now-{page.App.Browser.PendingSaves[0].Id}");
+        page.Click($"discard-{page.App.Browser.PendingSaves[0].Id}");
 
         page.WaitFor(() => !page.Has("saves-dialog"));
         Assert.Empty(_source.Created);
@@ -232,6 +232,149 @@ public sealed class BrowserPageTests : IDisposable
         Assert.Equal("made-up-two", _source.Created[1].Edit.Password);
         Assert.False(page.Has($"save-{second}"));
         Assert.True(page.Has($"save-{again}"));
+    }
+
+    // Opens the list with one login in it, whose id it returns.
+    string Open(PageHost page, string password, string site)
+    {
+        Assert.Equal("pending", Answered(page, Submit(page, password, site)).Value);
+        page.Settle();
+        page.Click("pending-saves");
+        return Assert.Single(page.App.Browser.PendingSaves).Id;
+    }
+
+    static VaultItem Shop(string id, bool reprompt = false) => new()
+    {
+        Id = id, AccountId = "one", Name = "Shop " + id, Username = "new@shop.example", Password = "made-up-old",
+        Uris = ["https://shop.example"], Reprompt = reprompt,
+    };
+
+    [Fact]
+    public void With_several_logins_the_list_asks_which_one_to_update()
+    {
+        _source.Add(Shop("c"));
+        _source.Add(Shop("d", reprompt: true));
+        var page = Page();
+        var id = Open(page, "made-up-new", "shop.example");
+        Assert.Contains("Which login for shop.example should be updated?", page.ById("saves-dialog").TextContent);
+        Assert.True(page.IsDisabled("save-" + id));
+        Assert.False(page.Has("change-" + id));
+
+        page.Pick("login-" + id, "Shop d · new@shop.example");
+        Assert.Equal("Update", page.ById("save-" + id).TextContent.Trim());
+        page.Click("save-" + id);
+
+        // That one asks for the master password first, as everywhere in the app.
+        page.WaitFor(() => page.Has("dialog-password"));
+        Assert.Empty(_source.Updated);
+        page.Type("dialog-password", Master);
+        page.Click("dialog-ok");
+        page.WaitFor(() => _source.Updated.Count == 1 && !page.Has("saves-dialog"));
+        Assert.Equal(("d", "made-up-new"), (_source.Updated[0].Id, _source.Updated[0].Edit.Password));
+    }
+
+    [Fact]
+    public void Escape_closes_an_open_choice_first_and_the_list_after_it()
+    {
+        _source.Add(Shop("c"));
+        _source.Add(Shop("d"));
+        var page = Page();
+        var id = Open(page, "made-up-new", "shop.example");
+        var host = page.ById("login-" + id);
+        page.Click(PageHost.Descendants(host).Prepend(host).First(e => e.Role == Role.ComboBox));
+        Assert.Contains(page.All(), e => e.Role == Role.Option);
+
+        page.Window.TypeKey(PhysicalKey.Escape);
+        page.Settle();
+        Assert.DoesNotContain(page.All(), e => e.Role == Role.Option);
+        Assert.True(page.Has("saves-dialog"));
+
+        page.Window.TypeKey(PhysicalKey.Escape);
+        page.Settle();
+        Assert.False(page.Has("saves-dialog"));
+        // The login still waits.
+        Assert.Single(page.App.Browser.PendingSaves);
+    }
+
+    [Fact]
+    public void Save_as_new_in_the_list_goes_to_the_folder_that_was_picked()
+    {
+        _source.Folders = [new Grouping("f1", "Home"), new Grouping("f2", "Work")];
+        _source.Add(Shop("c"));
+        _source.Add(Shop("d"));
+        var page = Page();
+        var id = Open(page, "made-up-new", "shop.example");
+
+        page.Pick("login-" + id, "Save as new");
+        Assert.Equal("Save", page.ById("save-" + id).TextContent.Trim());
+        Assert.False(page.Has("folder-" + id));
+        page.Click("change-" + id);
+        page.Pick("folder-" + id, "Work");
+        page.Click("save-" + id);
+
+        page.WaitFor(() => _source.Created.Count == 1 && !page.Has("saves-dialog"));
+        Assert.Equal(new FolderChoice("f2"), _source.Created[0].Edit.Folder);
+        Assert.Empty(_source.Updated);
+    }
+
+    [Fact]
+    public void Another_destination_can_be_picked_and_taken_back()
+    {
+        _source.Folders = [new Grouping("f1", "Home")];
+        var page = Page();
+        var id = Open(page, "made-up-new", "shop.example");
+        page.Click("change-" + id);
+        page.Pick("folder-" + id, "Home");
+        page.Click("keep-" + id);
+        Assert.False(page.Has("folder-" + id));
+
+        page.Click("save-" + id);
+        page.WaitFor(() => _source.Created.Count == 1);
+        Assert.Null(_source.Created[0].Edit.Folder);
+    }
+
+    [Fact]
+    public void A_login_whose_folder_went_away_needs_another_one()
+    {
+        _source.Folders = [new Grouping("f1", "Home"), new Grouping("f2", "Work")];
+        var page = Page();
+        var id = Open(page, "made-up-new", "shop.example");
+        _source.WriteFailure = new IOException("offline");
+        page.Click("change-" + id);
+        page.Pick("folder-" + id, "Work");
+        page.Click("save-" + id);
+        page.WaitFor(() => page.Has("problem-" + id));
+        Assert.Contains("Couldn't save it.", page.ById("problem-" + id).TextContent);
+
+        _source.WriteFailure = null;
+        _source.Folders = [new Grouping("f1", "Home")];
+        _source.Change();
+        page.Settle();
+        Assert.True(page.IsDisabled("save-" + id));
+        Assert.Contains("Choose another folder.", page.ById("pending-" + id).TextContent);
+
+        page.Pick("folder-" + id, "Home");
+        page.Click("save-" + id);
+        page.WaitFor(() => _source.Created.Count == 1 && !page.Has("saves-dialog"));
+        Assert.Equal(new FolderChoice("f1"), _source.Created[0].Edit.Folder);
+    }
+
+    [Fact]
+    public void An_update_whose_login_went_away_is_only_saved_as_new_on_purpose()
+    {
+        _source.Add(Shop("c"));
+        var page = Page();
+        var id = Open(page, "made-up-new", "shop.example");
+        Assert.Equal("Update", page.ById("save-" + id).TextContent.Trim());
+
+        _source.Entries.RemoveAll(item => item.Id == "c");
+        _source.Change();
+        page.Settle();
+        Assert.Contains("was changed or removed", page.ById("pending-" + id).TextContent);
+        Assert.Equal("Save as new", page.ById("save-" + id).TextContent.Trim());
+
+        page.Click("save-" + id);
+        page.WaitFor(() => _source.Created.Count == 1 && !page.Has("saves-dialog"));
     }
 
     [Fact]

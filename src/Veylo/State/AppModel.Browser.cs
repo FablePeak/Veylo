@@ -213,18 +213,23 @@ public sealed partial class AppModel
     /// Saves a waiting login or drops it, as the user chose in the app. An item that asks for the master password gets
     /// it asked first.
     /// </summary>
-    public void AnswerSave(PendingLoginSave save, bool keep)
+    /// <param name="choice">See <see cref="PendingLoginSave.ActionFor"/>.</param>
+    /// <param name="destination">Where a new login goes; null leaves it where it was meant for.</param>
+    public void AnswerSave(PendingLoginSave save, bool keep, string? choice = null, SaveDestination? destination = null)
     {
-        var existing = keep && save.Provider is null
-            ? _sources.SelectMany(source => source.Items).FirstOrDefault(item => item.Id == save.ExistingId)
+        var existing = keep && save.Provider is null && save.ActionFor(choice) is SaveAction.Update(var target)
+            ? _sources.SelectMany(source => source.Items).FirstOrDefault(target.Matches)
             : null;
-        if (existing is null) _ = Browser.AnswerSaveAsync(save.Id, keep);
-        else UseItem(existing, () => _ = Browser.AnswerSaveAsync(save.Id, keep));
+        if (existing is null) Answer();
+        else UseItem(existing, Answer);
+
+        void Answer() => _ = Browser.AnswerSaveAsync(
+            save.Id, keep, destination?.AccountId, destination is null ? null : destination.FolderId ?? "", choice);
     }
 
     void OnPendingSavesChanged()
     {
-        if (Browser.PendingSaves.Count == 0) SavesOpen = false;
+        if (Browser.PendingSaveCount == 0) SavesOpen = false;
         Touch();
     }
 

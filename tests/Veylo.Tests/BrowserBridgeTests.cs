@@ -553,8 +553,9 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.Equal("pending", (await Ask(Submit("made-up-two"))).Value);
 
         var waiting = Assert.Single(_app.Browser.PendingSaves);
-        Assert.Equal("a", waiting.ExistingId);
-        Assert.Null(waiting.AccountEmail);
+        Assert.Equal("a", Assert.Single(waiting.Targets).ItemId);
+        Assert.True(waiting.IsUpdate);
+        Assert.Null(waiting.AccountLabel);
         Assert.Empty(_source.Updated);
         Assert.Empty(_source.Created);
         Assert.Empty(_asked);
@@ -576,7 +577,7 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
     });
 
     [Fact]
-    public void Not_now_silences_only_that_password() => UiThread.Run(async () =>
+    public void Discard_silences_only_that_password() => UiThread.Run(async () =>
     {
         await Ask(Submit("made-up-two"));
         await _app.Browser.AnswerSaveAsync(_app.Browser.PendingSaves[0].Id, save: false);
@@ -633,8 +634,14 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
     {
         await Ask(Submit("made-up-new", url: "https://shop.test/"));
         _source.WriteFailure = new IOException("offline");
-        Assert.False(await _app.Browser.AnswerSaveAsync(_app.Browser.PendingSaves[0].Id, save: true));
-        Assert.Single(_app.Browser.PendingSaves);
+        Assert.False((await _app.Browser.AnswerSaveAsync(_app.Browser.PendingSaves[0].Id, save: true)).Ok);
+        var waiting = Assert.Single(_app.Browser.PendingSaves);
+        Assert.False(waiting.IsSaving);
+        Assert.Equal("Couldn't save it. It's still waiting in Veylo.", waiting.Problem);
+
+        _source.WriteFailure = null;
+        Assert.True((await _app.Browser.AnswerSaveAsync(waiting.Id, save: true)).Ok);
+        Assert.Empty(_app.Browser.PendingSaves);
     });
 
     [Fact]
@@ -694,7 +701,9 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.Null(listed.Accounts);
         Assert.True(listed.CanChooseFolder);
         Assert.True(listed.CanReportShown);
-        Assert.Equal("one", Assert.Single(_app.Browser.PendingSaves).AccountId);
+        Assert.Equal("one", listed.Rows![0].AccountId);
+        Assert.Null(listed.Rows[0].LoginChoices);
+        Assert.Equal(new SaveDestination("one"), Assert.Single(_app.Browser.PendingSaves).Destination);
     });
 
     [Fact]
@@ -820,6 +829,244 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.Empty(_asked);
         Assert.Empty(_source.Updated);
         Assert.Single(_app.Browser.PendingSaves);
+    });
+
+    [Fact]
+    public void Of_several_logins_the_one_to_update_has_to_be_chosen() => UiThread.Run(async () =>
+    {
+        _source.Add(Login("b", "Example two", "made-up-b", "https://example.com"));
+        await Ask(Submit("made-up-new"));
+        var row = Assert.Single((await Ask(Request(BrowserCommands.Pending))).Rows!);
+        Assert.Equal("", row.Name);
+        Assert.Null(row.LoginChoice);
+        Assert.Equal(["Example", "Example two"], row.LoginChoices!.Select(login => login.Name));
+        Assert.Equal(["me@example.com", "me@example.com"], row.LoginChoices!.Select(login => login.Detail));
+
+        var save = Request(BrowserCommands.Pending, row.Id) with { Field = "save" };
+        foreach (var choice in (string?[])[null, "b", row.Id + "-2", "other-1"])
+        {
+            Assert.Equal(BridgeCodes.SaveLogin, (await Ask(save with { LoginChoice = choice })).Code);
+        }
+
+        var chosen = save with { LoginChoice = row.LoginChoices![1].Id };
+        Assert.Equal(BridgeCodes.SaveAccount, (await Ask(chosen with { Account = "one" })).Code);
+        Assert.Equal(BridgeCodes.SaveAccount, (await Ask(chosen with { Folder = "" })).Code);
+        Assert.Empty(_asked);
+        Assert.Empty(_source.Updated);
+        Assert.Empty(_source.Created);
+
+        Assert.True((await Ask(chosen)).Ok);
+        Assert.Equal("update the password of “Example two” (me@example.com) from example.com", Assert.Single(_asked).Action);
+        Assert.Equal(("b", "made-up-new"), (_source.Updated[0].Id, _source.Updated[0].Edit.Password));
+        Assert.Single(_source.Updated);
+        Assert.Empty(_app.Browser.PendingSaves);
+    });
+
+    [Fact]
+    public void Beside_several_logins_a_new_one_can_be_saved() => UiThread.Run(async () =>
+    {
+        _source.Folders = [new Grouping("f1", "Home")];
+        _source.Add(Login("b", "Example two", "made-up-b", "https://example.com"));
+        await Ask(Submit("made-up-new"));
+
+        var save = Request(BrowserCommands.Pending, _app.Browser.PendingSaves[0].Id) with { Field = "save" };
+        Assert.True((await Ask(save with { LoginChoice = "", Folder = "f1" })).Ok);
+        Assert.Equal(new FolderChoice("f1"), Assert.Single(_source.Created).Edit.Folder);
+        Assert.Empty(_source.Updated);
+        Assert.Empty(_asked);
+    });
+
+    [Fact]
+    public void Logins_that_look_alike_are_told_apart_without_a_secret() => UiThread.Run(async () =>
+    {
+        foreach (var id in (string[])["first-abcdef", "second-123456", "third-123456"])
+        {
+            _source.Add(Login(id, "Store", "made-up-old", "https://shop.test") with
+            {
+                FolderName = "made-up-folder", Revised = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero),
+            });
+        }
+
+        await Ask(Submit("made-up-new", url: "https://shop.test/"));
+        var choices = Assert.Single(_app.Browser.PendingSaves).Choices!;
+        Assert.Equal(["#abcdef", "#2", "#3"], choices.Select(login => login.Detail.Split(' ')[0]));
+        Assert.All(choices, login =>
+        {
+            Assert.EndsWith(" · me@example.com", login.Detail);
+            Assert.Contains("edited", login.Detail);
+            Assert.DoesNotContain("made-up", login.Detail);
+            Assert.DoesNotContain("first", login.Detail);
+        });
+
+        // The ids stay when others go: a card that is open means the same login as before.
+        _source.Entries.RemoveAll(item => item.Id == "first-abcdef");
+        Assert.Equal(choices.Skip(1).Select(login => login.Id), _app.Browser.PendingSaves[0].Choices!.Select(login => login.Id));
+    });
+
+    public static TheoryData<string> Changes => ["gone", "deleted", "archived", "edited"];
+
+    void ChangeExample(string how)
+    {
+        var item = _source.Entries[0];
+        if (how == "gone") _source.Entries.RemoveAt(0);
+        else
+        {
+            _source.Entries[0] = how switch
+            {
+                "deleted" => item with { IsDeleted = true },
+                "archived" => item with { Archived = DateTimeOffset.UnixEpoch },
+                _ => item with { Revised = DateTimeOffset.UnixEpoch },
+            };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public void An_update_whose_login_changed_never_becomes_a_new_login_by_itself(string how) => UiThread.Run(async () =>
+    {
+        await Ask(Submit("made-up-two"));
+        ChangeExample(how);
+
+        var row = Assert.Single((await Ask(Request(BrowserCommands.Pending))).Rows!);
+        Assert.Equal("", row.Name);
+        Assert.Empty(row.LoginChoices!);
+        var save = Request(BrowserCommands.Pending, row.Id) with { Field = "save" };
+        Assert.Equal(BridgeCodes.SaveLogin, (await Ask(save)).Code);
+        Assert.Equal(BridgeCodes.SaveLogin, (await Ask(save with { LoginChoice = row.Id + "-0" })).Code);
+        Assert.Empty(_source.Created);
+
+        Assert.True((await Ask(save with { LoginChoice = "" })).Ok);
+        Assert.Equal("made-up-two", Assert.Single(_source.Created).Edit.Password);
+        Assert.Empty(_source.Updated);
+        Assert.Empty(_asked);
+    });
+
+    // An app whose questions the test answers itself.
+    async Task WithQuestions(Func<AppModel, Task> test)
+    {
+        await using var app = new AppModel(new AppServices { Time = _clock, DemoSources = [_source] });
+        app.Start();
+        app.SetBrowserEnabled(true);
+        await test(app);
+    }
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public void A_login_that_changes_while_the_approval_waits_is_not_updated(string how) => UiThread.Run(() => WithQuestions(async app =>
+    {
+        await app.Browser.HandleAsync(Submit("made-up-two"));
+        var save = app.Browser.HandleAsync(
+            Request(BrowserCommands.Pending, app.Browser.PendingSaves[0].Id) with { Field = "save" });
+        ChangeExample(how);
+        app.Approval!.Allow();
+
+        Assert.Equal(BridgeCodes.SaveLogin, (await save).Code);
+        Assert.Empty(_source.Updated);
+        Assert.Empty(_source.Created);
+        Assert.Single(app.Browser.PendingSaves);
+    }));
+
+    [Fact]
+    public void An_update_answered_in_the_app_while_the_approval_waits_is_not_written_twice() => UiThread.Run(() => WithQuestions(async app =>
+    {
+        await app.Browser.HandleAsync(Submit("made-up-two"));
+        var id = app.Browser.PendingSaves[0].Id;
+        var save = app.Browser.HandleAsync(Request(BrowserCommands.Pending, id) with { Field = "save" });
+        await app.Browser.AnswerSaveAsync(id, save: false);
+        app.Approval!.Allow();
+
+        Assert.Equal(BridgeCodes.SaveGone, (await save).Code);
+        Assert.Empty(_source.Updated);
+    }));
+
+    [Fact]
+    public void A_retry_keeps_the_account_and_the_folder_that_were_chosen() => UiThread.Run(async () =>
+    {
+        var second = new FakeVaultSource("two", "work@example.com") { Folders = [new Grouping("f2", "Team")] };
+        await using var app = Model(_source, second);
+        await app.Browser.HandleAsync(Submit("made-up-new", url: "https://shop.test/"));
+        var list = Request(BrowserCommands.Pending, url: "https://shop.test/");
+        var save = list with { Query = app.Browser.PendingSaves[0].Id, Field = "save" };
+
+        second.WriteFailure = new IOException("offline");
+        Assert.False((await app.Browser.HandleAsync(save with { Account = "two", Folder = "f2" })).Ok);
+        var row = Assert.Single((await app.Browser.HandleAsync(list)).Rows!);
+        Assert.Equal(("two", "f2", "work@example.com"), (row.AccountId, row.FolderId, row.Account));
+        Assert.Equal("Saves to work@example.com › Team", app.Browser.PendingSaves[0].Goal(app.Text));
+
+        // The folder goes: it is neither left out nor looked for in the other account.
+        second.WriteFailure = null;
+        second.Folders = [];
+        Assert.Equal(BridgeCodes.SaveFolder, (await app.Browser.HandleAsync(save)).Code);
+        Assert.Empty(second.Created);
+        Assert.True((await app.Browser.HandleAsync(save with { Folder = "" })).Ok);
+        Assert.Null(Assert.Single(second.Created).Edit.Folder);
+        Assert.Empty(_source.Created);
+    });
+
+    [Fact]
+    public void Two_servers_with_one_email_are_told_apart_and_so_are_their_logins() => UiThread.Run(async () =>
+    {
+        var second = new FakeVaultSource("two", "Alex@example.com", ServerEnvironment.Eu);
+        second.Add(Login("a", "Example", "made-up-other", "https://example.com") with { AccountId = "two" });
+        await using var app = Model(_source, second);
+
+        await app.Browser.HandleAsync(Submit("made-up-new"));
+        var listed = await app.Browser.HandleAsync(Request(BrowserCommands.Pending));
+        Assert.Equal(
+            ["alex@example.com · bitwarden.com", "Alex@example.com · bitwarden.eu"], listed.Accounts!.Select(row => row.Name));
+        var choices = Assert.Single(listed.Rows!).LoginChoices!;
+        Assert.Equal("me@example.com · Alex@example.com · bitwarden.eu", choices[1].Detail);
+
+        // Both items have the same id.
+        Assert.True((await app.Browser.HandleAsync(Request(BrowserCommands.Pending, listed.Rows![0].Id) with
+        {
+            Field = "save", LoginChoice = choices[1].Id,
+        })).Ok);
+        Assert.Equal("made-up-new", Assert.Single(second.Updated).Edit.Password);
+        Assert.Empty(_source.Updated);
+    });
+
+    [Fact]
+    public void A_login_that_is_being_saved_is_not_answered_again() => UiThread.Run(async () =>
+    {
+        var save = await Waiting(field: "save");
+        _source.WriteHold = new TaskCompletionSource();
+        var first = Ask(save);
+
+        Assert.True(Assert.Single(_app.Browser.PendingSaves).IsSaving);
+        Assert.Equal(BridgeCodes.SaveBusy, (await Ask(save)).Code);
+        Assert.Equal(BridgeCodes.SaveBusy, (await Ask(save with { Field = "never" })).Code);
+        Assert.Equal(BridgeCodes.SaveBusy, (await Ask(Request(BrowserCommands.Pending, url: "https://shop.test/"))).Code);
+
+        _source.WriteHold.SetResult();
+        Assert.True((await first).Ok);
+        Assert.Single(_source.Created);
+        Assert.Equal(BridgeCodes.SaveGone, (await Ask(save)).Code);
+        Assert.Empty((await Ask(Request(BrowserCommands.Pending, url: "https://shop.test/"))).Rows!);
+    });
+
+    [Fact]
+    public void A_login_that_was_replaced_while_it_was_saved_does_not_come_back() => UiThread.Run(async () =>
+    {
+        var save = await Waiting(field: "save");
+        _source.WriteHold = new TaskCompletionSource();
+        var first = Ask(save);
+        await Ask(Submit("made-up-newer", url: "https://shop.test/"));
+        _source.WriteFailure = new IOException("offline");
+        _source.WriteHold.SetResult();
+
+        Assert.Equal(BridgeCodes.SaveGone, (await first).Code);
+        Assert.Equal("made-up-newer", Assert.Single(_app.Browser.PendingSaves).Password);
+    });
+
+    [Fact]
+    public void An_unknown_answer_drops_nothing() => UiThread.Run(async () =>
+    {
+        Assert.False((await Ask(await Waiting(field: "later"))).Ok);
+        Assert.Single(_app.Browser.PendingSaves);
+        Assert.True((await Ask(await Waiting(field: "never"))).Ok);
+        Assert.Empty(_app.Browser.PendingSaves);
     });
 
     // A new login of shop.test that waits, and the request of its card about it.

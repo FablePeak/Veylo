@@ -18,7 +18,7 @@
         {
             case AppPhase.Vault:
                 <VaultView @key="1" App="@App" Vault="@Vault" Detail="@Detail" Actions="@Actions" T="@App.Text" OnSettings="ShowSettings"
-                           SavesWaiting="@App.Browser.PendingSaves.Count" NewVersion="@App.NewVersion?.Version" />
+                           SavesWaiting="@App.Browser.PendingSaveCount" NewVersion="@App.NewVersion?.Version" />
                 break;
             case AppPhase.Locked:
                 <UnlockView @key="2" App="@App" Unlock="@Unlock" T="@App.Text" OnSettings="ShowSettings" />
@@ -40,7 +40,7 @@
     }
     @if (App.SavesOpen && App.Phase is AppPhase.Vault)
     {
-        <PendingSavesView App="@App" T="@App.Text" Saves="@App.Browser.PendingSaves.ToList()" />
+        <PendingSavesView App="@App" T="@App.Text" Saves="@App.Browser.PendingSaves" />
     }
     @if (App.Approval is { } approval)
     {

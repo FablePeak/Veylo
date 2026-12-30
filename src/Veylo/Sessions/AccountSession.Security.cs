@@ -516,6 +516,7 @@ public sealed partial class AccountSession
             return;
         }
 
+        _connecting.Cancel();
         var live = _live;
         _live = null;
         var client = _client;
