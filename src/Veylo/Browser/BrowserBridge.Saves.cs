@@ -172,7 +172,8 @@ public sealed partial class BrowserBridge
                 return BridgeReply.Failure(_app.Text.BrowserUnsupported);
         }
 
-        // Replacing a password from a page is approved like a fill: a script of the page could submit its own form.
+        // Replacing a password from a page is asked about every time, also while an approval stands: a script of the page
+        // could submit its own form.
         switch (pending.ActionFor(request.LoginChoice))
         {
             case null:
@@ -186,7 +187,7 @@ public sealed partial class BrowserBridge
                 if (Existing(target) is not { } existing) return LoginUnavailable();
                 var source = Unlocked(target.AccountId);
                 var action = Named(pending, target, request.LoginChoice, host);
-                if (!await ApproveAsync(action, request.Browser, existing)) return Denied();
+                if (!await ApproveAsync(action, request.Browser, existing, once: true)) return Denied();
 
                 // Read again: it may have been answered in the app while the approval waited.
                 if (_pending.Find(save => save.Id == id) is not { } still) return SaveGone();

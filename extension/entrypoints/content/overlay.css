@@ -1017,6 +1017,11 @@ button.note-action:focus-visible {
 .save-accounts .list {
   max-height: min(256px, 40vh);
 }
+/* The login list takes the focus itself; its active row shows where it is. Clear, not none: high contrast draws it. */
+.save-accounts .list:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
 .save-accounts .row {
   height: auto;
   min-height: 50px;

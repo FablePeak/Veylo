@@ -67,6 +67,7 @@ export default function SavePrompt() {
   const hidden = new Set<string>();
   let asking = 0;
   let canReportShown = false;
+  let nextCheck: ReturnType<typeof setTimeout> | undefined;
   let shown: string | undefined;
   let promptEl: HTMLDivElement | undefined;
   let listEl: HTMLDivElement | undefined;
@@ -203,7 +204,7 @@ export default function SavePrompt() {
     hidden.add(r.id);
     if (save) {
       setDone(!creating ? t(r.provider ? 'save.loginUpdated' : 'save.updated') : to ? t('save.savedTo', to) : t('save.saved'));
-      setTimeout(() => void check(), 1600);
+      nextCheck = setTimeout(() => void check(), 1600);
     } else void check();
   }
 
@@ -300,6 +301,7 @@ export default function SavePrompt() {
     document.addEventListener('keydown', keys, true);
     document.addEventListener('mousedown', outside, true);
     onCleanup(() => {
+      clearTimeout(nextCheck);
       browser.runtime.onMessage.removeListener(asked);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       document.removeEventListener('keydown', keys, true);

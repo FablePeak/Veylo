@@ -71,13 +71,13 @@ Veylo does not protect you against malware that runs under your Windows account.
 
 ### In the browser
 
-- An approval is remembered for the browser, not for the page, for the time you set (10 minutes by default, or every time, or until the vault locks).
+- An approval is remembered for the browser, not for the page, for the time you set (10 minutes by default, or every time, or until the vault locks). Replacing a saved password is asked about every time, whatever you set, and allowing it allows nothing else.
 - If Veylo cannot identify the browser, each fill requires approval and the site cannot be added from a fill. The one-minute permissions for revealed codes and adding a site apply only to the same browser, scheme, host and port. Adding a site also requires the same account and login and works once.
 - A page over plain `http` outside the local network never uses a remembered approval for a login that was not saved for `http`: each fill, and each copy or showing of a secret, is asked about and the question says that the connection is not encrypted.
 - A login matches the subdomains of its site only while one owner has them, by the Public Suffix List: one saved for `duckdns.org` or `github.io` is not offered on names that others registered below it. The list is part of the program and is as old as the release. **Regular expression** websites are compared as written.
 - The extension does nothing in a sandboxed frame, whatever address it shows.
 - While an approval is remembered, the page's own menu is the only thing between a site and a fill. A page can cover or move things around that menu (clickjacking). It cannot read the menu or press its buttons, and key presses that its scripts make up are ignored.
-- A login saved from the page's card is written when you press Save there, to the account and folder chosen on the card; the app does not ask again. Replacing a password does ask, and so does showing the names of the folders on the card.
+- A login saved from the page's card is written when you press Save there, to the account and folder chosen on the card; the app does not ask again. Replacing a password asks every time. Showing the names of the folders on the card asks too, unless an approval is still remembered.
 - When several logins could be the one whose password changed, you choose. Veylo does not take the first one, and it does not make a new login of an update whose login was changed or removed meanwhile. To tell logins of the same name apart, the card shows their username, account, the day they were edited and, where that is not enough, a few characters of the item's id; never a password or the name of a folder.
 - What cannot be saved, for example while offline, waits with the account and folder you chose, in memory. It is not sent to another account by itself. Locking any account drops every login that waits.
 

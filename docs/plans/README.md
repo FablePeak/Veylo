@@ -43,9 +43,9 @@ These are built, but not tried live.
 
 ## Waiting for AwAUI
 
-- **Maximized window after a change of the display scale**: AwAUI 0.4.0 puts a normal and a minimized window right
-  ([issue 315](https://github.com/AwAUI/AwAUI/issues/315)), but the contents of a maximized one still stay shifted, so
-  `WindowGuard` does it.
+- **Maximized window after it was hidden from screen capture**: turning that off again shifts what a window shows. AwAUI
+  0.4.0 puts a normal and a minimized window right, but not a maximized one
+  ([issue 346](https://github.com/AwAUI/AwAUI/issues/346)), so `WindowGuard` does it.
 
 ## Known limits
 

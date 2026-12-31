@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { createComponent, render } from 'solid-js/web';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { Reply, Row } from '../../lib/protocol';
@@ -96,6 +97,30 @@ it('requires an explicit choice between matching logins and keeps the selected a
   await tick();
   expect(send).toHaveBeenLastCalledWith({ command: 'pending', query: 'ambiguous', field: 'save', loginChoice: 'opaque-b' });
   expect(host.querySelector('.save-title')!.textContent).toBe('Password updated.');
+});
+
+it('marks the active login in the focused list without the browser’s own focus ring', async () => {
+  const style = document.createElement('style');
+  style.textContent = readFileSync('entrypoints/content/overlay.css', 'utf8');
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+  waiting = [{ id: 'ambiguous', name: '', detail: 'alex', loginChoices: matchingLogins }];
+  const { host, button, options } = await showCard();
+  // By key, as someone who sees a focus ring at all would open it.
+  button('.save-login').focus();
+  button('.save-login').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  await tick();
+
+  const list = host.querySelector<HTMLElement>('.save-accounts .list')!;
+  expect(document.activeElement).toBe(list);
+  expect(list.matches(':focus-visible')).toBe(true);
+  // jsdom draws no ring and leaves `outline` out of the computed style, so the rules that apply are read.
+  const outlines = [...style.sheet!.cssRules]
+    .filter((rule) => rule instanceof CSSStyleRule)
+    .filter((rule) => rule.style.getPropertyValue('outline') && list.matches(rule.selectorText))
+    .map((rule) => rule.style.getPropertyValue('outline'));
+  expect(outlines).toEqual(['2px solid transparent']);
+  expect(options()[0]!.dataset.active).toBe('true');
 });
 
 it('uses an explicit empty choice for Save as new and offers the usual account and folder controls', async () => {
@@ -525,6 +550,25 @@ it('keeps the current choice during another write and ignores a delayed refresh 
   expect(host.querySelector('.save-error')!.textContent).toBe('Retry in Veylo.');
   expect(button('.save-login').textContent).toContain('vault.example');
   expect(button('.save-go').disabled).toBe(false);
+});
+
+it('asks nothing more once it is gone, also right after a save', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  waiting = [{ id: 'last', name: '', detail: 'me@example.com' }];
+  const host = document.createElement('div');
+  document.body.append(host);
+  onTestFinished(() => host.remove());
+  const dispose = render(() => createComponent(SavePrompt, {}), host);
+  await vi.advanceTimersByTimeAsync(0);
+  host.querySelector<HTMLButtonElement>('.save-go')!.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(host.querySelector('.save-title')!.textContent).toMatch(/^Saved/);
+
+  dispose();
+  vi.mocked(send).mockClear();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(send).not.toHaveBeenCalled();
 });
 
 it('closing keeps a login for the bell and only Discard declines it', async () => {

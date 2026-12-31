@@ -611,6 +611,42 @@ public sealed class BrowserBridgeTests : IAsyncDisposable
         Assert.False((await Ask(save)).Ok);
     });
 
+    [Theory]
+    [InlineData(600)]
+    [InlineData(-1)]
+    public void An_update_from_the_page_is_asked_about_every_time(int seconds) => UiThread.Run(async () =>
+    {
+        _app.SetBrowserApprovalSeconds(seconds);
+        // What was allowed before does not cover it.
+        Assert.True((await Ask(Request(BrowserCommands.Fill, "a"))).Ok);
+        Assert.Single(_asked);
+        foreach (var (password, asked) in new[] { ("made-up-two", 2), ("made-up-three", 3) })
+        {
+            await Ask(Submit(password));
+            var id = Assert.Single(_app.Browser.PendingSaves).Id;
+            Assert.True((await Ask(Request(BrowserCommands.Pending, id) with { Field = "save" })).Ok);
+            Assert.Equal(asked, _asked.Count);
+            Assert.StartsWith("update the password of", _asked[^1].Action);
+            Assert.Equal(password, _source.Updated[^1].Edit.Password);
+        }
+
+        // Allowing an update takes nothing back, and stands for nothing else.
+        Assert.True((await Ask(Request(BrowserCommands.Fill, "a"))).Ok);
+        Assert.Equal(3, _asked.Count);
+    });
+
+    [Fact]
+    public void Allowing_an_update_does_not_allow_a_fill() => UiThread.Run(async () =>
+    {
+        await Ask(Submit("made-up-two"));
+        var id = Assert.Single(_app.Browser.PendingSaves).Id;
+        Assert.True((await Ask(Request(BrowserCommands.Pending, id) with { Field = "save" })).Ok);
+        Assert.Single(_asked);
+
+        Assert.True((await Ask(Request(BrowserCommands.Fill, "a"))).Ok);
+        Assert.Equal(2, _asked.Count);
+    });
+
     [Fact]
     public void A_new_login_is_saved_with_the_site_as_its_name() => UiThread.Run(async () =>
     {
