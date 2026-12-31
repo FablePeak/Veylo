@@ -7,10 +7,10 @@ What the Chrome Web Store and Microsoft Edge Add-ons ask for, ready to paste. Th
 1. Build the package in `extension/`. It is the release build without the `key` in its manifest, because a store gives the extension an ID of its own:
 
    ```powershell
-   $env:VEYLO_VERSION = '0.5.1'; pnpm zip:store
+   $env:VEYLO_VERSION = '0.5.2'; pnpm zip:store
    ```
 
-   It writes `.output/veylo-extension-0.5.1-store.zip`, for both stores.
+   It writes `.output/veylo-extension-0.5.2-store.zip`, for both stores.
 2. Upload it to both stores as a **draft**, without submitting it. Each store then shows the extension's ID, 32 letters from a to p. In Edge it is the CRX ID under Extension overview.
 3. Add the ID to `StoreExtensionIds` in `src/Veylo.Bridge/NativeHost.cs`, and release Veylo. The one of Edge is there; the one of Chrome is not yet. Without this, the browser refuses to let the store's extension reach the app. A browser that is already connected gets the new IDs when the new version of Veylo starts.
 4. Try the published version of Veylo with `--demo` as the notes for the reviewer say.
@@ -78,16 +78,16 @@ Leave the others empty. The three statements at the end are true and can be tick
 
 Chrome: "Test instructions". Edge: "Notes for certification". Replace the version with the released one. An update begins with what changed; leave that paragraph out for a first upload.
 
-> Update from 0.3.0 to 0.5.1. When a changed password could belong to several saved logins of the site, the card that asks to save it now lists them, by name and username, and the user chooses which one to update or saves a new login. After a failed attempt the card keeps the account and folder that were chosen. Permissions, host access and the categories of data are unchanged.
+> Update from 0.3.0 to 0.5.2. When a changed password could belong to several saved logins of the site, the card that asks to save it now lists them, by name and username, and the user chooses which one to update or saves a new login. After a failed attempt the card keeps the account and folder that were chosen. Permissions, host access and the categories of data are unchanged.
 >
 > The extension needs the free, open-source Veylo app for Windows 10 or 11 (64-bit). No account is needed: the app has a demo mode with made-up logins.
 >
-> 1. Download Veylo-0.5.1-win-x64.exe from https://github.com/FablePeak/Veylo/releases and start it with the argument --demo. The file is not signed, so SmartScreen may warn: choose "More info", "Run anyway".
+> 1. Download Veylo-0.5.2-win-x64.exe from https://github.com/FablePeak/Veylo/releases and start it with the argument --demo. The file is not signed, so SmartScreen may warn: choose "More info", "Run anyway".
 > 2. In Veylo, open Settings, Browser. Turn on "Allow the browser extension" and press Connect next to your browser.
 > 3. Open https://example.com. The state in Veylo changes to "Connected".
-> 4. Right-click the page: Veylo, "Copy username". Choose a login and allow it in the Veylo window. The username is on the clipboard. Veylo then does not ask again for 10 minutes.
+> 4. Right-click the page: Veylo, "Copy username". Choose a login and allow it in the Veylo window. The username is on the clipboard. For 10 minutes Veylo then asks again only before a password is replaced.
 > 5. To see filling, open any page with a login form and click the Veylo icon beside a field. Search for a login, pick it and allow it in the Veylo window.
 > 6. To see saving, submit a made-up username and password in a login form. A card on the page asks to save the login. Click "Folder: No folder", allow the folder names in the Veylo window, choose a folder and press Save. The login is then in that folder in Veylo.
-> 7. To see the choice between several logins, add two logins in Veylo (New item, Login) with the same username, different passwords and the address of a page with a login form. Submit that username with a third password there. The card asks which login to update. Choose one and press Update. If the Veylo window asks, allow it.
+> 7. To see the choice between several logins, add two logins in Veylo (New item, Login) with the same username, different passwords and the address of a page with a login form. Submit that username with a third password there. The card asks which login to update. Choose one, press Update and allow it in the Veylo window.
 >
 > The extension makes no network requests. It talks only to the app, through native messaging (host io.github.fablepeak.veylo). Source code: https://github.com/FablePeak/Veylo/tree/main/extension
