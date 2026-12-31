@@ -85,9 +85,9 @@ Chrome: "Test instructions". Edge: "Notes for certification". Replace the versio
 > 1. Download Veylo-0.5.2-win-x64.exe from https://github.com/FablePeak/Veylo/releases and start it with the argument --demo. The file is not signed, so SmartScreen may warn: choose "More info", "Run anyway".
 > 2. In Veylo, open Settings, Browser. Turn on "Allow the browser extension" and press Connect next to your browser.
 > 3. Open https://example.com. The state in Veylo changes to "Connected".
-> 4. Right-click the page: Veylo, "Copy username". Choose a login and allow it in the Veylo window. The username is on the clipboard. For 10 minutes Veylo then asks again only before a password is replaced.
+> 4. Right-click the page: Veylo, "Copy username". Choose a login and allow it in the Veylo window. The username is on the clipboard. For 10 minutes Veylo then asks again only in steps 5 and 7.
 > 5. To see filling, open any page with a login form and click the Veylo icon beside a field. Search for a login, pick it and allow it in the Veylo window.
-> 6. To see saving, submit a made-up username and password in a login form. A card on the page asks to save the login. Click "Folder: No folder", allow the folder names in the Veylo window, choose a folder and press Save. The login is then in that folder in Veylo.
+> 6. To see saving, submit a made-up username and password in a login form. A card on the page asks to save the login. Click "Folder: No folder", choose a folder and press Save. If Veylo asks about the folder names, allow it. The login is then in that folder in Veylo.
 > 7. To see the choice between several logins, add two logins in Veylo (New item, Login) with the same username, different passwords and the address of a page with a login form. Submit that username with a third password there. The card asks which login to update. Choose one, press Update and allow it in the Veylo window.
 >
 > The extension makes no network requests. It talks only to the app, through native messaging (host io.github.fablepeak.veylo). Source code: https://github.com/FablePeak/Veylo/tree/main/extension
